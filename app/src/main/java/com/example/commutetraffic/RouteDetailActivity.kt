@@ -49,9 +49,15 @@ class RouteDetailActivity : AppCompatActivity() {
             return
         }
         val recommended = TrafficUtils.pickRecommended(results)
-        binding.tvRecommend.text = if (recommended != null)
-            "👉 推荐走：${recommended.route.name}（${recommended.durationMin}分·${TrafficUtils.label(recommended.worstStatus)}）"
-        else "暂无可用路线"
+        val anyDegraded = results.any { it.degraded }
+        binding.tvRecommend.text = buildString {
+            // 真实调用失败回退 mock（degraded）时，在推荐条最前面加降级提示
+            if (anyDegraded) append("⚠️ 数据可能不准\n")
+            if (recommended != null)
+                append("👉 推荐走：${recommended.route.name}（${recommended.durationMin}分·${TrafficUtils.label(recommended.worstStatus)}）")
+            else
+                append("暂无可用路线")
+        }
 
         for (rt in results) {
             val ib = ItemResultBinding.inflate(layoutInflater)

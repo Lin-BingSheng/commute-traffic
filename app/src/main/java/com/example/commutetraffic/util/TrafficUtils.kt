@@ -1,6 +1,7 @@
 package com.example.commutetraffic.util
 
 import com.example.commutetraffic.R
+import com.example.commutetraffic.model.RouteTraffic
 
 object TrafficUtils {
 
@@ -44,6 +45,25 @@ object TrafficUtils {
         val ok = list.filter { it.error == null }
         if (ok.isEmpty()) return null
         return ok.minWithOrNull(compareBy({ it.durationSec }, { statusRank(it.worstStatus) }))
+    }
+
+    /**
+     * 纯函数：生成通知 BigTextStyle 正文（无 android.* 依赖，与 node-ref 一致）。
+     * 逐行输出每条候选的状态/耗时/标签，末尾追加推荐路线；多行以 '\n' 拼接。
+     * 注意：降级提示（"⚠️ 数据可能不准"）不在本函数内，由 NotificationHelper / 详情页负责前置。
+     */
+    fun buildNotificationText(direction: Int, results: List<RouteTraffic>): String {
+        val lines = results.map { rt ->
+            if (rt.error != null) {
+                "⚠️ ${rt.route.name}：获取失败"
+            } else {
+                val extra = if (rt.extraMin > 0) "（多${rt.extraMin}分）" else ""
+                "${emoji(rt.worstStatus)} ${rt.route.name} ${rt.durationMin}分·${label(rt.worstStatus)}$extra"
+            }
+        }
+        val recommended = pickRecommended(results)
+        val footer = if (recommended != null) "👉 推荐走${recommended.route.name}" else null
+        return (lines + (footer?.let { listOf(it) } ?: emptyList())).joinToString("\n")
     }
 
     private fun statusRank(s: String) = when (s) {

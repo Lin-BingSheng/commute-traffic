@@ -1,0 +1,10 @@
+{
+  "name": "commute-traffic-node-ref",
+  "version": "1.0.0",
+  "private": true,
+  "description": "通勤路况核心纯逻辑的 Node 参考实现（与安卓侧算法/常量/输出契约一致），供 QA 在本环境验证核心算法。",
+  "scripts": {
+    "test": "node test.js",
+    "run": "node index.js"
+  }
+}

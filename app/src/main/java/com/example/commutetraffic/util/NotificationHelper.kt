@@ -39,20 +39,12 @@ object NotificationHelper {
         else
             "🚗 ${ctx.getString(R.string.dir_home)}路况"
 
-        val lines = results.map { rt ->
-            if (rt.error != null) {
-                "⚠️ ${rt.route.name}：获取失败"
-            } else {
-                val extra = if (rt.extraMin > 0) "（多${rt.extraMin}分）" else ""
-                "${TrafficUtils.emoji(rt.worstStatus)} ${rt.route.name} ${rt.durationMin}分·${TrafficUtils.label(rt.worstStatus)}$extra"
-            }
-        }
-        val recommended = TrafficUtils.pickRecommended(results)
-        val footer = if (recommended != null)
-            "👉 ${ctx.getString(R.string.recommend_prefix)}${recommended.route.name}"
-        else ""
-
-        val big = (lines + if (footer.isNotEmpty()) listOf(footer) else emptyList()).joinToString("\n")
+        // 文案统一由纯函数 buildNotificationText 生成（与详情页/Node 一致）
+        val body = TrafficUtils.buildNotificationText(direction, results)
+        // 任一结果 degraded=true（真实失败回退 mock）时，最前面加降级提示
+        val big = if (results.any { it.degraded }) "⚠️ 数据可能不准\n$body" else body
+        val firstLine = body.substringBefore('\n')
+        val contentText = if (firstLine.isNotBlank()) firstLine else big
 
         val intent = Intent(ctx, RouteDetailActivity::class.java).apply {
             putExtra("direction", direction)
@@ -67,7 +59,7 @@ object NotificationHelper {
         val builder = NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
-            .setContentText(lines.firstOrNull() ?: footer)
+            .setContentText(contentText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(big))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pi)

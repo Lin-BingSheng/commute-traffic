@@ -1,0 +1,29 @@
+{
+  "status": "1",
+  "info": "OK",
+  "route": {
+    "paths": [
+      {
+        "distance": "21000",
+        "cost": {
+          "duration": "1500"
+        },
+        "steps": [
+          {
+            "road": "某某高架",
+            "tmcs": [
+              { "tmc_status": "拥堵", "distance": "8000" },
+              { "tmc_status": "缓行", "distance": "4000" }
+            ]
+          },
+          {
+            "road": "某某路",
+            "tmcs": [
+              { "tmc_status": "畅通", "distance": "9000" }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -30,7 +30,8 @@ data class RouteTraffic(
     val distanceMeters: Int = 0,
     val segments: List<TrafficSegment> = emptyList(),
     val congestedRoads: List<String> = emptyList(), // 拥堵 / 严重拥堵 的路段名
-    val error: String? = null
+    val error: String? = null,
+    val degraded: Boolean = false   // 真实调用失败回退 mock 时为 true（数据可能不准）
 ) {
     val worstStatus: String
         get() {

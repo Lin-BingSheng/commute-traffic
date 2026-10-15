@@ -11,6 +11,10 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 object AmapClient {
     private const val TAG = "AmapClient"
@@ -38,67 +42,82 @@ object AmapClient {
         }
     }
 
-    // 单条路线：调用驾车路径规划（含实时路况 tmcs），返回拥堵评估结果
+    // 单条路线：未配置 Key 走 mock；有 Key 走真实 v5，失败/配额用完/异常回退 mock 并置 degraded=true。
     fun driving(route: Route): RouteTraffic {
         val key = BuildConfig.AMAP_WEB_KEY
-        if (key.isBlank()) return RouteTraffic(route, error = "未配置高德 Key")
+        if (key.isBlank()) {
+            return MockClient.driving(route, todayStr(), currentHour())
+        }
 
-        // 没有缓存坐标就先地理编码
-        val origin = if (route.originCoord.isNotBlank()) route.originCoord
-        else geocode(route.originText) ?: return RouteTraffic(route, error = "起点解析失败：${route.originText}")
-        val dest = if (route.destCoord.isNotBlank()) route.destCoord
-        else geocode(route.destText) ?: return RouteTraffic(route, error = "终点解析失败：${route.destText}")
-
-        val wp = if (route.waypointsCoord.isNotBlank()) route.waypointsCoord
-        else if (route.waypointsText.isNotBlank())
-            route.waypointsText.split(";").mapNotNull { geocode(it.trim()) }.joinToString(";")
-        else ""
-
+        // 有 Key：先地理编码（无缓存坐标时），再真实调用；任何失败回退 mock 并降级
         return try {
+            val origin = if (route.originCoord.isNotBlank()) route.originCoord
+            else geocode(route.originText)
+                ?: return MockClient.driving(route, todayStr(), currentHour()).copy(degraded = true)
+            val dest = if (route.destCoord.isNotBlank()) route.destCoord
+            else geocode(route.destText)
+                ?: return MockClient.driving(route, todayStr(), currentHour()).copy(degraded = true)
+
+            val wp = if (route.waypointsCoord.isNotBlank()) route.waypointsCoord
+            else if (route.waypointsText.isNotBlank())
+                route.waypointsText.split(";").mapNotNull { geocode(it.trim()) }.joinToString(";")
+            else ""
+
             val sb = StringBuilder(
                 "$DRIVE_URL?key=$key&origin=$origin&destination=$dest&strategy=32&show_fields=cost,tmcs"
             )
             if (wp.isNotBlank()) sb.append("&waypoints=$wp")
             val json = get(sb.toString())
             if (json.optString("status") != "1")
-                return RouteTraffic(route, error = "路径规划失败：${json.optString("info")}")
+                return MockClient.driving(route, todayStr(), currentHour()).copy(degraded = true)
 
-            val path = json.optJSONObject("route")?.optJSONArray("paths")?.optJSONObject(0)
-                ?: return RouteTraffic(route, error = "无可用路线")
-
-            val distance = path.optString("distance", "0").toIntOrNull() ?: 0
-            val duration = path.optJSONObject("cost")?.optString("duration", "0")?.toIntOrNull() ?: 0
-
-            val segments = mutableListOf<TrafficSegment>()
-            val congested = mutableListOf<String>()
-            val steps = path.optJSONArray("steps") ?: JSONArray()
-            for (i in 0 until steps.length()) {
-                val step = steps.optJSONObject(i) ?: continue
-                val road = step.optString("road") ?: ""
-                val tmcs = step.optJSONArray("tmcs") ?: JSONArray()
-                for (j in 0 until tmcs.length()) {
-                    val t = tmcs.optJSONObject(j) ?: continue
-                    val status = TrafficUtils.normalizeStatus(
-                        t.optString("tmc_status").ifBlank { t.optString("status") }
-                    )
-                    val dist = t.optString("distance", "0").toIntOrNull() ?: 0
-                    segments.add(TrafficSegment(status, dist))
-                    if ((status == "拥堵" || status == "严重拥堵") && road.isNotBlank() && !congested.contains(road)) {
-                        congested.add(road)
-                    }
-                }
-            }
-            RouteTraffic(
-                route = route,
-                durationSec = duration,
-                distanceMeters = distance,
-                segments = segments,
-                congestedRoads = congested
-            )
+            parseAmapV5(json, route)
         } catch (e: Exception) {
             Log.e(TAG, "driving ex", e)
-            RouteTraffic(route, error = "请求异常：${e.message}")
+            MockClient.driving(route, todayStr(), currentHour()).copy(degraded = true)
         }
+    }
+
+    /**
+     * 纯函数：高德 v5 驾车路径规划 JSON -> RouteTraffic。
+     * 仅依赖 org.json 与 model，不含 android.*，与 node-ref/index.js: parseAmapV5 逐字对应。
+     */
+    fun parseAmapV5(json: JSONObject, route: Route): RouteTraffic {
+        val path = json.optJSONObject("route")
+            ?.optJSONArray("paths")?.optJSONObject(0)
+            ?: return RouteTraffic(route, error = "无可用路线")
+
+        val distance = path.optString("distance", "0").toIntOrNull() ?: 0
+        val duration = path.optJSONObject("cost")?.optString("duration", "0")?.toIntOrNull() ?: 0
+
+        val segments = mutableListOf<TrafficSegment>()
+        val congested = mutableListOf<String>()
+        val steps = path.optJSONArray("steps") ?: JSONArray()
+        for (i in 0 until steps.length()) {
+            val step = steps.optJSONObject(i) ?: continue
+            val road = step.optString("road") ?: ""
+            val tmcs = step.optJSONArray("tmcs") ?: JSONArray()
+            for (j in 0 until tmcs.length()) {
+                val t = tmcs.optJSONObject(j) ?: continue
+                val status = TrafficUtils.normalizeStatus(
+                    t.optString("tmc_status").ifBlank { t.optString("status") }
+                )
+                val dist = t.optString("distance", "0").toIntOrNull() ?: 0
+                segments.add(TrafficSegment(status, dist))
+                if ((status == "拥堵" || status == "严重拥堵") && road.isNotBlank() && !congested.contains(road)) {
+                    congested.add(road)
+                }
+            }
+        }
+        return RouteTraffic(
+            route = route,
+            durationSec = duration,
+            distanceMeters = distance,
+            segments = segments,
+            congestedRoads = congested,
+            error = null,
+            degraded = false
+        )
     }
 
     // 批量评估一组路线（用于某方向的全部候选路线做对比）
@@ -120,4 +139,8 @@ object AmapClient {
     }
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+
+    // 本地日期（YYYY-MM-DD）与小时（0-23），作为 mock 种子的一部分
+    private fun todayStr(): String = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(Date())
+    private fun currentHour(): Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
 }

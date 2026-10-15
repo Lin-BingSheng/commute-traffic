@@ -25,6 +25,7 @@
     <string name="notif_channel_desc">到点推送各候选路线的实时拥堵情况</string>
 
     <string name="recommend_prefix">推荐走</string>
+    <string name="degraded_hint">数据可能不准</string>
     <string name="status_smooth">顺畅</string>
     <string name="status_slow">缓行</string>
     <string name="status_jam">拥堵</string>
