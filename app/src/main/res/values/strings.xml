@@ -1,0 +1,33 @@
+<resources>
+    <string name="app_name">通勤路况</string>
+
+    <string name="title_work">上班路线</string>
+    <string name="title_home">下班路线</string>
+
+    <string name="hint_name">路线名称（如：走环线）</string>
+    <string name="hint_origin">起点地址（如：北京市朝阳区建国路88号）</string>
+    <string name="hint_dest">终点地址（如：北京市海淀区中关村大街1号）</string>
+    <string name="hint_waypoints">途经点（可选，用分号隔开，如：东三环;国贸桥）</string>
+
+    <string name="btn_save">保存</string>
+    <string name="btn_cancel">取消</string>
+    <string name="btn_add_route">+ 添加候选路线</string>
+    <string name="btn_look_now">看一眼</string>
+    <string name="btn_settings">通勤时间</string>
+
+    <string name="dir_work">上班</string>
+    <string name="dir_home">下班</string>
+
+    <string name="empty_routes">还没有候选路线，点下方按钮添加</string>
+    <string name="no_key">未配置高德 Key，请在 local.properties 填入 AMAP_WEB_KEY 后重装</string>
+
+    <string name="notif_channel_name">通勤路况</string>
+    <string name="notif_channel_desc">到点推送各候选路线的实时拥堵情况</string>
+
+    <string name="recommend_prefix">推荐走</string>
+    <string name="status_smooth">顺畅</string>
+    <string name="status_slow">缓行</string>
+    <string name="status_jam">拥堵</string>
+    <string name="status_heavy">严重拥堵</string>
+    <string name="status_unknown">未知</string>
+</resources>
