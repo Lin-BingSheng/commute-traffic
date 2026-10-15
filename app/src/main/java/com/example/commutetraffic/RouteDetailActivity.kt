@@ -13,6 +13,7 @@ import com.example.commutetraffic.databinding.ItemResultBinding
 import com.example.commutetraffic.model.DIR_HOME
 import com.example.commutetraffic.model.DIR_WORK
 import com.example.commutetraffic.model.RouteTraffic
+import com.example.commutetraffic.R
 import com.example.commutetraffic.net.AmapClient
 import com.example.commutetraffic.util.TrafficUtils
 
@@ -52,7 +53,7 @@ class RouteDetailActivity : AppCompatActivity() {
         val anyDegraded = results.any { it.degraded }
         binding.tvRecommend.text = buildString {
             // 真实调用失败回退 mock（degraded）时，在推荐条最前面加降级提示
-            if (anyDegraded) append("⚠️ 数据可能不准\n")
+            if (anyDegraded) append("${getString(R.string.degraded_hint)}\n")
             if (recommended != null)
                 append("👉 推荐走：${recommended.route.name}（${recommended.durationMin}分·${TrafficUtils.label(recommended.worstStatus)}）")
             else

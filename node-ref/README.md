@@ -1,44 +1,68 @@
-# node-ref · 核心算法 Node 参考实现
+# node-ref · 通勤路况核心纯逻辑（Node 参考实现）
 
-本目录是「通勤路况」App 核心纯逻辑的 **Node 参考实现**，与安卓侧
-（`app/src/main/java/com/example/commutetraffic/...`）的算法、常量、输出契约**完全一致**，
-单一真相源见 [`contract.md`](./contract.md)。
+本目录是安卓侧核心纯逻辑的 **Node 参考实现**，与 `app/src/main/java/...`
+下的 Kotlin 代码算法、常量、输出契约 **逐字一致**，以 [`contract.md`](./contract.md)
+为单一真相源。
 
-本机有 Node 18 / 22 即可验证核心算法，**无需 Android SDK / 模拟器**。
+> 因本机无 Android SDK / 模拟器，无法编译 Kotlin，故把"纯逻辑"抽成零依赖 Node
+> 模块，用 `node test.js` 在本环境即可验证核心算法正确性。Node 跑通即代表安卓
+> 纯逻辑正确；安卓专属部分（闹钟 / 通知展示 / UI / 真实网络调用）仍需 Android
+> Studio + 真机验证（见 T05）。
 
-## 文件说明
+## 目录结构
 
 | 文件 | 说明 |
 |---|---|
-| `index.js` | 4 个纯函数 `fnv1a32` / `mockDriving` / `parseAmapV5` / `pickRecommended` / `buildNotificationText` + CLI 入口 |
-| `test.js` | QA 自测断言（三态可区分 / 20–60 分 / 稳定可复现 / 推荐有效 / 样例解析） |
-| `contract.md` | Kotlin 与 Node 共守的单一真相源 |
+| `index.js` | 4 个纯函数（`mockDriving` / `parseAmapV5` / `pickRecommended` / `buildNotificationText`）+ FNV-1a32 + CLI 入口 |
+| `test.js` | QA 自测：三态可区分 / 耗时 20–60 / 稳定可复现 / 字段完整 / 推荐有效 / 样例解析 |
+| `contract.md` | 安卓与 Node 共守的算法 / 常量 / 输出契约（单一真相源） |
+| `package.json` | 零依赖声明 + `scripts`（`test` / `run`） |
 | `sample/amap_v5_sample.json` | 高德 v5 驾车路径规划响应样例 |
-| `package.json` | 零依赖声明 + `test` / `run` 脚本 |
 
-## 运行方式
+## 与安卓侧对应关系
+
+| Node（`index.js`） | 安卓侧 | 说明 |
+|---|---|---|
+| `mockDriving(route, date, hour)` | `net/MockClient.kt: driving` | 确定性 mock：FNV-1a32 种子 → 距离 → 拥堵系数 → 分段 |
+| `parseAmapV5(jsonTree, route)` | `net/AmapClient.kt: parseAmapV5` | 高德 v5 JSON → RouteTraffic |
+| `pickRecommended(list)` | `util/TrafficUtils.kt: pickRecommended` | 推荐：耗时优先、其次更顺畅 |
+| `buildNotificationText(dir, results)` | `util/TrafficUtils.kt: buildNotificationText` | 生成通知 BigText 正文 |
+
+## 本环境运行方式
 
 ```bash
+# 进入目录
 cd node-ref
 
-# 1) 解析高德 v5 样例：输出 RouteTraffic 摘要 + 通知文案
+# 1) 运行自测（必须全过）
+node test.js
+
+# 2) 解析真实 v5 样例（演示 parseAmapV5）
 node index.js sample/amap_v5_sample.json
 
-# 2) 生成一条 mock 路线：输出摘要 + 通知文案
-node index.js --mock --id r1 --name 走环线 --dir 0 --date 2026-05-12 --hour 8
-
-# 3) 跑断言（QA 验收）
-node test.js
-# 或
-npm test
+# 3) 生成一条 mock 路况（演示 mockDriving）
+node index.js --mock --id r1 --name 走环线 --dir 0 --date 2025-05-12 --hour 8
 ```
 
-## 断言说明（`test.js`）
+也可通过 `npm` 脚本：
 
-1. **三态可区分**：同 `(date,hour)` 多个不同 `id` 的 mock 中至少出现 2 种不同 `worstStatus`。
-2. **量级**：所有 `durationMin ∈ [20, 60]`。
-3. **稳定可复现**：同一 `(id,date,hour)` 两次调用输出完全一致。
-4. **推荐有效**：`pickRecommended` 在多候选中选中耗时最短者。
-5. **样例解析**：`parseAmapV5` 对样例解析出的 `durationMin`、`worstStatus`、`congestedRoads` 与人工预期一致（`congestedRoads` 非空）。
+```bash
+npm test      # 等价于 node test.js
+npm run run   # 等价于 node index.js
+```
 
-> 任一项失败即以非零退出码终止，不会放宽断言；请优先修正算法或样例。
+## 契约一致性说明
+
+- **FNV-1a32**：Kotlin 用 `UInt` 运算（`hash xor byte; hash * 16777619u`，自动取低 32 位）；
+  Node 用 `Math.imul` + `>>> 0` 保持 32 位无符号。两侧对相同 UTF-8 字节序列产出相同无符号值。
+- **确定性**：所有输出仅由 `(route.id, date, hour)` 派生，同输入稳定可复现。
+- **派生字段**：`worstStatus` / `extraMin` / `durationMin` 口径两侧一致
+  （`extraMin = max(0, durationSec - floor(distanceMeters/12)) / 60`；`durationMin = durationSec/60`）。
+- **降级标识**：`degraded` 仅由安卓侧 `AmapClient` 在真实调用失败时置 `true`，
+  mock 与真实成功均为 `false`；通知/详情的降级提示由展示层（NotificationHelper / RouteDetailActivity）负责，不在纯函数内。
+
+## 验证边界
+
+- ✅ 可在本环境验证：纯逻辑 + 本参考实现（`node test.js`）。
+- ⏳ 仅能在 Android Studio + 真机验证（T05）：AlarmManager 精准闹钟、通知栏实际展示、
+  UI Activity、真实 v5 网络调用、地理编码。

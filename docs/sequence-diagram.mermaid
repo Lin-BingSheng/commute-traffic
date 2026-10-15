@@ -1,0 +1,32 @@
+sequenceDiagram
+    participant Trigger as AlarmReceiver / RouteDetailActivity
+    participant Amap as AmapClient
+    participant Mock as MockClient
+    participant TU as TrafficUtils
+    participant NH as NotificationHelper / 详情页
+
+    Trigger->>Amap: evaluate(routes)
+    Amap->>Amap: BuildConfig.AMAP_WEB_KEY 是否为空?
+    alt 无 Key（mock 模式）
+        Amap->>Mock: driving(route, date, hour)
+        Mock-->>Amap: RouteTraffic(degraded=false)
+    else 有 Key（真实）
+        Amap->>Amap: driving() 调 v5（parseAmapV5）
+        alt 成功
+            Amap-->>Amap: RouteTraffic(degraded=false)
+        else 失败/配额用完/异常
+            Amap->>Mock: driving(route, date, hour)
+            Mock-->>Amap: RouteTraffic(degraded=true)
+        end
+    end
+    Amap-->>Trigger: List~RouteTraffic~
+    Trigger->>TU: pickRecommended(results)
+    TU-->>Trigger: 推荐 RouteTraffic
+    alt 到点触发（AlarmReceiver）
+        Trigger->>NH: notifyDirection(dir, results)
+        NH->>TU: buildNotificationText(dir, results)
+        NH-->>Trigger: BigTextStyle 通知(emoji+耗时+推荐+降级提示)
+    else 手动刷新（详情页）
+        Trigger->>NH: render(results)
+        NH-->>Trigger: 详情页对比卡片(含降级徽标)
+    end

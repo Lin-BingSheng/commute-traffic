@@ -31,4 +31,6 @@
     <string name="status_jam">拥堵</string>
     <string name="status_heavy">严重拥堵</string>
     <string name="status_unknown">未知</string>
+
+    <string name="degraded_hint">⚠️ 数据可能不准（真实路况获取失败，已用模拟数据）</string>
 </resources>

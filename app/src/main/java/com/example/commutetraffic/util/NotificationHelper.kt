@@ -42,7 +42,7 @@ object NotificationHelper {
         // 文案统一由纯函数 buildNotificationText 生成（与详情页/Node 一致）
         val body = TrafficUtils.buildNotificationText(direction, results)
         // 任一结果 degraded=true（真实失败回退 mock）时，最前面加降级提示
-        val big = if (results.any { it.degraded }) "⚠️ 数据可能不准\n$body" else body
+        val big = if (results.any { it.degraded }) "${ctx.getString(R.string.degraded_hint)}\n$body" else body
         val firstLine = body.substringBefore('\n')
         val contentText = if (firstLine.isNotBlank()) firstLine else big
 

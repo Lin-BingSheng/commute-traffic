@@ -1,0 +1,53 @@
+classDiagram
+    class Route {
+        +String id
+        +String name
+        +int direction   %% DIR_WORK=0 / DIR_HOME=1
+        +String originText
+        +String destText
+        +String originCoord
+        +String destCoord
+        +String waypointsText
+        +String waypointsCoord
+    }
+
+    class TrafficSegment {
+        +String status   %% 畅通/缓行/拥堵/严重拥堵/未知
+        +int distance    %% 米
+    }
+
+    class RouteTraffic {
+        +Route route
+        +int durationSec
+        +int distanceMeters
+        +List~TrafficSegment~ segments
+        +List~String~ congestedRoads
+        +String error
+        +boolean degraded   %% 新增：真实失败回退 mock 时 true
+        +String worstStatus
+        +int extraMin
+        +int durationMin
+    }
+
+    class AmapClient {
+        +RouteTraffic driving(Route route)
+        +List~RouteTraffic~ evaluate(List~Route~ routes)
+        +String geocode(String address)
+        -JSONObject parseAmapV5(JSONObject json, Route route)
+    }
+
+    class MockClient {
+        +RouteTraffic driving(Route route, String date, int hour)
+        -int mockDistance(route, date, hour)
+        -double congestion(route, date, hour)
+        -String overallStatus(double congestion)
+    }
+
+    RouteTraffic "1" o-- "1" Route : route
+    RouteTraffic "1" o-- "*" TrafficSegment : segments
+    AmapClient ..> MockClient : 无Key / 真实失败回退
+    AmapClient ..> RouteTraffic : 产出(真实)
+    MockClient ..> RouteTraffic : 产出(mock)
+
+    note for MockClient "与 AmapClient 同返回 RouteTraffic；degraded 默认 false"
+    note for RouteTraffic "degraded=true 表示真实调用失败回退 mock，数据可能不准"

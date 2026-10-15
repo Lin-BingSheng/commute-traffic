@@ -6,20 +6,26 @@
       {
         "distance": "21000",
         "cost": {
-          "duration": "1500"
+          "duration": "1800"
         },
         "steps": [
           {
-            "road": "某某高架",
+            "road": "东三环",
             "tmcs": [
-              { "tmc_status": "拥堵", "distance": "8000" },
+              { "tmc_status": "畅通", "distance": "5000" },
+              { "tmc_status": "拥堵", "distance": "3000" }
+            ]
+          },
+          {
+            "road": "国贸桥",
+            "tmcs": [
               { "tmc_status": "缓行", "distance": "4000" }
             ]
           },
           {
-            "road": "某某路",
+            "road": "西大望路",
             "tmcs": [
-              { "tmc_status": "畅通", "distance": "9000" }
+              { "status": "严重拥堵", "distance": "6000" }
             ]
           }
         ]
