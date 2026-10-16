@@ -10,22 +10,27 @@
         },
         "steps": [
           {
-            "road": "东三环",
+            "road_name": "东三环",
+            "step_distance": "8000",
             "tmcs": [
-              { "tmc_status": "畅通", "distance": "5000" },
-              { "tmc_status": "拥堵", "distance": "3000" }
+              { "tmc_status": "畅通", "tmc_distance": "5000" },
+              { "tmc_status": "拥堵", "tmc_distance": "3000" }
             ]
           },
           {
-            "road": "国贸桥",
-            "tmcs": [
-              { "tmc_status": "缓行", "distance": "4000" }
-            ]
+            "road_name": "国贸桥",
+            "step_distance": "4000",
+            "cost": {
+              "tmcs": [
+                { "tmc_status": "缓行", "tmc_distance": "4000" }
+              ]
+            }
           },
           {
-            "road": "西大望路",
+            "road_name": "西大望路",
+            "step_distance": "9000",
             "tmcs": [
-              { "status": "严重拥堵", "distance": "6000" }
+              { "tmc_status": "严重拥堵", "tmc_distance": "6000" }
             ]
           }
         ]

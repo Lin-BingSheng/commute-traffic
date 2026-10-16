@@ -50,6 +50,17 @@ class MockClientTest {
     }
 
     @Test
+    fun congestedMeters_equalsSumOfJamSegments() {
+        // congestedMeters 由 segments 派生：拥堵/严重拥堵段距离之和（替代已删除的 extraMin）
+        val rt = MockClient.driving(route("r1"), "2025-05-12", 8)
+        val expected = rt.segments
+            .filter { it.status == "拥堵" || it.status == "严重拥堵" }
+            .sumOf { it.distance }
+        assertEquals(expected.toLong(), rt.congestedMeters.toLong())
+        assertTrue("拥堵里程不应为负", rt.congestedMeters >= 0)
+    }
+
+    @Test
     fun durationWithin20to60_acrossGrid() {
         for (i in 1..20) {
             for (h in 0..23) {

@@ -95,14 +95,16 @@ object AmapClient {
         val steps = path.optJSONArray("steps") ?: JSONArray()
         for (i in 0 until steps.length()) {
             val step = steps.optJSONObject(i) ?: continue
-            val road = step.optString("road") ?: ""
-            val tmcs = step.optJSONArray("tmcs") ?: JSONArray()
+            // 道路名：v5 实际字段为 road_name（旧 v3 为 road）。防御式兼容两者，避免 v5 下永远取不到路名。
+            val road = step.optString("road_name").ifBlank { step.optString("road") }
+            val tmcs = tmcsOf(step)
             for (j in 0 until tmcs.length()) {
                 val t = tmcs.optJSONObject(j) ?: continue
                 val status = TrafficUtils.normalizeStatus(
                     t.optString("tmc_status").ifBlank { t.optString("status") }
                 )
-                val dist = t.optString("distance", "0").toIntOrNull() ?: 0
+                // 分段距离：v5 实际字段为 tmc_distance（旧 v3 为 distance）。防御式兼容两者。
+                val dist = t.optString("tmc_distance").ifBlank { t.optString("distance", "0") }.toIntOrNull() ?: 0
                 segments.add(TrafficSegment(status, dist))
                 if ((status == "拥堵" || status == "严重拥堵") && road.isNotBlank() && !congested.contains(road)) {
                     congested.add(road)
@@ -118,6 +120,22 @@ object AmapClient {
             error = null,
             degraded = false
         )
+    }
+
+    /**
+     * 取某个 step 的 tmc 数组。
+     *
+     * 高德官方文档对 v5 的 tmcs 挂载层级存在两种写法且互相矛盾：
+     *   - 一处直接挂在 step 下（step.tmcs）
+     *   - Apifox 的 v5 schema 画在 step.cost.tmcs 之下
+     * 我们目前没有可验证的 Key，无法用真实响应定夺，因此**两层都试**：
+     * 优先取 step.tmcs；为空（null 或长度 0）时回退到 step.cost.tmcs；两者都无则返回空数组。
+     * 该兜底随真实响应到位后可收敛为单一层级。
+     */
+    private fun tmcsOf(step: JSONObject): JSONArray {
+        val direct = step.optJSONArray("tmcs")
+        if (direct != null && direct.length() > 0) return direct
+        return step.optJSONObject("cost")?.optJSONArray("tmcs") ?: JSONArray()
     }
 
     // 批量评估一组路线（用于某方向的全部候选路线做对比）

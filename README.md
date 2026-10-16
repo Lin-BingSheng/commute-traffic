@@ -101,7 +101,7 @@ app/src/main/
 │   ├── net/AmapClient.kt        # 高德地理编码 + 驾车路径规划（含 parseAmapV5 纯函数）
 │   ├── net/MockClient.kt        # 确定性 mock 路况生成（纯 Kotlin）
 │   ├── model/Models.kt          # 数据模型（RouteTraffic 增加 degraded 字段）
-│   └── util/                    # 调度 / 通知 / 路况工具（含 buildNotificationText 纯函数）
+│   └── util/                    # 调度 / 通知 / 路况工具（含 buildNotificationContent 四槽位纯函数）
 └── res/                         # 布局与资源
 
 node-ref/                        # 核心纯逻辑 Node 参考实现（本环境验证用，不进安卓构建）

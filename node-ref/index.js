@@ -7,8 +7,9 @@
  * 以 node-ref/contract.md 为单一真相源，两侧必须逐字一致。
  *
  * 零第三方依赖，仅用 Node 内置模块（fs / path）。
- * 导出 4 个纯函数：mockDriving / parseAmapV5 / pickRecommended / buildNotificationText
- * 另提供 CLI：
+ * 导出 5 个纯函数：mockDriving / parseAmapV5 / pickRecommended / buildNotificationContent
+ * 另含 2 个文案工具：formatMeters / shortName，以及 FNV-1a32。
+ * CLI：
  *   node index.js sample/amap_v5_sample.json            # 解析真实 v5 样例
  *   node index.js --mock --id r1 --name 走环线 --dir 0 --date 2025-05-12 --hour 8
  */
@@ -19,7 +20,9 @@ const path = require('path');
 // ---------------------------------------------------------------------------
 // 共享常量（与 contract.md 一致）
 // ---------------------------------------------------------------------------
-const FREE_FLOW_SPEED = 12.0; // 米/秒 ≈ 43km/h
+// mock 内部用来"编造"耗时的速度常数（米/秒）：仅让 mock 输出稳定的合理数字，
+// 不是真实世界的自由流速度，也不对应任何高德 API 字段。
+const MOCK_BASE_SPEED_MPS = 12.0;
 const DIR_WORK = 0;
 const DIR_HOME = 1;
 const ROAD_POOL = ['城市快速路', '环线高架', '主干道', '某大桥', '隧道'];
@@ -101,6 +104,15 @@ function worstStatusOf(segments, error) {
   return best;
 }
 
+// congestedMeters：segments 中 status ∈ {拥堵, 严重拥堵} 的 distance 之和
+function congestedMetersOf(segments) {
+  let sum = 0;
+  for (const s of (segments || [])) {
+    if (s.status === '拥堵' || s.status === '严重拥堵') sum += s.distance;
+  }
+  return sum;
+}
+
 // ---------------------------------------------------------------------------
 // 1) mockDriving —— 镜像 MockClient.driving（确定性）
 // ---------------------------------------------------------------------------
@@ -110,7 +122,7 @@ function mockDriving(route, date, hour) {
   const r2 = ((seed >>> 13) % 10000) / 10000.0;
 
   const distanceMeters = 14000 + Math.floor(r1 * 14000); // 14000–27999 米
-  const baseSec = Math.floor(distanceMeters / FREE_FLOW_SPEED);
+  const baseSec = Math.floor(distanceMeters / MOCK_BASE_SPEED_MPS);
   let congestion = 1.0 + r2 * 0.6;
   if (PEAK_HOURS.has(hour)) congestion += 0.4; // 早晚高峰
   congestion = Math.min(congestion, 2.0); // 峰值 <= 2.0
@@ -146,11 +158,6 @@ function mockDriving(route, date, hour) {
     }
   }
 
-  const worstStatus = worstStatusOf(segments, null);
-  const freeSec = Math.floor(distanceMeters / FREE_FLOW_SPEED);
-  const extraMin = Math.floor(Math.max(0, durationSec - freeSec) / 60);
-  const durationMinOut = Math.floor(durationSec / 60);
-
   return {
     route: route,
     durationSec: durationSec,
@@ -159,15 +166,23 @@ function mockDriving(route, date, hour) {
     congestedRoads: congestedRoads,
     error: null,
     degraded: false,
-    worstStatus: worstStatus,
-    extraMin: extraMin,
-    durationMin: durationMinOut,
+    worstStatus: worstStatusOf(segments, null),
+    congestedMeters: congestedMetersOf(segments),
+    durationMin: Math.floor(durationSec / 60),
   };
 }
 
 // ---------------------------------------------------------------------------
 // 2) parseAmapV5 —— 镜像 AmapClient.parseAmapV5（高德 v5 JSON -> RouteTraffic）
 // ---------------------------------------------------------------------------
+// 取某个 step 的 tmc 数组：v5 的 tmcs 挂载层级官方文档两处写法不一致，
+// 优先 step.tmcs，为空时回退 step.cost.tmcs（镜像 Kotlin tmcsOf）。
+function tmcsOf(step) {
+  if (step && Array.isArray(step.tmcs) && step.tmcs.length > 0) return step.tmcs;
+  if (step && step.cost && Array.isArray(step.cost.tmcs)) return step.cost.tmcs;
+  return [];
+}
+
 function parseAmapV5(jsonTree, route) {
   const path = jsonTree &&
     jsonTree.route &&
@@ -183,7 +198,7 @@ function parseAmapV5(jsonTree, route) {
       error: '无可用路线',
       degraded: false,
       worstStatus: '未知',
-      extraMin: 0,
+      congestedMeters: 0,
       durationMin: 0,
     };
   }
@@ -195,12 +210,14 @@ function parseAmapV5(jsonTree, route) {
   const congestedRoads = [];
   const steps = Array.isArray(path.steps) ? path.steps : [];
   for (const step of steps) {
-    const road = (step && step.road) || '';
-    const tmcs = (step && Array.isArray(step.tmcs)) ? step.tmcs : [];
-    for (const t of tmcs) {
+    // 道路名：v5 为 road_name（旧 v3 为 road），防御式兼容
+    const road = (step && (step.road_name || step.road)) || '';
+    for (const t of tmcsOf(step)) {
+      // 状态：v5 为 tmc_status（旧 v3 为 status）
       const raw = (t && (t.tmc_status || t.status)) || null;
       const status = normalizeStatus(raw);
-      const dist = parseInt((t && t.distance) || '0', 10) || 0;
+      // 分段距离：v5 为 tmc_distance（旧 v3 为 distance）
+      const dist = parseInt((t && (t.tmc_distance || t.distance)) || '0', 10) || 0;
       segments.push({ status: status, distance: dist });
       if ((status === '拥堵' || status === '严重拥堵') &&
           road.length > 0 &&
@@ -210,11 +227,6 @@ function parseAmapV5(jsonTree, route) {
     }
   }
 
-  const worstStatus = worstStatusOf(segments, null);
-  const freeSec = Math.floor(distance / FREE_FLOW_SPEED);
-  const extraMin = Math.floor(Math.max(0, duration - freeSec) / 60);
-  const durationMin = Math.floor(duration / 60);
-
   return {
     route: route,
     durationSec: duration,
@@ -223,9 +235,9 @@ function parseAmapV5(jsonTree, route) {
     congestedRoads: congestedRoads,
     error: null,
     degraded: false,
-    worstStatus: worstStatus,
-    extraMin: extraMin,
-    durationMin: durationMin,
+    worstStatus: worstStatusOf(segments, null),
+    congestedMeters: congestedMetersOf(segments),
+    durationMin: Math.floor(duration / 60),
   };
 }
 
@@ -244,19 +256,77 @@ function pickRecommended(list) {
 }
 
 // ---------------------------------------------------------------------------
-// 4) buildNotificationText —— 镜像 TrafficUtils.buildNotificationText
+// 4a) formatMeters —— 镜像 TrafficUtils.formatMeters
 // ---------------------------------------------------------------------------
-function buildNotificationText(direction, results) {
-  const lines = (results || []).map((rt) => {
-    if (rt.error != null) {
-      return `⚠️ ${rt.route.name}：获取失败`;
-    }
-    const extra = rt.extraMin > 0 ? `（多${rt.extraMin}分）` : '';
-    return `${emoji(rt.worstStatus)} ${rt.route.name} ${rt.durationMin}分·${label(rt.worstStatus)}${extra}`;
-  });
+function formatMeters(meters) {
+  if (meters < 1000) return `${meters}米`;
+  const km10 = Math.floor((meters + 50) / 100); // 整数四舍五入到 0.1 公里
+  const whole = Math.floor(km10 / 10);
+  const frac = km10 % 10;
+  return frac === 0 ? `${whole}公里` : `${whole}.${frac}公里`;
+}
+
+// ---------------------------------------------------------------------------
+// 4b) shortName —— 镜像 TrafficUtils.shortName
+// ---------------------------------------------------------------------------
+function shortName(name) {
+  return name.length > 12 ? name.slice(0, 11) + '…' : name;
+}
+
+// ---------------------------------------------------------------------------
+// 4c) buildNotificationContent —— 镜像 TrafficUtils.buildNotificationContent
+// 返回四槽位：{ title, subText, contentText, bigText }
+// 降级提示不在本函数内（由 NotificationHelper 追加），与契约 §7 一致。
+// ---------------------------------------------------------------------------
+function buildNotificationContent(direction, results, timeLabel) {
+  const dirLabel = direction === DIR_HOME ? '下班' : '上班';
   const recommended = pickRecommended(results);
-  const footer = recommended != null ? `👉 推荐走${recommended.route.name}` : null;
-  return lines.concat(footer ? [footer] : []).join('\n');
+
+  if (recommended == null) {
+    // 全部失败（或无候选）
+    return {
+      title: `⚪ ${dirLabel}路况`,
+      subText: timeLabel,
+      contentText: '路况没取到，点开重试',
+      bigText: '⚪ 路况没取到，点开重试',
+    };
+  }
+
+  const others = (results || []).filter((r) => r !== recommended);
+
+  const title = `${emoji(recommended.worstStatus)} ${recommended.durationMin}分 · ${shortName(recommended.route.name)}`;
+  const subText = `${dirLabel}路况 · ${timeLabel}`;
+
+  let contentText;
+  if (others.length === 0) {
+    contentText = `全程${formatMeters(recommended.distanceMeters)} · 一路${label(recommended.worstStatus)}`;
+  } else {
+    const bestAlt = pickRecommended(others) || others[0];
+    if (bestAlt.error != null) {
+      contentText = `备选 ${bestAlt.route.name} 查询失败`;
+    } else {
+      contentText = `备选 ${emoji(bestAlt.worstStatus)}${bestAlt.route.name} ${bestAlt.durationMin}分 · ${label(bestAlt.worstStatus)}`;
+    }
+  }
+
+  const lines = [];
+  const single = others.length === 0;
+  let head = `${emoji(recommended.worstStatus)} 建议走【${recommended.route.name}】${recommended.durationMin}分 · ${label(recommended.worstStatus)}`;
+  if (single) head += ` · 全程${formatMeters(recommended.distanceMeters)}`;
+  if (recommended.congestedMeters > 0) head += ` · 堵${formatMeters(recommended.congestedMeters)}`;
+  lines.push(head);
+
+  for (const rt of others) {
+    if (rt.error != null) {
+      lines.push(`⚪ 【${rt.route.name}】查询失败`);
+    } else {
+      let l = `　 备选【${rt.route.name}】${rt.durationMin}分 · ${label(rt.worstStatus)}`;
+      if (rt.congestedMeters > 0) l += ` · 堵${formatMeters(rt.congestedMeters)}`;
+      lines.push(l);
+    }
+  }
+
+  return { title, subText, contentText, bigText: lines.join('\n') };
 }
 
 // ---------------------------------------------------------------------------
@@ -278,16 +348,20 @@ function main() {
     const route = { id: opts.id, name: opts.name, direction: opts.dir };
     const res = mockDriving(route, opts.date, opts.hour);
     console.log(JSON.stringify(res, null, 2));
+    const content = buildNotificationContent(opts.dir, [res], '8:05');
+    console.log(JSON.stringify(content, null, 2));
   } else {
     const file = args[0] || path.join(__dirname, 'sample', 'amap_v5_sample.json');
     const json = JSON.parse(fs.readFileSync(file, 'utf8'));
     const res = parseAmapV5(json, sampleRoute);
     console.log(JSON.stringify(res, null, 2));
+    const content = buildNotificationContent(DIR_WORK, [res], '8:05');
+    console.log(JSON.stringify(content, null, 2));
   }
 }
 
 module.exports = {
-  FREE_FLOW_SPEED,
+  MOCK_BASE_SPEED_MPS,
   DIR_WORK,
   DIR_HOME,
   ROAD_POOL,
@@ -298,7 +372,9 @@ module.exports = {
   mockDriving,
   parseAmapV5,
   pickRecommended,
-  buildNotificationText,
+  formatMeters,
+  shortName,
+  buildNotificationContent,
 };
 
 if (require.main === module) {

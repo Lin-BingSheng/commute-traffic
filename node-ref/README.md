@@ -13,8 +13,8 @@
 
 | 文件 | 说明 |
 |---|---|
-| `index.js` | 4 个纯函数（`mockDriving` / `parseAmapV5` / `pickRecommended` / `buildNotificationText`）+ FNV-1a32 + CLI 入口 |
-| `test.js` | QA 自测：三态可区分 / 耗时 20–60 / 稳定可复现 / 字段完整 / 推荐有效 / 样例解析 |
+| `index.js` | 纯函数（`mockDriving` / `parseAmapV5` / `pickRecommended` / `buildNotificationContent`）+ 文案工具（`formatMeters` / `shortName`）+ FNV-1a32 + CLI 入口 |
+| `test.js` | QA 自测：三态可区分 / 耗时 20–60 / 稳定可复现 / 字段完整 / 推荐有效 / 样例解析 / 通知四槽位 |
 | `contract.md` | 安卓与 Node 共守的算法 / 常量 / 输出契约（单一真相源） |
 | `package.json` | 零依赖声明 + `scripts`（`test` / `run`） |
 | `sample/amap_v5_sample.json` | 高德 v5 驾车路径规划响应样例 |
@@ -26,7 +26,7 @@
 | `mockDriving(route, date, hour)` | `net/MockClient.kt: driving` | 确定性 mock：FNV-1a32 种子 → 距离 → 拥堵系数 → 分段 |
 | `parseAmapV5(jsonTree, route)` | `net/AmapClient.kt: parseAmapV5` | 高德 v5 JSON → RouteTraffic |
 | `pickRecommended(list)` | `util/TrafficUtils.kt: pickRecommended` | 推荐：耗时优先、其次更顺畅 |
-| `buildNotificationText(dir, results)` | `util/TrafficUtils.kt: buildNotificationText` | 生成通知 BigText 正文 |
+| `buildNotificationContent(dir, results, timeLabel)` | `util/TrafficUtils.kt: buildNotificationContent` | 生成通知四槽位（title / subText / contentText / bigText） |
 
 ## 本环境运行方式
 
@@ -56,8 +56,9 @@ npm run run   # 等价于 node index.js
 - **FNV-1a32**：Kotlin 用 `UInt` 运算（`hash xor byte; hash * 16777619u`，自动取低 32 位）；
   Node 用 `Math.imul` + `>>> 0` 保持 32 位无符号。两侧对相同 UTF-8 字节序列产出相同无符号值。
 - **确定性**：所有输出仅由 `(route.id, date, hour)` 派生，同输入稳定可复现。
-- **派生字段**：`worstStatus` / `extraMin` / `durationMin` 口径两侧一致
-  （`extraMin = max(0, durationSec - floor(distanceMeters/12)) / 60`；`durationMin = durationSec/60`）。
+- **派生字段**：`worstStatus` / `durationMin` / `congestedMeters` 口径两侧一致
+  （`durationMin = durationSec/60`；`congestedMeters = Σ segments.distance where status ∈ {拥堵,严重拥堵}`）。
+  > `extraMin`（自造的"比顺畅多X分"，基于写死的 12 m/s）已删除：高德 v5 `cost` 无对应字段，违反"数据须由高德提供"约束。
 - **降级标识**：`degraded` 仅由安卓侧 `AmapClient` 在真实调用失败时置 `true`，
   mock 与真实成功均为 `false`；通知/详情的降级提示由展示层（NotificationHelper / RouteDetailActivity）负责，不在纯函数内。
 

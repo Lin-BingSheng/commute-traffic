@@ -1,6 +1,5 @@
 package com.example.commutetraffic.net
 
-import com.example.commutetraffic.model.FREE_FLOW_SPEED
 import com.example.commutetraffic.model.Route
 import com.example.commutetraffic.model.RouteTraffic
 import com.example.commutetraffic.model.TrafficSegment
@@ -16,6 +15,14 @@ object MockClient {
     private val PEAK_HOURS = setOf(7, 8, 17, 18)
 
     /**
+     * mock 内部用来「编造」耗时的速度常数（米/秒）。
+     * 它只是让 mock 输出一个稳定的、量级合理（20–60 分）的数字，
+     * 并非真实世界的自由流速度，也不对应任何高德 API 字段 —— 切勿当成真实参数使用。
+     * 之所以改名并保留在本文件内（而非共享常量）：避免它被误读成"真实参数"又被用于对外文案。
+     */
+    private const val MOCK_BASE_SPEED_MPS = 12.0
+
+    /**
      * 主入口：生成一条路线的模拟路况。
      * @param date 本地日期，形如 "2026-05-12"
      * @param hour 本地小时 0-23
@@ -26,7 +33,7 @@ object MockClient {
         val r2 = ((seed shr 13) % 10000u).toDouble() / 10000.0
 
         val distanceMeters = mockDistance(r1)
-        val baseSec = kotlin.math.floor(distanceMeters / FREE_FLOW_SPEED).toInt()
+        val baseSec = kotlin.math.floor(distanceMeters / MOCK_BASE_SPEED_MPS).toInt()
         val congestion = mockCongestion(r2, hour)
         val overall = overallStatus(congestion)
 

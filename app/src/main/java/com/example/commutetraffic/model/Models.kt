@@ -3,10 +3,6 @@ package com.example.commutetraffic.model
 const val DIR_WORK = 0
 const val DIR_HOME = 1
 
-// 自由流速度（米/秒），用于估算"比顺畅多花几分钟"。
-// 城市快速路 + 地面混合，取约 43km/h ≈ 12 m/s。
-const val FREE_FLOW_SPEED = 12.0
-
 data class Route(
     val id: String,
     var name: String,
@@ -40,12 +36,13 @@ data class RouteTraffic(
             return segments.maxByOrNull { order.getOrDefault(it.status, 0) }?.status ?: "未知"
         }
 
-    val extraMin: Int
-        get() {
-            if (error != null || distanceMeters <= 0) return 0
-            val freeSec = (distanceMeters / FREE_FLOW_SPEED).toInt()
-            return maxOf(0, durationSec - freeSec) / 60
-        }
+    /**
+     * 拥堵总里程（米）：segments 里 status 为「拥堵」或「严重拥堵」的 distance 之和。
+     * 100% 来自高德 tmc 分段（tmc_distance），替代已删除的自造指标 extraMin
+     * （extraMin 曾用写死的 43km/h 反推"理论畅通耗时"，不符合"数据须由高德提供"的硬约束）。
+     */
+    val congestedMeters: Int
+        get() = segments.filter { it.status == "拥堵" || it.status == "严重拥堵" }.sumOf { it.distance }
 
     val durationMin: Int get() = durationSec / 60
 }

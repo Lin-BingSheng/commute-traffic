@@ -3,7 +3,6 @@ package com.example.commutetraffic.util
 import com.example.commutetraffic.model.Route
 import com.example.commutetraffic.model.RouteTraffic
 import com.example.commutetraffic.model.TrafficSegment
-import com.example.commutetraffic.net.MockClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -12,12 +11,28 @@ import org.junit.Test
 
 /**
  * TrafficUtils 纯函数单元测试（JVM，无需真机）。
- * 只测不触达 android 资源的方法（emoji/label/normalizeStatus/pickRecommended/buildNotificationText）。
+ * 只测不触达 android 资源的方法
+ * （normalizeStatus/emoji/label/pickRecommended/formatMeters/shortName/buildNotificationContent）。
  */
 class TrafficUtilsTest {
 
     private fun route(id: String, name: String) =
         Route(id = id, name = name, direction = 0, originText = "家", destText = "公司")
+
+    /**
+     * 构造自洽的 RouteTraffic：worstStatus 与 congestedMeters 都由 segments 派生，二者保持一致。
+     * congMeters > 0 时用一段「缓行」填满非拥堵部分 + 一段 status（拥堵/严重拥堵）作为拥堵部分。
+     */
+    private fun rt(id: String, name: String, durSec: Int, status: String, dist: Int, congMeters: Int): RouteTraffic {
+        val segs = mutableListOf<TrafficSegment>()
+        if (congMeters > 0) {
+            segs.add(TrafficSegment("缓行", dist - congMeters))
+            segs.add(TrafficSegment(status, congMeters))
+        } else {
+            segs.add(TrafficSegment(status, dist))
+        }
+        return RouteTraffic(route = route(id, name), durationSec = durSec, distanceMeters = dist, segments = segs)
+    }
 
     @Test
     fun normalizeStatus_mapsAmapValues() {
@@ -41,24 +56,85 @@ class TrafficUtilsTest {
     }
 
     @Test
-    fun buildNotificationText_hasDataLinesAndRecommendation() {
-        val a = MockClient.driving(route("r1", "走环线"), "2025-05-12", 8)
-        val b = MockClient.driving(route("r2", "走地面"), "2025-05-12", 8)
-        val text = TrafficUtils.buildNotificationText(0, listOf(a, b))
-        val lines = text.split("\n")
-        // 两条候选各一行（含「分·」）+ 末尾推荐行
-        val dataLines = lines.filter { it.contains("分·") }
-        assertEquals(2, dataLines.size)
-        assertTrue("应含路线名", dataLines.any { it.contains("走环线") })
-        assertTrue("应含推荐行", lines.any { it.startsWith("👉 推荐走") })
+    fun formatMeters_boundaries() {
+        // <1000 -> 米；>=1000 -> 公里（整数公里不带小数，非整数保留一位）
+        assertEquals("999米", TrafficUtils.formatMeters(999))
+        assertEquals("1公里", TrafficUtils.formatMeters(1000))
+        assertEquals("3.2公里", TrafficUtils.formatMeters(3200))
+        assertEquals("22公里", TrafficUtils.formatMeters(22000))
+        assertEquals("800米", TrafficUtils.formatMeters(800))
     }
 
     @Test
-    fun buildNotificationText_errorLine_noRecommendation() {
-        val err = RouteTraffic(route = route("r1", "走环线"), error = "获取失败")
-        val text = TrafficUtils.buildNotificationText(0, listOf(err))
-        assertTrue("应含失败行", text.contains("⚠️ 走环线：获取失败"))
-        assertFalse("无可用路线时不应有推荐行", text.contains("👉"))
+    fun shortName_boundaries() {
+        val s11 = "一二三四五六七八九十壹"      // 11 字
+        val s12 = "一二三四五六七八九十壹贰"    // 12 字
+        val s13 = "一二三四五六七八九十壹贰叁"  // 13 字
+        assertEquals("11 字不应截断", s11, TrafficUtils.shortName(s11))
+        assertEquals("12 字不应截断", s12, TrafficUtils.shortName(s12))
+        assertEquals("13 字应截为前 11 字 + …", s13.take(11) + "…", TrafficUtils.shortName(s13))
+    }
+
+    @Test
+    fun buildNotificationContent_twoRoutes_fourSlots() {
+        val a = rt("a", "上班走环线", 2760, "缓行", 21200, 0)     // 46 分，无拥堵
+        val b = rt("b", "上班走四环", 3300, "拥堵", 18000, 8000)   // 55 分，堵 8 公里
+        val c = TrafficUtils.buildNotificationContent(0, listOf(a, b), "8:05")
+        assertEquals("🟡 46分 · 上班走环线", c.title)
+        assertEquals("上班路况 · 8:05", c.subText)
+        assertEquals("备选 🔴上班走四环 55分 · 拥堵", c.contentText)
+        assertEquals(
+            "🟡 建议走【上班走环线】46分 · 缓行\n　 备选【上班走四环】55分 · 拥堵 · 堵8公里",
+            c.bigText
+        )
+    }
+
+    @Test
+    fun buildNotificationContent_singleRoute_distanceLine() {
+        val a = rt("a", "上班走环线", 2760, "缓行", 22000, 0)
+        val c = TrafficUtils.buildNotificationContent(0, listOf(a), "8:05")
+        assertEquals("🟡 46分 · 上班走环线", c.title)
+        assertEquals("全程22公里 · 一路缓行", c.contentText)
+        assertEquals("🟡 建议走【上班走环线】46分 · 缓行 · 全程22公里", c.bigText)
+    }
+
+    @Test
+    fun buildNotificationContent_allFailed() {
+        val err = RouteTraffic(route = route("e", "走环线"), error = "获取失败")
+        val c = TrafficUtils.buildNotificationContent(0, listOf(err), "8:05")
+        assertEquals("⚪ 上班路况", c.title)
+        assertEquals("8:05", c.subText)
+        assertEquals("路况没取到，点开重试", c.contentText)
+        assertEquals("⚪ 路况没取到，点开重试", c.bigText)
+    }
+
+    @Test
+    fun buildNotificationContent_alternateFailed() {
+        val ok = rt("a", "上班走环线", 2760, "缓行", 21200, 0)
+        val bad = RouteTraffic(route = route("b", "上班走四环"), error = "获取失败")
+        val c = TrafficUtils.buildNotificationContent(0, listOf(ok, bad), "8:05")
+        assertEquals("备选 上班走四环 查询失败", c.contentText)
+        assertEquals(
+            "🟡 建议走【上班走环线】46分 · 缓行\n⚪ 【上班走四环】查询失败",
+            c.bigText
+        )
+    }
+
+    @Test
+    fun buildNotificationContent_homeDirection_label() {
+        val a = rt("a", "下班走环线", 2760, "缓行", 21200, 0)
+        val c = TrafficUtils.buildNotificationContent(1, listOf(a), "18:30")
+        assertEquals("下班路况 · 18:30", c.subText)
+    }
+
+    @Test
+    fun buildNotificationContent_doesNotEmbedDegradedHint() {
+        // 降级前缀/提示由 NotificationHelper 负责，纯函数内不内嵌
+        val a = rt("a", "上班走环线", 2760, "缓行", 21200, 0).copy(degraded = true)
+        val c = TrafficUtils.buildNotificationContent(0, listOf(a), "8:05")
+        assertFalse("纯函数标题不应内嵌降级前缀", c.title.startsWith("⚠️"))
+        assertFalse("纯函数正文不应内嵌降级提示", c.contentText.contains("数据可能不准"))
+        assertFalse("纯函数正文不应内嵌降级提示", c.bigText.contains("数据可能不准"))
     }
 
     @Test

@@ -72,7 +72,7 @@ class RouteDetailActivity : AppCompatActivity() {
                 ib.resName.text = rt.route.name
                 ib.resDuration.text = "${rt.durationMin}分"
                 ib.resStatus.text = TrafficUtils.label(rt.worstStatus) +
-                    if (rt.extraMin > 0) " · 比顺畅多${rt.extraMin}分" else " · 顺畅"
+                    if (rt.congestedMeters > 0) " · 堵${TrafficUtils.formatMeters(rt.congestedMeters)}" else ""
                 ib.resStatus.setTextColor(
                     ContextCompat.getColor(this, TrafficUtils.colorRes(rt.worstStatus))
                 )

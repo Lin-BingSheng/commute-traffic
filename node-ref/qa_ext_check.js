@@ -5,7 +5,8 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const {
-  fnv1a32, mockDriving, parseAmapV5, pickRecommended, buildNotificationText, REC_RANK,
+  fnv1a32, mockDriving, parseAmapV5, pickRecommended, buildNotificationContent,
+  formatMeters, shortName, REC_RANK,
 } = require('./index');
 
 const DATE = '2025-05-12';
@@ -85,17 +86,19 @@ check('B-5 推荐有效（耗时优先，并列取更顺畅）', () => {
 });
 
 // B-6) 降级文案约定：Node 纯函数不内嵌前缀（契约 §7：由调用方拼接）；安卓侧使用含「⚠️ 数据可能不准」的资源
-check('B-6 降级文案：Node 纯函数不内嵌「⚠️ 数据可能不准」前缀', () => {
+check('B-6 降级文案：Node 纯函数不内嵌降级前缀/提示', () => {
   const rt = mockDriving(R('deg', 'deg'), DATE, 8);
   rt.degraded = true; // 镜像：真实失败回退 mock
-  const text = buildNotificationText(0, [rt]);
-  assert.ok(!text.startsWith('⚠️ 数据可能不准'),
-    'Node 纯函数不应内嵌降级前缀（契约 §7：由 NotificationHelper/详情页在首行拼接）');
-  console.log('       约定一致：前缀由调用方拼接；安卓 R.string.degraded_hint 含「⚠️ 数据可能不准」');
+  const c = buildNotificationContent(0, [rt], '08:00');
+  assert.ok(!c.title.startsWith('⚠️'),
+    'Node 纯函数标题不应内嵌降级前缀（契约 §7：由 NotificationHelper 拼接）');
+  assert.ok(!c.bigText.includes('数据可能不准'),
+    'Node 纯函数正文不应内嵌降级提示（契约 §7：由 NotificationHelper 在末行拼接）');
+  console.log('       约定一致：降级前缀/提示由调用方拼接；安卓 R.string.degraded_hint 含「⚠️ 数据可能不准」');
 });
 
-// B-7) 样例解析：durationSec / distanceMeters / 至少一条拥堵路段 / congestedRoads 非空
-check('B-7 样例解析（durationSec/distanceMeters/congestedRoads）', () => {
+// B-7) 样例解析：durationSec / distanceMeters / 至少一条拥堵路段 / congestedMeters 求和
+check('B-7 样例解析（durationSec/distanceMeters/congestedRoads/congestedMeters）', () => {
   const json = JSON.parse(fs.readFileSync(path.join(__dirname, 'sample', 'amap_v5_sample.json'), 'utf8'));
   const rt = parseAmapV5(json, R('sample', '样例路线'));
   assert.strictEqual(rt.durationSec, 1800, `durationSec=${rt.durationSec} 期望 1800`);
@@ -103,7 +106,17 @@ check('B-7 样例解析（durationSec/distanceMeters/congestedRoads）', () => {
   assert.ok(rt.congestedRoads.length >= 1, 'congestedRoads 空');
   assert.ok(rt.congestedRoads.includes('东三环') && rt.congestedRoads.includes('西大望路'),
     `congestedRoads=${JSON.stringify(rt.congestedRoads)}`);
-  console.log(`       durationSec=${rt.durationSec} distanceMeters=${rt.distanceMeters} worstStatus=${rt.worstStatus} congestedRoads=${JSON.stringify(rt.congestedRoads)}`);
+  assert.strictEqual(rt.congestedMeters, 9000, `congestedMeters=${rt.congestedMeters} 期望 9000`);
+  console.log(`       durationSec=${rt.durationSec} distanceMeters=${rt.distanceMeters} worstStatus=${rt.worstStatus} congestedMeters=${rt.congestedMeters} congestedRoads=${JSON.stringify(rt.congestedRoads)}`);
+});
+
+// B-8) 里程/短名工具（边界）
+check('B-8 formatMeters / shortName（边界）', () => {
+  assert.strictEqual(formatMeters(999), '999米');
+  assert.strictEqual(formatMeters(1000), '1公里');
+  assert.strictEqual(formatMeters(3200), '3.2公里');
+  const s13 = '一二三四五六七八九十壹贰叁'; // 13 字
+  assert.strictEqual(shortName(s13), s13.slice(0, 11) + '…');
 });
 
 console.log(`\nQA 扩展断言：${passed} 通过 / ${failed} 失败`);

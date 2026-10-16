@@ -12,12 +12,15 @@
 | `DIR_WORK`（上班） | `0` |
 | `DIR_HOME`（下班） | `1` |
 
-## 2. 自由流速度
+## 2. mock 耗时基准速度（非真实参数）
 
 ```
-FREE_FLOW_SPEED = 12.0   // 米/秒 ≈ 43 km/h
-extraMin = max(0, durationSec - floor(distanceMeters / 12)) / 60   // 整数除法，单位分钟
+MOCK_BASE_SPEED_MPS = 12.0   // 米/秒，仅用于让 mock 输出稳定的"合理"耗时
 ```
+
+- 该常量**只是 mock 内部用来编造耗时的数字**，不是真实世界的自由流速度，也不对应任何高德 API 字段。
+- Kotlin 侧：`private const val MOCK_BASE_SPEED_MPS`（仅在 `MockClient` 内可见）；Node 侧：`const MOCK_BASE_SPEED_MPS`。
+- **已删除** `FREE_FLOW_SPEED` 与派生指标 `extraMin`（详见第 5 节说明）。
 
 ## 3. 状态枚举、emoji 与 label
 
@@ -61,7 +64,7 @@ r1   = (seed        mod 10000) / 10000.0
 r2   = ((seed >>> 13) mod 10000) / 10000.0
 
 distanceMeters = 14000 + floor(r1 * 14000)        // 14000–28000 米
-baseSec        = floor(distanceMeters / 12)
+baseSec        = floor(distanceMeters / MOCK_BASE_SPEED_MPS)   // MOCK_BASE_SPEED_MPS = 12.0
 congestion     = 1.0 + r2 * 0.6
 if hour ∈ {7, 8, 17, 18}: congestion += 0.4       // 早晚高峰
 congestion     = min(congestion, 2.0)              // clamp <= 2.0
@@ -98,7 +101,12 @@ degraded 默认 false
 
 - `worstStatus`：若 `error != null` 返回 `"未知"`；否则取 `segments` 中 rank 最高者（maxBy）。
 - `durationMin`：`durationSec / 60`（整数除法）。
-- `extraMin`：见第 2 节。
+- `congestedMeters`：`segments` 中 `status ∈ {拥堵, 严重拥堵}` 的 `distance` 之和（米）。
+  **100% 来自高德 tmc 分段，替代已删除的 `extraMin`**。
+
+> **为何删除 `extraMin`**：高德 v5 的 `cost` 只有 `duration / tolls / toll_distance / toll_road / traffic_lights`，
+> **没有任何"理论畅通耗时"字段**；原公式 `durationSec − distance/12.0`（12 m/s≈43 km/h 写死）是自造的，
+> 对高速严重失真，违反"数据须由高德提供"的硬约束。改用 `congestedMeters`（纯来自 tmc 分段）。
 
 ## 6. 高德 v5 解析（parseAmapV5）
 
@@ -109,39 +117,80 @@ degraded 默认 false
   "route": {
     "paths": [{
       "distance": "21000",
-      "cost": { "duration": "1500" },
+      "cost": { "duration": "1800" },
       "steps": [
-        { "road": "路名", "tmcs": [ { "tmc_status": "拥堵", "distance": "8000" } ] }
+        { "road_name": "东三环", "step_distance": "8000",
+          "tmcs": [ { "tmc_status": "拥堵", "tmc_distance": "3000" } ] },
+        { "road_name": "国贸桥",
+          "cost": { "tmcs": [ { "tmc_status": "缓行", "tmc_distance": "4000" } ] } }
       ]
     }]
   }
 }
 ```
 
+**字段名（v5，修复要点）**：
+
+- 道路名：优先 `step.road_name`；为空时回退旧字段 `step.road`（防御式）。
+- tmc 分段距离：优先 `tmc.tmc_distance`；为空时回退旧字段 `tmc.distance`（防御式）。
+- tmc 状态：`tmc.tmc_status`，为空时回退 `tmc.status`。
+- `tmcs` 挂载层级（官方文档两处写法不一致，**两层都试**）：
+  1. 先取 `step.tmcs`；
+  2. 若为 `null` 或长度 0，再取 `step.cost.tmcs`；
+  3. 都无则视为空数组。
+
 **输出 RouteTraffic**：
 
 - `distanceMeters` = `path.distance` 整数。
 - `durationSec` = `path.cost.duration` 整数。
-- 遍历 `steps[].tmcs[]`：每个 tmc → 一个 `TrafficSegment(status, distance)`。
+- 遍历每个 step 的 tmc 数组：每个 tmc → 一个 `TrafficSegment(status, distance)`。
   - `status` = `normalizeStatus(tmc_status 或 status)`：
     - 含"严重拥堵"→严重拥堵；含"拥堵"→拥堵；含"缓行"→缓行；含"畅通"→畅通；否则未知。
   - 若 `status ∈ {拥堵, 严重拥堵}` 且 `road` 非空且未重复 → 加入 `congestedRoads`。
+- `congestedMeters` = 上述分段的拥堵距离之和。
 - `error`：无 `paths[0]` 时返回 `"无可用路线"`；否则 `null`。
 - `degraded` 默认 `false`。
 
-## 7. 通知文案格式（buildNotificationText / NotificationHelper）
+## 7. 通知文案格式（buildNotificationContent / NotificationHelper）
 
-```
-逐行（每条 route）：
-    error != null  -> "⚠️ ${name}：获取失败"
-    否则           -> "${emoji} ${name} ${durationMin}分·${label}${extraMin>0 ? '（多'+extraMin+'分）' : ''}"
-末尾（若有推荐） -> "👉 推荐走${recommended.name}"
-多行以 '\n' 拼接为 BigTextStyle 正文
-```
+生成**四个槽位**（设计文档「方案 B」）：`title` / `subText` / `contentText`（折叠态）/ `bigText`（展开态）。
 
-- `recommended` = `pickRecommended(results)`；无可用推荐则不追加末尾行。
-- **降级提示**（由 NotificationHelper / 详情页负责，不在本函数内）：
-  若任一结果 `degraded == true`，在正文**最前面**加 `"⚠️ 数据可能不准\n"`。
+**通用拼装规则**（记法：`{E}`=状态圆点，`{short(name)}`=名字超 12 字则取前 11 字 +`…`，
+`{km}`=里程（≥1000m→`3.2公里`，<1000m→`800米`），`{HH:mm}`=查询时间）：
+
+| 槽位 | 规则 |
+|---|---|
+| `title` | `{E} {durationMin}分 · {short(推荐名)}` |
+| `subText` | `{上班/下班}路况 · {HH:mm}` |
+| `contentText` | 有备选 → `备选 {E2}{最优备选名} {durationMin}分 · {label}`；仅 1 条 → `全程{km} · 一路{label}`；全部失败 → `路况没取到，点开重试` |
+| `bigText` | 第 1 行（推荐）`{E} 建议走【{推荐名}】{durationMin}分 · {label}`＋（仅 1 条时）` · 全程{km}`＋（有拥堵）` · 堵{km}`；其余成功行 `　 备选【{名}】{durationMin}分 · {label}`＋（有拥堵）` · 堵{km}`；失败行 `⚪ 【{名}】查询失败` |
+
+**要点（写进验收）**：
+
+- 折叠态正文（`contentText`）与展开态第 1 行**都取 `pickRecommended()` 的结果**，
+  **不是**列表第 0 条（列表顺序是用户录入顺序，第一条 ≠ 推荐那条）。
+- 全部失败时（`pickRecommended` 返回 `null`）：`title`=`⚪ {上班/下班}路况`、`subText`=`{HH:mm}`、
+  `contentText`=`bigText`=`路况没取到，点开重试`（`bigText` 前置 `⚪ `）。
+- 折叠态**不放**"堵{km}"（只会在展开态出现），保持一行可扫。
+- `shortName` **仅做纯字符数截断**，严禁"去方向词/缩写"的启发式改写。
+
+**降级提示**（由 `NotificationHelper` 负责，**不在本函数内**）：
+若任一结果 `degraded == true` → `title` 前缀 `⚠️`（如 `⚠️🟡 46分 · 上班走环线`），
+并在 `bigText` **末行**追加 `"⚠️ 数据可能不准…"`（`R.string.degraded_hint`），**不挡结论**。
+
+**变体逐字样例**（示例数据：路线1「上班走环线」46分 缓行 堵3.2km；路线2「上班走四环」55分 拥堵 堵8.0km；
+注：示例数据仅供格式参考，真实数据中 `congestedMeters>0` 的路线 `worstStatus` 必然∈{拥堵,严重拥堵}）：
+
+- V1｜2 条正常：
+  - title：`🟡 46分 · 上班走环线`
+  - subText：`上班路况 · 8:05`
+  - contentText：`备选 🔴上班走四环 55分 · 拥堵`
+  - bigText：`🟡 建议走【上班走环线】46分 · 缓行 · 堵3.2公里\n　 备选【上班走四环】55分 · 拥堵 · 堵8.0公里`
+- V2｜只有 1 条（全程 22km，一路缓行）：
+  - contentText：`全程22公里 · 一路缓行`
+  - bigText：`🟡 建议走【上班走环线】46分 · 缓行 · 全程22公里`
+- V5｜全部失败：title `⚪ 上班路况`；subText `8:05`；contentText `路况没取到，点开重试`；bigText `⚪ 路况没取到，点开重试`。
+- V6｜降级：title `⚠️🟡 46分 · 上班走环线`；bigText 末行追加 `⚠️ 数据可能不准（真实路况获取失败，已用模拟数据）`。
 
 ## 8. 推荐规则（pickRecommended）
 
@@ -158,7 +207,7 @@ degraded 默认 false
 
 | 路径 | 输入 | 输出 |
 |---|---|---|
-| 真实 | `sample/amap_v5_sample.json`（高德 v5 响应树） | `RouteTraffic`（durationSec/distanceMeters/segments/congestedRoads/worstStatus/extraMin/durationMin）+ 通知文案 |
+| 真实 | `sample/amap_v5_sample.json`（高德 v5 响应树） | `RouteTraffic`（durationSec/distanceMeters/segments/congestedRoads/worstStatus/congestedMeters/durationMin）+ 通知四槽位 |
 | mock | `route(id,name,direction)` + `date("YYYY-MM-DD")` + `hour(0-23)` | 同结构 `RouteTraffic`（`degraded=false`） |
 
 校验断言（见 `test.js`，须全过）：
@@ -166,4 +215,8 @@ degraded 默认 false
 2. 量级：所有 `durationMin ∈ [20, 60]`。
 3. 稳定可复现：同一 `(id,date,hour)` 两次调用输出完全一致。
 4. 推荐有效：`pickRecommended` 在多候选中选中耗时最短者。
-5. `parseAmapV5` 对样例解析出的 `durationMin`、`worstStatus`、`congestedRoads` 与人工预期一致（样例含"拥堵"段，`congestedRoads` 非空）。
+5. `parseAmapV5` 对样例解析出的 `durationMin`、`worstStatus`、`congestedRoads`（非空，含东三环/西大望路）、
+   `congestedMeters`（= 拥堵分段距离之和）与人工预期一致。
+6. **字段名守卫**：样例使用 v5 字段名（`road_name` / `tmc_distance`）；若被改回 v3（`road` / `distance`），
+   `congestedRoads` 会为空、分段距离会为 0，断言立即失败。
+7. **两层 tmcs 兜底**：样例第 2 个 step 的 `tmcs` 挂在 `step.cost.tmcs`，仍能被解析。

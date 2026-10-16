@@ -9,9 +9,10 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.example.commutetraffic.R
 import com.example.commutetraffic.RouteDetailActivity
-import com.example.commutetraffic.model.DIR_HOME
-import com.example.commutetraffic.model.DIR_WORK
 import com.example.commutetraffic.model.RouteTraffic
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 object NotificationHelper {
     const val CHANNEL_ID = "commute_traffic"
@@ -34,17 +35,18 @@ object NotificationHelper {
 
     fun notifyDirection(ctx: Context, direction: Int, results: List<RouteTraffic>) {
         ensureChannel(ctx)
-        val title = if (direction == DIR_WORK)
-            "🚗 ${ctx.getString(R.string.dir_work)}路况"
-        else
-            "🚗 ${ctx.getString(R.string.dir_home)}路况"
 
-        // 文案统一由纯函数 buildNotificationText 生成（与详情页/Node 一致）
-        val body = TrafficUtils.buildNotificationText(direction, results)
-        // 任一结果 degraded=true（真实失败回退 mock）时，最前面加降级提示
-        val big = if (results.any { it.degraded }) "${ctx.getString(R.string.degraded_hint)}\n$body" else body
-        val firstLine = body.substringBefore('\n')
-        val contentText = if (firstLine.isNotBlank()) firstLine else big
+        // 查询时间在展示层生成后传入纯函数（保证纯函数可测、可镜像）
+        val timeLabel = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+        // 四槽位文案由纯函数生成（与详情页/Node 一致）
+        val content = TrafficUtils.buildNotificationContent(direction, results, timeLabel)
+
+        // 降级（真实失败回退 mock）：标题前缀 ⚠️ + 展开态末行追加提示，不挡结论
+        val anyDegraded = results.any { it.degraded }
+        val title = if (anyDegraded) "⚠️${content.title}" else content.title
+        val bigText =
+            if (anyDegraded) content.bigText + "\n" + ctx.getString(R.string.degraded_hint)
+            else content.bigText
 
         val intent = Intent(ctx, RouteDetailActivity::class.java).apply {
             putExtra("direction", direction)
@@ -59,8 +61,9 @@ object NotificationHelper {
         val builder = NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
-            .setContentText(contentText)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(big))
+            .setSubText(content.subText)
+            .setContentText(content.contentText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pi)
             .setAutoCancel(true)

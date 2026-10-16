@@ -6,6 +6,7 @@
  * 覆盖 PRD mock 验收标准：
  *   1) 三态可区分   2) 耗时合理(20–60)  3) 稳定可复现
  *   4) 字段完整     5) 推荐有效         6) 样例(parseAmapV5)解析
+ *   7) 通知四槽位   8) 里程/名字工具    9) v5 字段名守卫 + 两层 tmcs 兜底
  * 运行：node test.js
  */
 
@@ -16,7 +17,9 @@ const {
   mockDriving,
   parseAmapV5,
   pickRecommended,
-  buildNotificationText,
+  buildNotificationContent,
+  formatMeters,
+  shortName,
 } = require('./index');
 
 const DATE = '2025-05-12';
@@ -33,6 +36,32 @@ function check(name, fn) {
     console.error(`     ${e.message}`);
     throw e;
   }
+}
+
+// 构造自洽的 RouteTraffic（worstStatus 与 congestedMeters 均由 segments 派生，保持两者一致）
+function mkRT(id, name, durSec, status, dist, congMeters) {
+  const segments = [];
+  if (congMeters > 0) {
+    segments.push({ status: '缓行', distance: dist - congMeters });
+    segments.push({ status: status, distance: congMeters });
+  } else {
+    segments.push({ status: status, distance: dist });
+  }
+  const cm = segments
+    .filter((s) => s.status === '拥堵' || s.status === '严重拥堵')
+    .reduce((a, s) => a + s.distance, 0);
+  return {
+    route: { id: id, name: name, direction: 0 },
+    durationSec: durSec,
+    distanceMeters: dist,
+    segments: segments,
+    congestedRoads: cm > 0 ? ['某路'] : [],
+    error: null,
+    degraded: false,
+    worstStatus: status,
+    congestedMeters: cm,
+    durationMin: Math.floor(durSec / 60),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -88,9 +117,9 @@ check('稳定可复现（相同输入两次结果一致）', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 4) 字段完整：无 error、segments 非空、congestedRoads 为数组、worstStatus 非空
+// 4) 字段完整：无 error、segments 非空、congestedRoads 为数组、congestedMeters 为数值
 // ---------------------------------------------------------------------------
-check('字段完整（error/segments/congestedRoads/worstStatus）', () => {
+check('字段完整（error/segments/congestedRoads/congestedMeters/worstStatus）', () => {
   for (const rt of results) {
     assert.strictEqual(rt.error, null, `id=${rt.route.id} 不应有 error`);
     assert.ok(
@@ -104,6 +133,14 @@ check('字段完整（error/segments/congestedRoads/worstStatus）', () => {
     assert.ok(
       typeof rt.worstStatus === 'string' && rt.worstStatus.length > 0,
       `id=${rt.route.id} 的 worstStatus 应非空`
+    );
+    const expected = rt.segments
+      .filter((s) => s.status === '拥堵' || s.status === '严重拥堵')
+      .reduce((acc, s) => acc + s.distance, 0);
+    assert.strictEqual(
+      rt.congestedMeters,
+      expected,
+      `id=${rt.route.id} 的 congestedMeters=${rt.congestedMeters} 应等于拥堵分段距离之和 ${expected}`
     );
   }
 });
@@ -120,18 +157,18 @@ check('推荐有效（pickRecommended 选中最短耗时）', () => {
     minDuration,
     `推荐路线 durationSec=${recommended.durationSec} 应等于最小耗时 ${minDuration}`
   );
-  // 推荐文案中应包含被推荐路线名
-  const text = buildNotificationText(0, results);
+  // 通知四槽位：推荐路线名应出现在标题里
+  const content = buildNotificationContent(0, results, '8:05');
   assert.ok(
-    text.indexOf('👉 推荐走' + recommended.route.name) >= 0,
-    '通知文案应含推荐路线'
+    content.title.indexOf(recommended.route.name) >= 0,
+    `通知标题应含推荐路线名，实际 title=${content.title}`
   );
 });
 
 // ---------------------------------------------------------------------------
-// 6) 样例解析：读 sample/amap_v5_sample.json，断言 durationSec/distanceMeters/拥堵路段
+// 6) 样例解析：读 sample/amap_v5_sample.json，断言 durationSec/distanceMeters/拥堵路段/拥堵里程
 // ---------------------------------------------------------------------------
-check('样例解析（parseAmapV5：1800/21000/至少一条拥堵）', () => {
+check('样例解析（parseAmapV5：1800/21000/拥堵路段/拥堵里程）', () => {
   const file = path.join(__dirname, 'sample', 'amap_v5_sample.json');
   const json = JSON.parse(fs.readFileSync(file, 'utf8'));
   const rt = parseAmapV5(json, { id: 'sample', name: '样例路线', direction: 0 });
@@ -141,12 +178,16 @@ check('样例解析（parseAmapV5：1800/21000/至少一条拥堵）', () => {
     rt.congestedRoads.length >= 1,
     `应至少解析出一条拥堵路段，实际 ${JSON.stringify(rt.congestedRoads)}`
   );
+  assert.strictEqual(
+    rt.congestedMeters, 9000,
+    `拥堵里程应=9000（3000+6000），实际 ${rt.congestedMeters}`
+  );
   assert.ok(rt.error == null, '样例应为有效路线（error=null）');
-  console.log(`     拥堵路段：${rt.congestedRoads.join('、')}；worstStatus=${rt.worstStatus}`);
+  console.log(`     拥堵路段：${rt.congestedRoads.join('、')}；congestedMeters=${rt.congestedMeters}；worstStatus=${rt.worstStatus}`);
 });
 
 // ---------------------------------------------------------------------------
-// ===== QA 扩展断言（严过关加严：PRD 5 条细节 + 跨时段 + 降级约定 + 样例） =====
+// ===== QA 扩展断言（严过关加严：PRD 5 条细节 + 跨时段 + 降级约定 + 样例 + 通知四槽位） =====
 const { REC_RANK } = require('./index');
 
 // B-1) 三态可区分（hour=8）：>=2 种 worstStatus，且不同 id 结果有差异（不能全一样）
@@ -212,17 +253,19 @@ check('扩展·推荐有效（耗时优先，并列取更顺畅）', () => {
   assert.strictEqual(recRank, bestRank, '耗时并列时未选更顺畅者');
 });
 
-// B-6) 降级文案约定：Node 纯函数不内嵌前缀（契约 §7：由调用方拼接）
-check('扩展·降级文案：Node 纯函数不内嵌「⚠️ 数据可能不准」前缀', () => {
+// B-6) 降级文案约定：Node 纯函数不内嵌「⚠️ 数据可能不准」前缀（契约 §7：由调用方拼接）
+check('扩展·降级文案：Node 纯函数不内嵌降级前缀', () => {
   const rt = mockDriving({ id: 'deg', name: 'deg', direction: 0 }, DATE, HOUR);
   rt.degraded = true; // 镜像：真实失败回退 mock
-  const text = buildNotificationText(0, [rt]);
-  assert.ok(!text.startsWith('⚠️ 数据可能不准'),
-    'Node 纯函数不应内嵌降级前缀（契约 §7：由 NotificationHelper/详情页在首行拼接）');
+  const c = buildNotificationContent(0, [rt], '08:00');
+  assert.ok(!c.title.startsWith('⚠️'),
+    'Node 纯函数标题不应内嵌降级前缀（契约 §7：由 NotificationHelper 拼接）');
+  assert.ok(!c.bigText.includes('数据可能不准'),
+    'Node 纯函数正文不应内嵌降级提示（契约 §7：由 NotificationHelper 拼接）');
 });
 
-// B-7) 样例解析：durationSec / distanceMeters / 至少一条拥堵路段 / congestedRoads 非空
-check('扩展·样例解析（durationSec/distanceMeters/congestedRoads）', () => {
+// B-7) 样例解析：durationSec / distanceMeters / congestedRoads / congestedMeters
+check('扩展·样例解析（durationSec/distanceMeters/congestedRoads/congestedMeters）', () => {
   const json = JSON.parse(fs.readFileSync(path.join(__dirname, 'sample', 'amap_v5_sample.json'), 'utf8'));
   const rt = parseAmapV5(json, { id: 'sample', name: '样例路线', direction: 0 });
   assert.strictEqual(rt.durationSec, 1800, `durationSec=${rt.durationSec} 期望 1800`);
@@ -230,7 +273,83 @@ check('扩展·样例解析（durationSec/distanceMeters/congestedRoads）', () 
   assert.ok(rt.congestedRoads.length >= 1, 'congestedRoads 空');
   assert.ok(rt.congestedRoads.includes('东三环') && rt.congestedRoads.includes('西大望路'),
     `congestedRoads=${JSON.stringify(rt.congestedRoads)}`);
-  console.log(`     durationSec=${rt.durationSec} distanceMeters=${rt.distanceMeters} worstStatus=${rt.worstStatus} congestedRoads=${JSON.stringify(rt.congestedRoads)}`);
+  assert.strictEqual(rt.congestedMeters, 9000, `congestedMeters=${rt.congestedMeters} 期望 9000`);
+  console.log(`     durationSec=${rt.durationSec} distanceMeters=${rt.distanceMeters} worstStatus=${rt.worstStatus} congestedRoads=${JSON.stringify(rt.congestedRoads)} congestedMeters=${rt.congestedMeters}`);
+});
+
+// B-8) 里程格式化边界：999 / 1000 / 3200（+ 整数公里 22000）
+check('扩展·formatMeters（999/1000/3200/22000 边界）', () => {
+  assert.strictEqual(formatMeters(999), '999米', `999 -> ${formatMeters(999)}`);
+  assert.strictEqual(formatMeters(1000), '1公里', `1000 -> ${formatMeters(1000)}`);
+  assert.strictEqual(formatMeters(3200), '3.2公里', `3200 -> ${formatMeters(3200)}`);
+  assert.strictEqual(formatMeters(22000), '22公里', `22000 -> ${formatMeters(22000)}`);
+  assert.strictEqual(formatMeters(800), '800米', `800 -> ${formatMeters(800)}`);
+});
+
+// B-9) 路线名截断边界：11 / 12 / 13 字
+check('扩展·shortName（11/12/13 字边界）', () => {
+  const s11 = '一二三四五六七八九十壹'; // 11 字
+  const s12 = '一二三四五六七八九十壹贰'; // 12 字
+  const s13 = '一二三四五六七八九十壹贰叁'; // 13 字
+  assert.strictEqual(shortName(s11), s11, '11 字不应截断');
+  assert.strictEqual(shortName(s12), s12, '12 字不应截断');
+  assert.strictEqual(shortName(s13), s13.slice(0, 11) + '…', '13 字应截为前 11 字 + …');
+});
+
+// B-10) 通知四槽位（V1 基准：推荐 + 1 备选，格式逐字）
+// 注：文档 V1 逐字写「堵8.0公里」，但 V2/§5 写「全程22公里」（整数公里不带小数）——文档自相矛盾；
+//     本实现取「整数公里不带小数」（见 contract §7/§7 记法 {km}），故 8000m 渲染为「8公里」。
+check('扩展·通知四槽位（推荐 + 备选）', () => {
+  const a = mkRT('a', '上班走环线', 2760, '缓行', 21200, 0);   // 46 分，无拥堵
+  const b = mkRT('b', '上班走四环', 3300, '拥堵', 18000, 8000); // 55 分，堵 8km
+  const c = buildNotificationContent(0, [a, b], '8:05');
+  assert.strictEqual(c.title, '🟡 46分 · 上班走环线', `title=${c.title}`);
+  assert.strictEqual(c.subText, '上班路况 · 8:05', `subText=${c.subText}`);
+  assert.strictEqual(c.contentText, '备选 🔴上班走四环 55分 · 拥堵', `contentText=${c.contentText}`);
+  assert.strictEqual(
+    c.bigText,
+    '🟡 建议走【上班走环线】46分 · 缓行\n　 备选【上班走四环】55分 · 拥堵 · 堵8公里',
+    `bigText=${JSON.stringify(c.bigText)}`
+  );
+});
+
+// B-11) 全部失败（V5）
+check('扩展·全部失败（V5 逐字）', () => {
+  const err = { route: { id: 'e', name: '走环线', direction: 0 }, error: '获取失败', degraded: false };
+  const c = buildNotificationContent(0, [err], '8:05');
+  assert.strictEqual(c.title, '⚪ 上班路况', `title=${c.title}`);
+  assert.strictEqual(c.subText, '8:05', `subText=${c.subText}`);
+  assert.strictEqual(c.contentText, '路况没取到，点开重试', `contentText=${c.contentText}`);
+  assert.strictEqual(c.bigText, '⚪ 路况没取到，点开重试', `bigText=${c.bigText}`);
+});
+
+// B-12) 仅 1 条（V2）：折叠态给全程里程，展开态第 1 行追加全程
+check('扩展·仅 1 条（V2 全程里程）', () => {
+  const a = mkRT('a', '上班走环线', 2760, '缓行', 22000, 0);
+  const c = buildNotificationContent(0, [a], '8:05');
+  assert.strictEqual(c.contentText, '全程22公里 · 一路缓行', `contentText=${c.contentText}`);
+  assert.strictEqual(c.bigText, '🟡 建议走【上班走环线】46分 · 缓行 · 全程22公里', `bigText=${c.bigText}`);
+});
+
+// B-13) v5 字段名守卫 + 两层 tmcs 兜底（cost.tmcs）
+check('扩展·v5 字段名 + cost.tmcs 兜底', () => {
+  const json = {
+    status: '1',
+    route: {
+      paths: [{
+        distance: '10000',
+        cost: { duration: '600' },
+        steps: [
+          { road_name: '某快速路', cost: { tmcs: [{ tmc_status: '拥堵', tmc_distance: '2000' }] } },
+        ],
+      }],
+    },
+  };
+  const rt = parseAmapV5(json, { id: 'x', name: 'x', direction: 0 });
+  assert.strictEqual(rt.segments.length, 1, `segments 数=${rt.segments.length} 期望 1`);
+  assert.strictEqual(rt.segments[0].distance, 2000, `分段距离=${rt.segments[0].distance} 期望 2000`);
+  assert.strictEqual(rt.congestedMeters, 2000, `congestedMeters=${rt.congestedMeters} 期望 2000`);
+  assert.ok(rt.congestedRoads.includes('某快速路'), `congestedRoads=${JSON.stringify(rt.congestedRoads)}`);
 });
 
 console.log(`\n全部断言通过（${passed} 项）。`);
