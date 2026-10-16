@@ -67,7 +67,7 @@ object TrafficUtils {
         val km10 = (meters + 50) / 100  // 整数四舍五入到 0.1 公里，避免浮点误差
         val whole = km10 / 10
         val frac = km10 % 10
-        return if (frac == 0) "${whole}公里" else "$whole.$frac公里"
+        return if (frac == 0) "${whole}公里" else "$whole.${frac}公里"
     }
 
     /**
@@ -89,7 +89,7 @@ object TrafficUtils {
      *
      * @param direction  DIR_WORK(0) / DIR_HOME(1)
      * @param results    该方向全部候选路线的评估结果（顺序为用户录入顺序）
-     * @param timeLabel  查询时间，形如 "8:05"（由调用方用 SimpleDateFormat 生成后传入）
+     * @param timeLabel  查询时间，形如 "08:05"（由调用方用 SimpleDateFormat 生成后传入）
      */
     fun buildNotificationContent(
         direction: Int,

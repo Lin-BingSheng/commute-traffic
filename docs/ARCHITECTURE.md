@@ -40,7 +40,7 @@
 |---|---|---|
 | Android 网络 | 沿用 `HttpURLConnection`（原 `AmapClient.get`） | 本迭代不换库，避免引入 OkHttp 等新依赖 |
 | Android UI | 沿用 ViewBinding + Material | 不改 |
-| 纯逻辑（安卓侧） | 纯 Kotlin object 函数，零 Android 依赖 | `MockClient` / `TrafficUtils.buildNotificationText` 不含 `android.*` 导入，便于 1:1 镜像 |
+| 纯逻辑（安卓侧） | 纯 Kotlin object 函数，零 Android 依赖 | `MockClient` / `TrafficUtils.buildNotificationContent` 不含 `android.*` 导入，便于 1:1 镜像 |
 | Node 参考 | **零第三方依赖**，仅用 Node 内置 `crypto`(FNV 哈希用纯 JS 实现)、`fs`、`assert` | 本环境 `npm i` 免装包，直接 `node` 运行 |
 
 ### 1.3 纯逻辑核心（可在本环境验证的 4 个函数）
@@ -50,7 +50,7 @@
 | `MockClient.driving(route, date, hour)` | `net/MockClient.kt` | `node-ref/index.js: mockDriving` | 确定性 mock：距离×速度×时段系数 → RouteTraffic |
 | `parseAmapV5(jsonTree)` | 从 `AmapClient.driving` 抽出（纯解析） | `node-ref/index.js: parseAmapV5` | 高德 v5 JSON → RouteTraffic |
 | `TrafficUtils.pickRecommended(list)` | `util/TrafficUtils.kt` | `node-ref/index.js: pickRecommended` | 推荐：耗时优先、其次更顺畅 |
-| `TrafficUtils.buildNotificationText(dir, list)` | 从 `NotificationHelper` 抽出（纯文案） | `node-ref/index.js: buildNotificationText` | 生成通知 BigText 字符串 |
+| `TrafficUtils.buildNotificationContent(dir, list, timeLabel)` | 从 `NotificationHelper` 抽出（纯文案） | `node-ref/index.js: buildNotificationContent` | 生成通知四槽位文案（title/subText/contentText/bigText） |
 
 > 关键：上述 4 个函数在安卓与 Node 中**算法与输出契约完全一致**（见 `node-ref/contract.md`），因此 Node 跑通即代表安卓纯逻辑正确，安卓专属部分（闹钟/通知/UI）才需真机验证。
 
@@ -61,11 +61,11 @@
 ### 安卓（Kotlin）
 | 路径 | 状态 | 说明 |
 |---|---|---|
-| `app/src/main/java/com/example/commutetraffic/model/Models.kt` | **修改** | `RouteTraffic` 增加 `degraded: Boolean` 字段；抽出共享常量（FREE_FLOW_SPEED 沿用） |
-| `app/src/main/java/com/example/commutetraffic/net/AmapClient.kt` | **修改** | 插入 mock 分支 + 真实失败回退（置 degraded）；抽出纯解析函数 `parseAmapV5` |
+| `app/src/main/java/com/example/commutetraffic/model/Models.kt` | **修改** | `RouteTraffic` 增加 `degraded` 字段与派生 `congestedMeters`（拥堵里程）；不再有共享速度常量（原自由流估算已删除） |
+| `app/src/main/java/com/example/commutetraffic/net/AmapClient.kt` | **修改** | 插入 mock 分支 + 真实失败回退（置 degraded）；抽出纯解析函数 `parseAmapV5`；`road_name`/`tmc_distance` 取值（回退 `road`/`distance`），私有 `tmcsOf` 两层兜底（`step.tmcs` → `step.cost.tmcs`） |
 | `app/src/main/java/com/example/commutetraffic/net/MockClient.kt` | **新增** | 确定性 mock 生成，返回 `RouteTraffic`，`degraded=false` |
-| `app/src/main/java/com/example/commutetraffic/util/TrafficUtils.kt` | **修改** | 新增纯函数 `buildNotificationText(direction, results): String`；`pickRecommended` 沿用 |
-| `app/src/main/java/com/example/commutetraffic/util/NotificationHelper.kt` | **修改** | 改用 `buildNotificationText` 取文案；`degraded=true` 时追加"⚠️ 数据可能不准" |
+| `app/src/main/java/com/example/commutetraffic/util/TrafficUtils.kt` | **修改** | 新增纯函数 `buildNotificationContent(direction, results, timeLabel): NotificationContent`（四槽位）、`formatMeters`、`shortName`；`pickRecommended` 沿用 |
+| `app/src/main/java/com/example/commutetraffic/util/NotificationHelper.kt` | **修改** | 改用 `buildNotificationContent` 取四槽位文案；`degraded=true` 时标题前缀 `⚠️` + 展开态末行追加降级提示 |
 | `app/src/main/java/com/example/commutetraffic/RouteDetailActivity.kt` | **修改** | 渲染时若 `degraded` 显示降级徽标；其余渲染逻辑复用 |
 | `app/src/main/res/values/strings.xml` | **修改** | 增加 `degraded_hint`（数据可能不准）字符串 |
 
@@ -120,7 +120,7 @@ classDiagram
         +String error
         +boolean degraded   %% 新增：真实失败回退 mock 时 true
         +String worstStatus
-        +int extraMin
+        +int congestedMeters
         +int durationMin
     }
 
@@ -129,6 +129,7 @@ classDiagram
         +List~RouteTraffic~ evaluate(List~Route~ routes)
         +String geocode(String address)
         -JSONObject parseAmapV5(JSONObject json, Route route)
+        -JSONArray tmcsOf(JSONObject step)
     }
 
     class MockClient {
@@ -183,8 +184,8 @@ sequenceDiagram
     TU-->>Trigger: 推荐 RouteTraffic
     alt 到点触发（AlarmReceiver）
         Trigger->>NH: notifyDirection(dir, results)
-        NH->>TU: buildNotificationText(dir, results)
-        NH-->>Trigger: BigTextStyle 通知(emoji+耗时+推荐+降级提示)
+        NH->>TU: buildNotificationContent(dir, results, timeLabel)
+        NH-->>Trigger: 四槽位通知 title/subText/contentText/bigText（降级加 ⚠️）
     else 手动刷新（详情页）
         Trigger->>NH: render(results)
         NH-->>Trigger: 详情页对比卡片(含降级徽标)
@@ -197,7 +198,7 @@ sequenceDiagram
 
 ### 5.1 可在本环境验证（纯逻辑 + Node 参考实现）
 - **输入/输出契约**（详见 `node-ref/contract.md`）：
-  - **真实路径**：给定 `node-ref/sample/amap_v5_sample.json`（高德 v5 响应树）→ 输出 `RouteTraffic` 各字段（`durationSec` / `distanceMeters` / `segments` / `congestedRoads` / `worstStatus` / `extraMin` / `durationMin`）+ 通知文案字符串。
+  - **真实路径**：给定 `node-ref/sample/amap_v5_sample.json`（高德 v5 响应树）→ 输出 `RouteTraffic` 各字段（`durationSec` / `distanceMeters` / `segments` / `congestedRoads` / `worstStatus` / `congestedMeters` / `durationMin`）+ 通知文案字符串。
   - **mock 路径**：给定 `route(id,name,direction,...)` + `date("YYYY-MM-DD")` + `hour(0-23)` → 输出同一结构 `RouteTraffic`（`degraded=false`）。
 - **本环境运行方式**（Node 18/22）：
   ```
@@ -231,9 +232,9 @@ sequenceDiagram
 
 ### 任务说明
 - **T01**：落 `RouteTraffic.degraded` 字段与共享常量；定义 `contract.md`（哈希、距离/拥堵系数、状态阈值、文案格式），这是安卓与 Node 的单一真相源；给出 v5 样例 JSON。
-- **T02**：实现确定性 `MockClient.driving`（FNV-1a32 种子 → 距离 → 拥堵系数 → 分段状态）；`AmapClient` 插分支与回退；抽出 `parseAmapV5` 与 `buildNotificationText` 纯函数。
+- **T02**：实现确定性 `MockClient.driving`（FNV-1a32 种子 → 距离 → 拥堵系数 → 分段状态）；`AmapClient` 插分支与回退；抽出 `parseAmapV5` 与 `buildNotificationContent` 纯函数。
 - **T03**：按 `contract.md` 用纯 JS 镜像 4 个纯函数 + CLI；`test.js` 覆盖三态/量级/可复现/推荐断言。
-- **T04**：`NotificationHelper` 用 `buildNotificationText` 并补降级提示；`RouteDetailActivity` 渲染降级徽标；补 `strings.xml` 文案。
+- **T04**：`NotificationHelper` 用 `buildNotificationContent` 并补降级提示；`RouteDetailActivity` 渲染降级徽标；补 `strings.xml` 文案。
 - **T05**：安卓专属部分真机验证（无代码改动为主），确认闹钟精准、通知点击深链、无 Key 全链路不崩。
 
 ---
@@ -254,20 +255,23 @@ sequenceDiagram
 5. **Key 开关约定**：`BuildConfig.AMAP_WEB_KEY` 为空字符串 → mock；非空 → 真实。不新增显式开关（P1 再做）。
 6. **降级标识约定**：`RouteTraffic.degraded == true` 表示"真实调用失败回退 mock，数据可能不准"；通知/详情在文案前加 `⚠️ 数据可能不准`。
 7. **方向常量**：`DIR_WORK=0`、`DIR_HOME=1`。
-8. **自由流速度**：`FREE_FLOW_SPEED = 12.0`（米/秒，≈43km/h），`extraMin = max(0, durationSec - distanceMeters/12)/60`。
+8. **拥堵里程（替代已删除的自由流估算）**：`congestedMeters` = `segments` 中 `status ∈ {拥堵,严重拥堵}` 的 `distance` 之和（米），100% 来自高德 tmcs（`tmc_distance`）。原"用写死 43km/h 反推理论畅通耗时"的自造指标已删除——高德 v5 不提供理论畅通耗时字段，属自造指标。
 9. **确定性 mock 算法（Kotlin 与 Node 必须一致，详见 `node-ref/contract.md`）**：
    - 种子：`FNV-1a32(UTF8("${route.id}|${date}|${hour}"))`，`date="YYYY-MM-DD"`（本地），`hour=当前小时(0-23)`。
    - `r1 = (seed mod 10000)/10000`，`r2 = ((seed>>>13) mod 10000)/10000`。
    - `distanceMeters = 14000 + floor(r1 * 14000)`（14.0–28.0 km）。
-   - `baseSec = floor(distanceMeters / 12)`。
+   - `baseSec = floor(distanceMeters / MOCK_BASE_SPEED_MPS)`（`MOCK_BASE_SPEED_MPS = 12.0`，仅 mock 内部用于编造合理耗时，非真实自由流速度、不对应任何高德字段）。
    - `congestion = 1.0 + r2*0.6`；若 `hour ∈ {7,8,17,18}`（早晚高峰）则 `+0.4`（峰值 ≤2.0）。
    - `durationMin = clamp(round(baseSec*congestion/60), 20, 60)`，`durationSec = durationMin*60`。
    - 状态阈值：`congestion<1.15`→畅通，`1.15≤congestion<1.45`→缓行，`≥1.45`→拥堵。
    - 分段：段数 `nSeg = 2 + (seed mod 3)`（2–4）；至少一段取整体状态（保证 `worstStatus` 一致），另选一段降一级显真实；`拥堵/严重拥堵` 段计入 `congestedRoads`（路名取自固定池按 `(seed+index)` 取模）。
-10. **通知文案纯函数格式**（`buildNotificationText(direction, results)`）：
-    - 逐行：`"${emoji} ${name} ${durationMin}分·${label}${extraMin>0?'（多'+extraMin+'分）':''}"`；`error!=null` 行：`"⚠️ ${name}：获取失败"`。
-    - 末尾：`"👉 推荐走${recommended.name}"`（无推荐则不追加）。
-    - 多行以 `\n` 拼接为 `BigTextStyle` 正文。
+10. **通知四槽位文案**（`TrafficUtils.buildNotificationContent(direction, results, timeLabel): NotificationContent`，纯函数，与 `node-ref/index.js: buildNotificationContent` 逐字对应；完整规则见 `docs/notification-redesign.md` §9）：
+    - `title`：`{E} {durationMin}分 · {short(推荐名)}`（降级时由展示层前缀 `⚠️`）。
+    - `subText`：`{上班/下班}路况 · {HH:mm}`。
+    - `contentText`（折叠态）：有备选 → `备选 {E} {备选名} {durationMin}分 · {label}`；仅 1 条 → `全程{km} · 一路{label}`；全部失败 → `路况没取到，点开重试`。
+    - `bigText`（展开态）：第 1 行 `{E} 建议走【{推荐名}】{durationMin}分 · {label}`＋（有拥堵）` · 堵{km}`；后续每个备选 `　 备选【{名}】{durationMin}分 · {label}`＋（有拥堵）` · 堵{km}`；失败行 `⚪ 【{名}】查询失败`。
+    - 记法：`{E}`=状态圆点；`{short(name)}`=超 12 字截断为前 11 字 + `…`；`{km}`=`formatMeters`（≥1000m→`3.2公里`，<1000m→`800米`）。
+    - **硬约束**：`title` 与 `bigText` 第 1 行都取 `pickRecommended()` 结果，**非**列表第 0 条。
 11. **推荐规则**（`pickRecommended`）：先过滤 `error==null`，再 `minBy(durationSec, 然后 worstStatus 等级)`，等级 畅通0<缓行1<拥堵2<严重拥堵3<未知4。
 
 ---

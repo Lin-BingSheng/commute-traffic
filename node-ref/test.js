@@ -352,4 +352,47 @@ check('扩展·v5 字段名 + cost.tmcs 兜底', () => {
   assert.ok(rt.congestedRoads.includes('某快速路'), `congestedRoads=${JSON.stringify(rt.congestedRoads)}`);
 });
 
+// B-14) Kotlin 字符串模板守卫（纯文本扫描，不编译）
+// Kotlin 里中文字符是合法标识符字符，故 `"$frac公里"` 会被词法解析成整体标识符 `frac公里`（未定义）→ 编译失败。
+// 历史 bug：formatMeters 的 `"$whole.$frac公里"`（JS 侧因用 `${frac}` 大括号而毫无症状）。
+// 本守卫扫描所有 .kt，报告 `$变量` 紧跟中文/全角字符的位置，命中即失败。
+check('扩展·Kotlin 字符串模板守卫（$变量紧跟中文/全角字符）', () => {
+  // `$` + 标识符，且其后紧跟：CJK 或 全角标点/CJK 标点
+  const BAD = /\$[A-Za-z_][A-Za-z0-9_]*(?=[\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef])/g;
+  const repoRoot = path.join(__dirname, '..');
+  const scanRoots = [
+    path.join(repoRoot, 'app', 'src', 'main', 'java'),
+    path.join(repoRoot, 'app', 'src', 'test', 'java'),
+  ];
+
+  function listKtFiles(dir, acc) {
+    if (!fs.existsSync(dir)) return acc;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) listKtFiles(full, acc);
+      else if (entry.isFile() && entry.name.endsWith('.kt')) acc.push(full);
+    }
+    return acc;
+  }
+
+  const files = scanRoots.reduce((acc, r) => listKtFiles(r, acc), []);
+  const hits = [];
+  for (const file of files) {
+    const lines = fs.readFileSync(file, 'utf8').split('\n');
+    lines.forEach((line, i) => {
+      BAD.lastIndex = 0;
+      let m;
+      while ((m = BAD.exec(line)) !== null) {
+        hits.push(`${path.relative(repoRoot, file)}:${i + 1}:${m.index + 1}  ${m[0]}`);
+      }
+    });
+  }
+  assert.strictEqual(
+    hits.length,
+    0,
+    `发现 ${hits.length} 处「$变量紧跟中文/全角字符」会被 Kotlin 误解析为整体标识符（请改用 \${var}）：\n     ${hits.join('\n     ')}`
+  );
+  console.log(`     已扫描 ${files.length} 个 .kt 文件，零命中`);
+});
+
 console.log(`\n全部断言通过（${passed} 项）。`);

@@ -24,8 +24,8 @@ sequenceDiagram
     TU-->>Trigger: 推荐 RouteTraffic
     alt 到点触发（AlarmReceiver）
         Trigger->>NH: notifyDirection(dir, results)
-        NH->>TU: buildNotificationText(dir, results)
-        NH-->>Trigger: BigTextStyle 通知(emoji+耗时+推荐+降级提示)
+        NH->>TU: buildNotificationContent(dir, results, timeLabel)
+        NH-->>Trigger: 四槽位通知 title/subText/contentText/bigText（降级加 ⚠️）
     else 手动刷新（详情页）
         Trigger->>NH: render(results)
         NH-->>Trigger: 详情页对比卡片(含降级徽标)

@@ -25,7 +25,7 @@ classDiagram
         +String error
         +boolean degraded   %% 新增：真实失败回退 mock 时 true
         +String worstStatus
-        +int extraMin
+        +int congestedMeters
         +int durationMin
     }
 
@@ -34,6 +34,7 @@ classDiagram
         +List~RouteTraffic~ evaluate(List~Route~ routes)
         +String geocode(String address)
         -JSONObject parseAmapV5(JSONObject json, Route route)
+        -JSONArray tmcsOf(JSONObject step)
     }
 
     class MockClient {
