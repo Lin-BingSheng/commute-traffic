@@ -41,6 +41,8 @@ android {
     }
     buildFeatures {
         viewBinding = true
+        // AGP 8.x 默认关闭 BuildConfig 生成；本项目用 buildConfigField 注入 AMAP_WEB_KEY，必须开启
+        buildConfig = true
     }
     testOptions {
         // 单元测试跑在 JVM 上；让未 mock 的 android 方法返回默认值而非抛错，
