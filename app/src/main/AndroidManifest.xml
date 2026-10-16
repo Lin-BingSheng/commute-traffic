@@ -51,6 +51,16 @@
             </intent-filter>
         </receiver>
 
+        <!-- 精准闹钟权限被授予时重排（Android 12+，仅系统会发此广播） -->
+        <receiver
+            android:name=".ExactAlarmPermissionReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
     </application>
 
 </manifest>
