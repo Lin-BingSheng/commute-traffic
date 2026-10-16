@@ -40,6 +40,11 @@ android {
     buildFeatures {
         viewBinding = true
     }
+    testOptions {
+        // 单元测试跑在 JVM 上；让未 mock 的 android 方法返回默认值而非抛错，
+        // 使我们能在无真机/模拟器的情况下测 MockClient / parseAmapV5 / TrafficUtils 等纯逻辑。
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
@@ -47,4 +52,9 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("com.google.android.material:material:1.11.0")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
+
+    // 单元测试（JVM，无需真机/模拟器）：JUnit4 + 真实 org.json
+    // （org.json:json 覆盖 android.jar 里的 org.json stub，否则 parseAmapV5 会因 "not mocked" 失效）
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
