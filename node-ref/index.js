@@ -175,8 +175,8 @@ function mockDriving(route, date, hour) {
 // ---------------------------------------------------------------------------
 // 2) parseAmapV5 —— 镜像 AmapClient.parseAmapV5（高德 v5 JSON -> RouteTraffic）
 // ---------------------------------------------------------------------------
-// 取某个 step 的 tmc 数组：v5 的 tmcs 挂载层级官方文档两处写法不一致，
-// 优先 step.tmcs，为空时回退 step.cost.tmcs（镜像 Kotlin tmcsOf）。
+// 取某个 step 的 tmc 数组：高德官方文档写的是 step.tmcs（与 cost 同级）；step.cost.tmcs 出自第三方 Apifox 的 v5 schema。
+// 两层都试（兼容这两种来源）：优先 step.tmcs，为空时回退 step.cost.tmcs（镜像 Kotlin tmcsOf）。
 function tmcsOf(step) {
   if (step && Array.isArray(step.tmcs) && step.tmcs.length > 0) return step.tmcs;
   if (step && step.cost && Array.isArray(step.cost.tmcs)) return step.cost.tmcs;

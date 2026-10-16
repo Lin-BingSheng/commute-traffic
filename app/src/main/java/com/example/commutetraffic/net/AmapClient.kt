@@ -125,10 +125,8 @@ object AmapClient {
     /**
      * 取某个 step 的 tmc 数组。
      *
-     * 高德官方文档对 v5 的 tmcs 挂载层级存在两种写法且互相矛盾：
-     *   - 一处直接挂在 step 下（step.tmcs）
-     *   - Apifox 的 v5 schema 画在 step.cost.tmcs 之下
-     * 我们目前没有可验证的 Key，无法用真实响应定夺，因此**两层都试**：
+     * 高德官方文档中 v5 的 tmcs 挂在 step 下（与 cost 同级）；第三方 Apifox 的 v5 schema 画在 step.cost.tmcs 之下。
+     * 我们目前没有可验证的 Key，无法用真实响应定夺，因此**两层都试**（兼容这两种来源）：
      * 优先取 step.tmcs；为空（null 或长度 0）时回退到 step.cost.tmcs；两者都无则返回空数组。
      * 该兜底随真实响应到位后可收敛为单一层级。
      */

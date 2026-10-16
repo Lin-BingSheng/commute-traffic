@@ -134,7 +134,7 @@ degraded 默认 false
 - 道路名：优先 `step.road_name`；为空时回退旧字段 `step.road`（防御式）。
 - tmc 分段距离：优先 `tmc.tmc_distance`；为空时回退旧字段 `tmc.distance`（防御式）。
 - tmc 状态：`tmc.tmc_status`，为空时回退 `tmc.status`。
-- `tmcs` 挂载层级（官方文档两处写法不一致，**两层都试**）：
+- `tmcs` 挂载层级（**两层都试**以兼容两种来源）：高德官方文档写的是 `step.tmcs`（与 `cost` 同级）；`step.cost.tmcs` 出自第三方 Apifox 的 v5 schema。
   1. 先取 `step.tmcs`；
   2. 若为 `null` 或长度 0，再取 `step.cost.tmcs`；
   3. 都无则视为空数组。
@@ -172,7 +172,8 @@ degraded 默认 false
 - 全部失败时（`pickRecommended` 返回 `null`）：`title`=`⚪ {上班/下班}路况`、`subText`=`{HH:mm}`、
   `contentText`=`bigText`=`路况没取到，点开重试`（`bigText` 前置 `⚪ `）。
 - 折叠态**不放**"堵{km}"（只会在展开态出现），保持一行可扫。
-- `shortName` **仅做纯字符数截断**，严禁"去方向词/缩写"的启发式改写。
+- `formatMeters(meters)`：里程格式化（≥1000m→`3.2公里`，<1000m→`800米`；整数公里不带小数，如 `22公里`，非整数保留一位小数）。
+- `shortName(name)` **仅做纯字符数截断**，严禁"去方向词/缩写"的启发式改写。
 
 **降级提示**（由 `NotificationHelper` 负责，**不在本函数内**）：
 若任一结果 `degraded == true` → `title` 前缀 `⚠️`（如 `⚠️🟡 46分 · 上班走环线`），
