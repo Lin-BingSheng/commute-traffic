@@ -32,4 +32,9 @@
     <string name="status_unknown">未知</string>
 
     <string name="degraded_hint">⚠️ 数据可能不准（真实路况获取失败，已用模拟数据）</string>
+
+    <string name="exact_alarm_dialog_title">开启「闹钟和提醒」</string>
+    <string name="exact_alarm_dialog_message">为了准点推送通勤路况，需要打开「闹钟和提醒」权限。否则到点提醒可能延迟最多 1 小时，错过出门时间。\n\n请在接下来的系统设置里允许本应用使用「闹钟和提醒」。</string>
+    <string name="exact_alarm_dialog_confirm">去设置</string>
+    <string name="exact_alarm_dialog_later">暂不</string>
 </resources>
