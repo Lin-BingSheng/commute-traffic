@@ -18,15 +18,21 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: 生成 Gradle Wrapper（8.6）
-        # 仓库未提交 gradlew；用 ubuntu-latest 预装的 gradle 生成与项目一致的 wrapper
-        run: gradle wrapper --gradle-version 8.6
+      # 项目 gradle-wrapper 指定 Gradle 8.6；runner 预装的是 9.x，
+      # 直接用 9.x 会在配置阶段编译 build 脚本失败（java.util.Properties 等解析差异）。
+      # 故显式安装并使用 8.6，与项目声明一致（AGP 8.2.2 需要 Gradle 8.2+）。
+      - name: 安装 Gradle 8.6
+        run: |
+          curl -sSLo "$RUNNER_TEMP/gradle.zip" https://services.gradle.org/distributions/gradle-8.6-bin.zip
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP/gradle"
+          echo "$RUNNER_TEMP/gradle/gradle-8.6/bin" >> "$GITHUB_PATH"
+          gradle --version
 
       - name: 运行 JVM 单元测试（testDebugUnitTest）
-        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
+        run: gradle testDebugUnitTest --no-daemon --stacktrace
 
       - name: 编译 Debug APK（assembleDebug）
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: 上传测试报告 / APK
         if: always()
