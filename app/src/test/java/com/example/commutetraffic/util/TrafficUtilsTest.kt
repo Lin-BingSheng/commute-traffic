@@ -84,7 +84,7 @@ class TrafficUtilsTest {
         assertEquals("上班路况 · 8:05", c.subText)
         assertEquals("备选 🔴上班走四环 55分 · 拥堵", c.contentText)
         assertEquals(
-            "🟡 建议走【上班走环线】46分 · 缓行\n　 备选【上班走四环】55分 · 拥堵 · 堵8公里",
+            "🟡 建议走【上班走环线】46分 · 缓行\n› 备选【上班走四环】55分 · 拥堵 · 堵8公里",
             c.bigText
         )
     }

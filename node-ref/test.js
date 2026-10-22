@@ -308,7 +308,7 @@ check('扩展·通知四槽位（推荐 + 备选）', () => {
   assert.strictEqual(c.contentText, '备选 🔴上班走四环 55分 · 拥堵', `contentText=${c.contentText}`);
   assert.strictEqual(
     c.bigText,
-    '🟡 建议走【上班走环线】46分 · 缓行\n　 备选【上班走四环】55分 · 拥堵 · 堵8公里',
+    '🟡 建议走【上班走环线】46分 · 缓行\n› 备选【上班走四环】55分 · 拥堵 · 堵8公里',
     `bigText=${JSON.stringify(c.bigText)}`
   );
 });
