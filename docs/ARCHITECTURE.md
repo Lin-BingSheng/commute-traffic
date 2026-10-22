@@ -269,7 +269,7 @@ sequenceDiagram
     - `title`：`{E} {durationMin}分 · {short(推荐名)}`（降级时由展示层前缀 `⚠️`）。
     - `subText`：`{上班/下班}路况 · {HH:mm}`。
     - `contentText`（折叠态）：有备选 → `备选 {E} {备选名} {durationMin}分 · {label}`；仅 1 条 → `全程{km} · 一路{label}`；全部失败 → `路况没取到，点开重试`。
-    - `bigText`（展开态）：第 1 行 `{E} 建议走【{推荐名}】{durationMin}分 · {label}`＋（有拥堵）` · 堵{km}`；后续每个备选 `› 备选【{名}】{durationMin}分 · {label}`＋（有拥堵）` · 堵{km}`；失败行 `⚪ 【{名}】查询失败`。层级标记必须用可见符号 `›`（U+203A，Roboto 主字体自带字形）—— 通知渲染链不保证空白字符有字宽（`U+3000` 在系统字体中查无字形），靠空白撑宽度不可靠。
+    - `bigText`（展开态）：第 1 行 `{E} 建议走【{推荐名}】{durationMin}分 · {label}`＋（有拥堵）` · 堵{km}`；后续每个备选 `› 备选【{名}】{durationMin}分 · {label}`＋（有拥堵）` · 堵{km}`；失败行 `⚪ 【{名}】查询失败`。层级标记必须用可见符号 `›`（U+203A，Roboto 与 Noto Sans CJK 双侧覆盖）—— 行首空白不保证占位：实测 `U+3000` 与半角空格在行首均不占宽（行内空格正常），靠空白做缩进不可靠。
     - 记法：`{E}`=状态圆点；`{short(name)}`=超 12 字截断为前 11 字 + `…`；`{km}`=`formatMeters`（≥1000m→`3.2公里`，<1000m→`800米`）。
     - **硬约束**：`title` 与 `bigText` 第 1 行都取 `pickRecommended()` 结果，**非**列表第 0 条。
 11. **推荐规则**（`pickRecommended`）：先过滤 `error==null`，再 `minBy(durationSec, 然后 worstStatus 等级)`，等级 畅通0<缓行1<拥堵2<严重拥堵3<未知4。

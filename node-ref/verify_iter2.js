@@ -16,7 +16,20 @@ const {
   formatMeters, shortName, DIR_WORK, DIR_HOME,
 } = I;
 
-const IS = '\u3000'; // 全角空格（bigText 备选行行首）
+// ---------------------------------------------------------------------------
+// 备选行层级标记（本轮契约）：可见符号 "›"（U+203A）+ 一个半角空格。
+// 历史契约：v5 及之前用 U+3000 全角空格做缩进；设备实测证明「行首空白不占字宽」，
+// 缩进完全不可见（QA 独立像素复核见 VERIFY_ITER2_REPORT.md §3），故改为可见符号。
+// 下面三个常量用于四边（Kotlin / JS / contract / 设计稿）逐字核对，勿随意内联。
+// ---------------------------------------------------------------------------
+const MARK = '\u203A';        // ›  单个码点，可视、非空白
+const ALT = MARK + ' ';       // "› " 备选行行首前缀（符号 + 一个半角空格）
+// 已废弃 / 不可用的替代符号：全部必须在源码里零命中，用于抓住「回退」
+const RETIRED = [
+  ['\u3000', 'U+3000 全角空格（行首零字宽，缩进不可见）'],
+  ['\u21B3', 'U+21B3 ↳（仅存在于裁剪版 NotoSansSymbols-*-Subsetted）'],
+  ['\u25B8', 'U+25B8 ▸（同上，且不在主字体）'],
+];
 let pass = 0, fail = 0;
 const findings = [];
 
@@ -76,8 +89,8 @@ check('C1', '推荐不在第 0 位（最短耗时排在第 2 位）→ contentTe
   const lines = c.bigText.split('\n');
   eq(lines.length, 3, 'bigText 行数');
   eq(lines[0], '🟡 建议走【上班走环线】46分 · 缓行 · 堵3.2公里', 'bigText 第1行=推荐');
-  eq(lines[1], IS + ' 备选【上班走五环】60分 · 严重拥堵 · 堵12.5公里', 'bigText 第2行（原顺序）');
-  eq(lines[2], IS + ' 备选【上班走四环】55分 · 拥堵 · 堵8公里', 'bigText 第3行');
+  eq(lines[1], ALT + '备选【上班走五环】60分 · 严重拥堵 · 堵12.5公里', 'bigText 第2行（原顺序）');
+  eq(lines[2], ALT + '备选【上班走四环】55分 · 拥堵 · 堵8公里', 'bigText 第3行');
   const cnt = c.bigText.split('上班走环线').length - 1;
   eq(cnt, 1, '推荐那条在 bigText 中出现次数');
   assert(!lines[0].includes('备选'), 'bigText 第1行不应混入“备选”');
@@ -92,7 +105,7 @@ check('C2', '推荐在第 0 位（对照组）→ 同格式', () => {
   eq(c.contentText, '备选 🔴上班走四环 55分 · 拥堵', 'contentText');
   eq(c.bigText,
     '🟡 建议走【上班走环线】46分 · 缓行 · 堵3.2公里\n' +
-    IS + ' 备选【上班走四环】55分 · 拥堵 · 堵8公里', 'bigText');
+    ALT + '备选【上班走四环】55分 · 拥堵 · 堵8公里', 'bigText');
   return '与 C1 结论一致';
 });
 
@@ -280,7 +293,7 @@ check('C16', 'formatMeters 与 Kotlin (meters+50)/100 整数运算在全区间�
 // ===========================================================================
 console.log('\n── 五、设计稿 §9 逐字样例对照（当前文档 vs 实现）──');
 
-check('C17', 'V1/V3 逐字对照（当前文档 L224-247，全名 + emoji + 整数公里）', () => {
+check('C17', 'V1/V3 逐字对照设计稿 §9（并直接读 docs 文件，抓文档漂移）', () => {
   const ring = T('上班走环线', 2760, '缓行', 21200, 3200);
   const fourRing = T('上班走四环', 3300, '拥堵', 18000, 8000);
   const fiveRing = T('上班走五环', 3600, '严重拥堵', 20000, 12500);
@@ -288,23 +301,46 @@ check('C17', 'V1/V3 逐字对照（当前文档 L224-247，全名 + emoji + 整�
   const v3 = buildNotificationContent(DIR_WORK, [ring, fourRing, fiveRing], '08:05');
 
   const DOC = {
-    'V1.title (L225)': ['🟡 46分 · 上班走环线', v1.title],
-    'V1.subText (L226)': ['上班路况 · 08:05', v1.subText],
-    'V1.contentText (L227)': ['备选 🔴上班走四环 55分 · 拥堵', v1.contentText],
-    'V1.bigText.line1 (L230)': ['🟡 建议走【上班走环线】46分 · 缓行 · 堵3.2公里', v1.bigText.split('\n')[0]],
-    'V1.bigText.line2 (L231)': [IS + ' 备选【上班走四环】55分 · 拥堵 · 堵8公里', v1.bigText.split('\n')[1]],
-    'V3.contentText (L241)': ['备选 🔴上班走四环 55分 · 拥堵', v3.contentText],
-    'V3.bigText.line3 (L246)': [IS + ' 备选【上班走五环】60分 · 严重拥堵 · 堵12.5公里', v3.bigText.split('\n')[2]],
+    'V1.title': ['🟡 46分 · 上班走环线', v1.title],
+    'V1.subText': ['上班路况 · 08:05', v1.subText],
+    'V1.contentText': ['备选 🔴上班走四环 55分 · 拥堵', v1.contentText],
+    'V1.bigText.line1': ['🟡 建议走【上班走环线】46分 · 缓行 · 堵3.2公里', v1.bigText.split('\n')[0]],
+    'V1.bigText.line2': [ALT + '备选【上班走四环】55分 · 拥堵 · 堵8公里', v1.bigText.split('\n')[1]],
+    'V3.contentText': ['备选 🔴上班走四环 55分 · 拥堵', v3.contentText],
+    'V3.bigText.line3': [ALT + '备选【上班走五环】60分 · 严重拥堵 · 堵12.5公里', v3.bigText.split('\n')[2]],
   };
   const diffs = [];
   for (const k of Object.keys(DOC)) {
     const [doc, impl] = DOC[k];
-    if (doc !== impl) diffs.push(`${k}\n   文档: ${JSON.stringify(doc)}\n   实现: ${JSON.stringify(impl)}`);
+    if (doc !== impl) diffs.push(`${k}\n   契约: ${JSON.stringify(doc)}\n   实现: ${JSON.stringify(impl)}`);
   }
   console.log('        V1 实现：' + JSON.stringify(v1));
   console.log('        V3 实现：' + JSON.stringify(v3));
-  if (diffs.length) throw new Error('文档≠实现:\n' + diffs.join('\n'));
-  return 'V1/V3 七处逐字一致';
+  if (diffs.length) throw new Error('契约≠实现:\n' + diffs.join('\n'));
+
+  // —— 真正去读设计稿，抓「代码改了文档没改」这类漂移 ——
+  const doc = read('../docs/notification-redesign.md');
+  const docProblems = [];
+  // (a) 设计稿样例里不允许残留 U+3000
+  if (doc.includes('\u3000')) {
+    const ln = doc.split('\n').findIndex((l) => l.includes('\u3000'));
+    docProblems.push(`设计稿仍含 U+3000（首个在第 ${ln + 1} 行）`);
+  }
+  // (b) 设计稿中「空白 + 备选【」的旧格式必须绝迹
+  const oldStyle = doc.split('\n')
+    .map((l, i) => [l, i])
+    .filter(([l]) => /^[\s\u3000]+备选【/.test(l));
+  if (oldStyle.length) docProblems.push(`设计稿仍有 ${oldStyle.length} 处「空白缩进的备选行」（第 ${oldStyle[0][1] + 1} 行起）`);
+  // (c) §9 的 V1/V3 样例行必须与实现逐字一致（按行精确匹配，含前缀）
+  const wantDocLines = [
+    ALT + '备选【上班走四环】55分 · 拥堵 · 堵8公里',
+    ALT + '备选【上班走五环】60分 · 严重拥堵 · 堵12.5公里',
+  ];
+  for (const w of wantDocLines) {
+    if (!doc.split('\n').includes(w)) docProblems.push('设计稿缺该样例行：' + JSON.stringify(w));
+  }
+  if (docProblems.length) throw new Error('设计稿漂移:\n - ' + docProblems.join('\n - '));
+  return 'V1/V3 七处逐字一致 + 设计稿含 › 样例、无 U+3000、无空白缩进残留';
 });
 
 check('C18', 'V2/V5/V8 逐字对照（当前文档 L234-238 / L257-261 / L285-293）', () => {
@@ -384,26 +420,97 @@ const KT_AMAP = '../app/src/main/java/com/example/commutetraffic/net/AmapClient.
 const KT_MODELS = '../app/src/main/java/com/example/commutetraffic/model/Models.kt';
 const KT_RD = '../app/src/main/java/com/example/commutetraffic/RouteDetailActivity.kt';
 
-check('C19', 'Kotlin bigText 备选行前缀确为全角空格 U+3000 + 半角空格', () => {
+check('C19', 'Kotlin 备选行前缀 = ›(U+203A)+半角空格；回退到 U+3000 / ↳ / 纯空白必须报错', () => {
   const src = read(KT);
-  const m = src.match(/"(\u3000)"?\s*" 备选【/) || src.match(/["'](\u3000) 备选【/);
-  // 更稳妥：直接找含 "备选【${rt.route.name}" 的片段，检查其前一个字符串字面量首字符
   const idx = src.indexOf('备选【${rt.route.name}】');
   assert(idx > 0, '未找到 Kotlin 备选行');
-  const before = src.slice(Math.max(0, idx - 6), idx);
-  const hasIdeo = src.includes('"\u3000 备选【');
-  assert(hasIdeo, 'Kotlin 备选行前缀未使用 U+3000+空格，附近文本=' + JSON.stringify(before));
-  return 'U+3000 前缀一致（' + JSON.stringify(IS + ' 备选【') + '）';
+
+  // 取「备选【」所在行、`备选` 之前的那段字符串字面量 —— 这才是真正的前缀，
+  // 含不带空格、带全角空格、带其它符号的全部差异，无法蒙混过关。
+  const lineStart = src.lastIndexOf('\n', idx);
+  const head = src.slice(lineStart + 1, idx);
+  const q = head.indexOf('"');
+  assert(q >= 0, 'Kotlin 备选行前缀不是字符串字面量，附近=' + JSON.stringify(head));
+  const lit = head.slice(q + 1);           // 形如 '› '
+
+  eq(lit, ALT, [
+    'Kotlin 备选行前缀不等于契约要求的「› + 半角空格」',
+    '  Kotlin 实际: ' + JSON.stringify(lit) + '  码点: ' + [...lit].map((c) => 'U+' + c.codePointAt(0).toString(16).toUpperCase()).join(' '),
+    '  契约要求  : ' + JSON.stringify(ALT) + '  码点: U+203A U+0020',
+  ].join('\n'));
+
+  // 回退守卫 1：前缀不得以任何空白字符开头（U+3000 / 半角 / 其它 Unicode 空白）
+  assert(!/^\s/u.test(lit), '前缀不得以空白字符开头（行首空白不占字宽）：' + JSON.stringify(lit));
+  // 回退守卫 2：已废弃符号不得出现
+  for (const [ch, why] of RETIRED) {
+    assert(!src.includes('"' + ch + ' 备选【'), 'Kotlin 源码仍在使用已废弃符号 ' + why);
+  }
+  // 回退守卫 3：标记必须是「一个码点 + 一个半角空格」，不得是多个符号（如 ››/»/-> 之类自造记法）
+  eq([...lit].length, 2, '前缀应恰为 2 个码点（符号 + 半角空格），实际 ' + [...lit].length + ' 个');
+  assert(lit.codePointAt(0) === 0x203A, '首码点必须为 U+203A，实际 U+' + lit.codePointAt(0).toString(16).toUpperCase());
+
+  // 四边一致：Kotlin / JS 镜像 / contract / 设计稿 都要出现同一前缀
+  const quad = [
+    ['Kotlin TrafficUtils.kt', src.includes('"' + ALT + '备选【')],
+    ['JS index.js', read('./index.js').includes('`' + ALT + '备选【')],
+    ['contract.md', read('./contract.md').includes(ALT + '备选【{名}】')],
+    ['docs/notification-redesign.md', read('../docs/notification-redesign.md').includes(ALT + '备选【')],
+  ];
+  const missing = quad.filter(([, okFlag]) => !okFlag).map(([n]) => n);
+  eq(missing.length, 0, '以下文件未同步为同一前缀：' + missing.join(' / '));
+
+  // 第五边：Kotlin JVM 单测里「期望的 bigText」必须与 JS 镜像实现逐字相同。
+  // 本地无 Gradle / Android SDK，跑不了 JUnit，但可以把 .kt 里的期望字面量抽出来，
+  // 用 JS 参照实现算一遍比对 —— 两份镜像实现的字符串一旦分叉，这里立刻红。
+  const ktTest = read('../app/src/test/java/com/example/commutetraffic/util/TrafficUtilsTest.kt');
+  const testLit = ktTest.match(/"([^"\\]*建议走[^"\\]*\\n[^"\\]*备选[^"\\]*)"/);
+  assert(testLit, 'Kotlin 单测里未找到「建议走…\\n…备选…」形式的 bigText 期望字面量');
+  const ktExpected = testLit[1].replace(/\\n/g, '\n');   // 还原 Kotlin 转义
+  // 与 Kotlin 单测同夹具：推荐 46分 缓行 无拥堵；备选 55分 拥堵 堵8公里
+  const ktMirror = buildNotificationContent(DIR_WORK, [
+    T('上班走环线', 2760, '缓行', 21200, 0),
+    T('上班走四环', 3300, '拥堵', 18000, 8000),
+  ], '8:05').bigText;
+  eq(ktMirror, ktExpected, 'Kotlin 单测期望 bigText ≠ JS 镜像实现输出（两侧有一侧过时）');
+  assert(!ktTest.includes('\u3000'), 'Kotlin 单测中不应残留 U+3000');
+
+  return '前缀 ' + JSON.stringify(ALT) + '（U+203A U+0020），Kotlin/JS/contract/设计稿 四边一致，'
+    + 'Kotlin 单测期望值与 JS 镜像逐字一致，无空白回退';
 });
 
-check('C20', 'JS 输出的备选行行首与 Kotlin 前缀逐字节相同', () => {
+check('C20', 'JS 全部备选行 = ›+空格（逐行校验）；contentText 与失败行不得带该标记；全文无 U+3000', () => {
   const a = T('上班走环线', 2760, '缓行', 21200, 3200);
   const b = T('上班走四环', 3300, '拥堵', 18000, 8000);
-  const c = buildNotificationContent(DIR_WORK, [a, b], '8:05');
-  const line2 = c.bigText.split('\n')[1];
-  eq(line2.codePointAt(0), 0x3000, '行首应为 U+3000');
-  eq(line2.codePointAt(1), 0x20, '第二位应为半角空格');
-  return 'JS 与 Kotlin 前缀一致';
+  const c = T('上班走六环', 3000, '拥堵', 30000, 5000);
+  const r = buildNotificationContent(DIR_WORK, [a, b, c], '8:05');
+  const lines = r.bigText.split('\n');
+  eq(lines.length, 3, 'bigText 行数');
+
+  // 1) 每一条备选行都必须以 "› " 开头（防「只改了一条分支」的半回退）
+  lines.slice(1).forEach((ln, i) => {
+    const no = i + 2;
+    eq(ln.slice(0, 2), ALT, `bigText 第 ${no} 行前缀`);
+    eq(ln.codePointAt(0), 0x203A, `bigText 第 ${no} 行首码点应为 U+203A`);
+    eq(ln.codePointAt(1), 0x20, `bigText 第 ${no} 行第 2 码点应为半角空格`);
+    assert(!/^\s/u.test(ln), `bigText 第 ${no} 行不得以空白开头`);
+  });
+
+  // 2) 折叠态 contentText 是独立槽位，绝不能带层级标记
+  //    （若有人图省事全局替换「备选」→「› 备选」，这里就会红）
+  //    注意：本断言用「两条」夹具，最优备选才是四环（三条时最优备选会变成六环 50 分）
+  const r2 = buildNotificationContent(DIR_WORK, [a, b], '8:05');
+  eq(r2.contentText, '备选 🔴上班走四环 55分 · 拥堵', 'contentText（折叠态不带层级标记）');
+  assert(!r2.contentText.startsWith(MARK), 'contentText 不应以 › 开头');
+
+  // 3) 失败行是「⚪ 【名】查询失败」，同样不带层级标记
+  const rf = buildNotificationContent(DIR_WORK, [a, ERR('上班走四环')], '8:05');
+  const failLine = rf.bigText.split('\n')[1];
+  eq(failLine, '⚪ 【上班走四环】查询失败', '失败行');
+  assert(!failLine.startsWith(MARK), '失败行不应以 › 开头');
+
+  // 4) 整个载荷（含 subText / title 拼装结果）不允许出现 U+3000 残留
+  const blob = [r.title, r.subText, r.contentText, r.bigText, rf.bigText].join('\u0000');  assert(!blob.includes('\u3000'), '通知载荷中不应再出现 U+3000 全角空格');
+  return '3 行全部 ›+空格；contentText/失败行不带标记；全文无 U+3000';
 });
 
 check('C21', '核心符号一致性：· / 【】 / emoji / ⚠️ 位置', () => {

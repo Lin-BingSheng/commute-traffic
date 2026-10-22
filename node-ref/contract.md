@@ -172,11 +172,12 @@ degraded 默认 false
 - 全部失败时（`pickRecommended` 返回 `null`）：`title`=`⚪ {上班/下班}路况`、`subText`=`{HH:mm}`、
   `contentText`=`bigText`=`路况没取到，点开重试`（`bigText` 前置 `⚪ `）。
 - 折叠态**不放**"堵{km}"（只会在展开态出现），保持一行可扫。
-- **备选行的层级标记用可见符号 `›`（U+203A），不用任何空白字符**：通知渲染链**不保证空白字符有字宽**
-  —— `U+3000` 全角空格在系统字体（NotoSansSymbols-Subsetted / Roboto）里查无字形，半角空格在行首也不可靠，
-  故空白缩进在设备上不可见。凡需表达"次级/缩进"处一律用符号。该符号须选**主字体自带字形**的字符
-  （`›` 在 Roboto 内，零 fallback 依赖）；不要选只存在于 `NotoSansSymbols-*-Subsetted` 的字符（如 `↳` U+21B3），
-  裁剪过的系统上可能缺失。
+- **备选行的层级标记用可见符号 `›`（U+203A），不用任何空白字符做缩进**：行首空白不保证占位 ——
+  实测 `U+3000` 与半角空格在行首均不占宽（**行内空格正常**），故空白缩进在设备上不可见。
+  凡需表达"次级/缩进"处一律用符号，不用空白。
+- 符号选择：`›`（U+203A）同时被主字体 Roboto 与 CJK fallback（Noto Sans CJK 等，General Punctuation 区全覆盖）
+  两侧覆盖，故厂商替换 Roboto 后仍可渲染（已实测设备 `NotoSansCJK-Regular.ttc` 全部 5 个 face 均含 U+203A）。
+  不要选只存在于 `NotoSansSymbols-*-Subsetted` 的字符（如 `↳` U+21B3），裁剪过的系统上可能缺失。
 - `formatMeters(meters)`：里程格式化（≥1000m→`3.2公里`，<1000m→`800米`；整数公里不带小数，如 `22公里`，非整数保留一位小数）。
 - `shortName(name)` **仅做纯字符数截断**，严禁"去方向词/缩写"的启发式改写。
 

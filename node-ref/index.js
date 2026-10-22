@@ -320,8 +320,8 @@ function buildNotificationContent(direction, results, timeLabel) {
     if (rt.error != null) {
       lines.push(`⚪ 【${rt.route.name}】查询失败`);
     } else {
-      // 层级标记统一用可见符号 "›"（U+203A，Roboto 主字体自带字形，零 fallback 依赖），不用空白：
-      // 通知渲染器不保证空白字符有字宽（U+3000 全角空格在系统字体链里查无字形），靠空白撑宽度不可靠。
+      // 层级标记统一用可见符号 "›"（U+203A），不用空白做层级缩进：
+      // 行首空白不保证占位 —— 实测 U+3000 与半角空格在行首均不占宽（行内空格正常），故改用可见符号。
       let l = `› 备选【${rt.route.name}】${rt.durationMin}分 · ${label(rt.worstStatus)}`;
       if (rt.congestedMeters > 0) l += ` · 堵${formatMeters(rt.congestedMeters)}`;
       lines.push(l);
