@@ -164,6 +164,11 @@ class RouteEditActivity : AppCompatActivity() {
      *   保存时会被拦下 —— 这是本轮修复的核心：不再允许「有文字、无坐标」的路线被存进去。
      */
     private fun restoreExisting(route: Route) {
+        // 名称与方向必须回填。漏了名称会让编辑任何已有路线时「名称必填」校验永远不过，
+        // 点保存只弹一句「名称、起点、终点都要填」，用户完全不知道为什么。
+        binding.etName.setText(route.name)
+        binding.rgDir.check(if (route.direction == DIR_WORK) R.id.rbWork else R.id.rbHome)
+
         originField.restore(route.originText, route.originCoord)
         destField.restore(route.destText, route.destCoord)
 
