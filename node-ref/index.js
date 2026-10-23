@@ -7,12 +7,14 @@
  * 以 node-ref/contract.md 为单一真相源，两侧必须逐字一致。
  *
  * 零第三方依赖，仅用 Node 内置模块（fs / path）。
- * 导出 7 个纯函数：mockDriving / parseAmapV5 / pickRecommended / buildNotificationContent
+ * 导出纯函数：mockDriving / parseAmapV5 / pickRecommended / buildNotificationContent
+ *                + POI 搜索链路 parsePoiSearch / poiSubtitle / cleanAmapText / isLonLat
  *                + 文案工具 formatMeters / shortName / maskKey
  * 另含 FNV-1a32。
  * CLI：
  *   node index.js sample/amap_v5_sample.json            # 解析 v5 样例（step.tmcs 单一层级）
  *   node index.js sample/amap_v5_real.json               # 解析真实响应（196 个 tmc 分段）
+ *   node index.js --poi                                  # 解析 POI 搜索样例（sample/amap_poi_zhongguancun.json）
  *   node index.js --mock --id r1 --name 走环线 --dir 0 --date 2025-05-12 --hour 8
  */
 
@@ -346,11 +348,91 @@ function buildNotificationContent(direction, results, timeLabel) {
 }
 
 // ---------------------------------------------------------------------------
+// 5) POI 搜索解析 —— 镜像 AmapClient.parsePoiSearch（高德 v3/place/text -> PoiItem[]）
+// ---------------------------------------------------------------------------
+// 为什么地址录入不再用 v3/geocode/geo：它是「结构化地址标准化」，对口语化输入会返回
+// status:"1" 却解析到外省市（真实 Key 实测：中关村 -> 宁夏中卫、建国路88号 -> 新疆博乐、
+// 望京SOHO -> 住宅区「望京」），没有任何错误信号。place/text 才是「找地方」。
+//
+// 高德对**空值字段**返回 JSON 数组字面量 `[]`（不是 null 也不是空串），如 "address":"[]"；
+// org.json 的 optString 会把它取成字符串 "[]"，直接显示就会出现「[]」——故必须清洗。
+function cleanAmapText(raw) {
+  const v = (raw == null ? '' : String(raw)).trim();
+  return v === '[]' || v === 'null' ? '' : v;
+}
+
+// 与 Kotlin String.toDoubleOrNull 对齐：只接受十进制字面量（拒绝 0x/Infinity/空串/NaN）
+function parseCoordNumber(s) {
+  const t = s.trim();
+  if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(t)) return null;
+  const n = Number(t);
+  return isFinite(n) ? n : null;
+}
+
+// "lon,lat" 合法性：经度 0–180、纬度 0–90（镜像 AmapClient.isLonLat）
+function isLonLat(value) {
+  if (typeof value !== 'string') return false;
+  const parts = value.split(',');
+  if (parts.length !== 2) return false;
+  const lon = parseCoordNumber(parts[0]);
+  const lat = parseCoordNumber(parts[1]);
+  if (lon == null || lat == null) return false;
+  return lon > 0 && lon < 180 && lat > 0 && lat < 90;
+}
+
+// 下拉列表第二行：`城市+区 · 类型首段`（镜像 AmapClient.poiSubtitle）
+function poiSubtitle(poi) {
+  const p = poi || {};
+  const typeParts = String(p.type == null ? '' : p.type).split(';');
+  const typeFirst = (typeParts.length > 0 ? typeParts[0] : '').trim();
+  const city = String(p.cityName == null ? '' : p.cityName).trim();
+  const district = String(p.district == null ? '' : p.district).trim();
+  const address = String(p.address == null ? '' : p.address).trim();
+  const region = city + district;
+  const head = region.length > 0 ? region : address;
+  if (head.length === 0 && typeFirst.length === 0) return '';
+  if (typeFirst.length === 0) return head;
+  if (head.length === 0) return typeFirst;
+  return head + ' · ' + typeFirst;
+}
+
+// 过滤判据：**拿不到坐标的条目一律丢弃**（选中了却没坐标 = 回到旧 bug）
+function parsePoiSearch(jsonTree) {
+  if (!jsonTree || String(jsonTree.status) !== '1') return [];
+  const pois = jsonTree.pois;
+  if (!Array.isArray(pois)) return []; // 无结果时高德给 []；个别网关给 {} -> 同样视为空
+  const out = [];
+  for (const o of pois) {
+    if (o == null || typeof o !== 'object') continue;
+    const name = cleanAmapText(o.name);
+    const location = cleanAmapText(o.location);
+    if (name.length === 0 || !isLonLat(location)) continue;
+    out.push({
+      name: name,
+      location: location,
+      address: cleanAmapText(o.address),
+      cityName: cleanAmapText(o.cityname),
+      district: cleanAmapText(o.adname),
+      type: cleanAmapText(o.type),
+    });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // CLI
 // ---------------------------------------------------------------------------
 function main() {
   const args = process.argv.slice(2);
   const sampleRoute = { id: 'sample', name: '样例路线', direction: DIR_WORK };
+
+  if (args.length > 0 && args[0] === '--poi') {
+    const file = args[1] || path.join(__dirname, 'sample', 'amap_poi_zhongguancun.json');
+    const json = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const list = parsePoiSearch(json);
+    console.log(JSON.stringify(list.map((p) => Object.assign({}, p, { subtitle: poiSubtitle(p) })), null, 2));
+    return;
+  }
 
   if (args.length > 0 && args[0] === '--mock') {
     const opts = { id: 'r1', name: '走环线', dir: 0, date: '2025-05-12', hour: 8 };
@@ -392,6 +474,10 @@ module.exports = {
   shortName,
   maskKey,
   buildNotificationContent,
+  cleanAmapText,
+  isLonLat,
+  poiSubtitle,
+  parsePoiSearch,
 };
 
 if (require.main === module) {

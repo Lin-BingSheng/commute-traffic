@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  下拉候选列表的一行（起点/终点/途经点共用）。
+  第一行：POI 名称；第二行：`城市+区 · 类型首段`（由 AmapClient.poiSubtitle 生成，可能为空 -> 隐藏）。
+  整行可点：点击即选定，把 location 坐标锁定到对应字段。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical"
+    android:background="?android:attr/selectableItemBackground"
+    android:paddingVertical="8dp"
+    android:paddingHorizontal="8dp"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <TextView
+        android:id="@+id/tvPoiName"
+        android:textSize="15sp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+
+    <TextView
+        android:id="@+id/tvPoiSub"
+        android:textSize="12sp"
+        android:textColor="#666666"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+</LinearLayout>

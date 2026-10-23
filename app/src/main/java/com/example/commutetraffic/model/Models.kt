@@ -15,6 +15,22 @@ data class Route(
     var waypointsCoord: String = "" // "lon,lat;lon,lat"
 )
 
+/**
+ * 一个候选地点（来自高德 `v3/place/text`，见 `AmapClient.searchPoi`）。
+ *
+ * 字段与高德 POI 一一对应，`location` 是**唯一可信的坐标来源** —— 地址录入必须走
+ * 「搜索 -> 下拉选择 -> 锁定 location」，不允许再拿用户手打的文字去 geocode
+ * （`v3/geocode/geo` 对口语化地址会返回 status="1" 却解析到外省市，无错误信号）。
+ */
+data class PoiItem(
+    val name: String,       // 如「望京SOHO T2B座」
+    val location: String,   // "lon,lat"，如 "116.481075,39.996743"
+    val address: String,    // 门牌地址，可能为空（高德对空值回 `[]`，已归一为空串）
+    val cityName: String,   // 如「北京市」
+    val district: String,   // 如「朝阳区」（高德字段名 adname）
+    val type: String        // 如「商务住宅;写字楼」，展示时取首段
+)
+
 data class TrafficSegment(
     val status: String,  // 畅通 / 缓行 / 拥堵 / 严重拥堵 / 未知
     val distance: Int    // 米

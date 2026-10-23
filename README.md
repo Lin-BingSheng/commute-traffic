@@ -20,7 +20,7 @@
 
 ## 工作原理
 
-- 路线用**文字地址**录入（家 / 公司 / 途经点），保存时自动地理编码成坐标并缓存
+- 路线用**地点搜索（高德 `v3/place/text`）+ 下拉选择**录入（家 / 公司 / 途经点）：选定即锁定坐标，保存时不再解析地址（`v3/geocode/geo` 会把「中关村」解析到宁夏中卫且返回 `status=1`，已弃用）
 - 到点用 `AlarmManager` 精准闹钟触发，后台调用**高德地图 Web 服务 API v5 驾车路径规划**（`show_fields=cost,tmcs`），拿到每条路的实时路况分段与考虑路况的预计耗时
 - 把同方向的所有候选路线对比，生成一条通知推到通知栏
 - 开机 / 应用更新后自动重新排程
@@ -112,7 +112,7 @@ Key 有两条录入路径，**推荐第 1 条**（不需要编译环境）。
 
 ## 使用流程
 
-1. 主页点「+ 添加候选路线」→ 填名称、起点、终点、（可选）途经点，选上班/下班 → 保存
+1. 主页点「+ 添加候选路线」→ 填名称，在起点/终点/（可选）途经点里输入关键词，**从下拉列表里点选地点**，选上班/下班 → 保存（没从列表选地点不允许保存，避免存进错坐标）
 2. 同一个方向多加几条，比如上班加「走环线」「走地面」两条，让 App 帮你比
 3. 设好时间，之后每天到点通知栏自动出结果
 4. 随时点主页的「看一眼」也能立即刷新当前路况
@@ -126,12 +126,12 @@ app/src/main/
 ├── AndroidManifest.xml
 ├── java/com/example/commutetraffic/
 │   ├── MainActivity.kt          # 路线列表 + 时间设置 + 看一眼
-│   ├── RouteEditActivity.kt     # 文字地址录入
+│   ├── RouteEditActivity.kt     # 地点搜索录入（POI 下拉选择 + 坐标锁定 + 静态地图确认）
 │   ├── RouteDetailActivity.kt   # 各路线实时拥堵明细（接 degraded 降级提示）
 │   ├── AlarmReceiver.kt         # 到点拉取并推送
 │   ├── BootReceiver.kt          # 开机/更新后重排
 │   ├── data/RouteStore.kt       # 路线本地存储
-│   ├── net/AmapClient.kt        # 高德地理编码 + 驾车路径规划（含 parseAmapV5 纯函数）
+│   ├── net/AmapClient.kt        # 高德 POI 搜索/逆地理/静态地图 + 驾车路径规划（含 parseAmapV5、parsePoiSearch 纯函数）
 │   ├── net/MockClient.kt        # 确定性 mock 路况生成（纯 Kotlin）
 │   ├── model/Models.kt          # 数据模型（RouteTraffic 增加 degraded 字段）
 │   └── util/                    # 调度 / 通知 / 路况工具（含 buildNotificationContent 四槽位纯函数）

@@ -13,13 +13,14 @@
 
 | 文件 | 说明 |
 |---|---|
-| `index.js` | 纯函数（`mockDriving` / `parseAmapV5` / `pickRecommended` / `buildNotificationContent`）+ 文案工具（`formatMeters` / `shortName` / `maskKey`）+ FNV-1a32 + CLI 入口 |
-| `test.js` | QA 自测：三态可区分 / 耗时 20–60 / 稳定可复现 / 字段完整 / 推荐有效 / 样例解析 / 通知四槽位 / tmcs 单一层级 / 真实响应交叉验证 / `maskKey` |
+| `index.js` | 纯函数（`mockDriving` / `parseAmapV5` / `pickRecommended` / `buildNotificationContent`）+ POI 链路（`parsePoiSearch` / `poiSubtitle` / `cleanAmapText` / `isLonLat`）+ 文案工具（`formatMeters` / `shortName` / `maskKey`）+ FNV-1a32 + CLI 入口 |
+| `test.js` | QA 自测：三态可区分 / 耗时 20–60 / 稳定可复现 / 字段完整 / 推荐有效 / 样例解析 / 通知四槽位 / tmcs 单一层级 / 真实响应交叉验证 / `maskKey` / POI 解析（无坐标条目丢弃、`[]` 归一、副标题） |
 | `contract.md` | 安卓与 Node 共守的算法 / 常量 / 输出契约（单一真相源） |
 | `static_check.js` | 本机无 Gradle 时的「编译期符号」自检：`R.*` / `binding.*` / 调用签名 / 日志脱敏（退出码 0 = 通过） |
 | `package.json` | 零依赖声明 + `scripts`（`test` / `run`） |
 | `sample/amap_v5_sample.json` | 高德 v5 驾车路径规划响应**构造**样例（`step.tmcs` 单一层级） |
 | `sample/amap_v5_real.json` | 高德 v5 **真实**响应（望京→天安门，19595 米 / 4833 秒 / 18 step / 196 tmc；已确认不含 Key） |
+| `sample/amap_poi_zhongguancun.json` | 高德 `v3/place/text` **构造**样例（字段按官方文档；空值字段取 `[]` 是高德真实形状），供 POI 解析断言 |
 
 ## 与安卓侧对应关系
 
@@ -30,6 +31,10 @@
 | `pickRecommended(list)` | `util/TrafficUtils.kt: pickRecommended` | 推荐：耗时优先、其次更顺畅 |
 | `buildNotificationContent(dir, results, timeLabel)` | `util/TrafficUtils.kt: buildNotificationContent` | 生成通知四槽位（title / subText / contentText / bigText） |
 | `maskKey(key)` | `util/TrafficUtils.kt: maskKey` | Key 掩码：前 4 + 固定 4 个 `*` + 后 4；长度 ≤ 8 全掩码 |
+| `parsePoiSearch(jsonTree)` | `net/AmapClient.kt: parsePoiSearch` | 高德 `v3/place/text` → `PoiItem[]`（丢弃无合法坐标的条目） |
+| `poiSubtitle(poi)` | `net/AmapClient.kt: poiSubtitle` | 下拉第二行：`城市+区 · 类型首段` |
+| `cleanAmapText(raw)` | `net/AmapClient.kt: cleanAmapText` | 空值字段（高德回 `[]`）归一为空串 |
+| `isLonLat(value)` | `net/AmapClient.kt: isLonLat` | `lon,lat` 合法性（0<lon<180、0<lat<90） |
 
 ## 本环境运行方式
 
@@ -48,6 +53,9 @@ node index.js sample/amap_v5_sample.json
 
 # 2b) 解析真实响应（196 个 tmc 分段）
 node index.js sample/amap_v5_real.json
+
+# 2c) 解析 POI 搜索样例（地址录入链路）
+node index.js --poi
 
 # 3) 生成一条 mock 路况（演示 mockDriving）
 node index.js --mock --id r1 --name 走环线 --dir 0 --date 2025-05-12 --hour 8
@@ -77,4 +85,4 @@ npm run run   # 等价于 node index.js
 
 - ✅ 可在本环境验证：纯逻辑 + 本参考实现（`node test.js`）。
 - ⏳ 仅能在 Android Studio + 真机验证（T05）：AlarmManager 精准闹钟、通知栏实际展示、
-  UI Activity、真实 v5 网络调用、地理编码。
+  UI Activity（含 POI 下拉交互、静态地图显示）、真实 v5 网络调用、地点搜索（`place/text` / `regeo` / `staticmap`）。

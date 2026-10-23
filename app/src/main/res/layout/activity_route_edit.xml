@@ -1,67 +1,192 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:orientation="vertical"
-    android:padding="16dp"
+<!--
+  路线编辑页：起点/终点/途经点统一改为「输入框 + 下拉候选列表」。
+  - 下拉列表用 LinearLayout（llXxxResults）动态 addView，不引入 RecyclerView 之外的复杂组件；
+  - 每行的布局见 item_poi.xml，由 RouteEditActivity 在后台线程搜到结果后填入；
+  - 选中即锁定 "lon,lat"，保存时不再发任何网络请求（见 RouteEditActivity.save）。
+  外层用 ScrollView：候选列表、途经点列表、地图都会让内容超过一屏。
+-->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:fillViewport="true">
 
-    <EditText
-        android:id="@+id/etName"
-        android:hint="@string/hint_name"
-        android:inputType="text"
+    <LinearLayout
+        android:orientation="vertical"
+        android:padding="16dp"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp" />
+        android:layout_height="wrap_content">
 
-    <RadioGroup
-        android:id="@+id/rgDir"
-        android:orientation="horizontal"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp">
+        <EditText
+            android:id="@+id/etName"
+            android:hint="@string/hint_name"
+            android:inputType="text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp" />
 
-        <RadioButton
-            android:id="@+id/rbWork"
-            android:text="@string/dir_work"
-            android:checked="true"
-            android:layout_width="wrap_content"
+        <RadioGroup
+            android:id="@+id/rgDir"
+            android:orientation="horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp">
+
+            <RadioButton
+                android:id="@+id/rbWork"
+                android:text="@string/dir_work"
+                android:checked="true"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+
+            <RadioButton
+                android:id="@+id/rbHome"
+                android:text="@string/dir_home"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp" />
+        </RadioGroup>
+
+        <!-- ============ 起点 ============ -->
+        <EditText
+            android:id="@+id/etOrigin"
+            android:hint="@string/hint_origin"
+            android:inputType="text"
+            android:imeOptions="actionSearch"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content" />
 
-        <RadioButton
-            android:id="@+id/rbHome"
-            android:text="@string/dir_home"
+        <TextView
+            android:id="@+id/tvOriginStatus"
+            android:text="@string/poi_status_idle"
+            android:textSize="12sp"
+            android:textColor="@color/status_unknown"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="4dp" />
+
+        <LinearLayout
+            android:id="@+id/llOriginResults"
+            android:orientation="vertical"
+            android:visibility="gone"
+            android:background="#F5F5F5"
+            android:paddingVertical="4dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp" />
+
+        <!-- ============ 终点 ============ -->
+        <EditText
+            android:id="@+id/etDest"
+            android:hint="@string/hint_dest"
+            android:inputType="text"
+            android:imeOptions="actionSearch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:id="@+id/tvDestStatus"
+            android:text="@string/poi_status_idle"
+            android:textSize="12sp"
+            android:textColor="@color/status_unknown"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="4dp" />
+
+        <LinearLayout
+            android:id="@+id/llDestResults"
+            android:orientation="vertical"
+            android:visibility="gone"
+            android:background="#F5F5F5"
+            android:paddingVertical="4dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp" />
+
+        <!-- ============ 途经点（可多个，每个都要从列表选） ============ -->
+        <EditText
+            android:id="@+id/etWp"
+            android:hint="@string/hint_waypoints"
+            android:inputType="text"
+            android:imeOptions="actionSearch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:id="@+id/tvWpStatus"
+            android:text="@string/poi_status_idle"
+            android:textSize="12sp"
+            android:textColor="@color/status_unknown"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="4dp" />
+
+        <LinearLayout
+            android:id="@+id/llWpResults"
+            android:orientation="vertical"
+            android:visibility="gone"
+            android:background="#F5F5F5"
+            android:paddingVertical="4dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp" />
+
+        <TextView
+            android:id="@+id/tvWpSummary"
+            android:text="@string/wp_none"
+            android:textSize="12sp"
+            android:textColor="@color/status_unknown"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="4dp" />
+
+        <LinearLayout
+            android:id="@+id/llWpSelected"
+            android:orientation="vertical"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp" />
+
+        <!-- ============ 静态地图确认（按需加载） ============ -->
+        <TextView
+            android:text="@string/map_title"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" />
+
+        <TextView
+            android:id="@+id/tvMapHint"
+            android:text="@string/map_hint_none"
+            android:textSize="12sp"
+            android:textColor="@color/status_unknown"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <Button
+            android:id="@+id/btnMapShow"
+            android:text="@string/map_btn"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="16dp" />
-    </RadioGroup>
+            android:minWidth="0dp"
+            android:paddingHorizontal="16dp" />
 
-    <EditText
-        android:id="@+id/etOrigin"
-        android:hint="@string/hint_origin"
-        android:inputType="text"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp" />
+        <ImageView
+            android:id="@+id/ivMap"
+            android:visibility="gone"
+            android:adjustViewBounds="true"
+            android:scaleType="fitCenter"
+            android:contentDescription="@string/map_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp" />
 
-    <EditText
-        android:id="@+id/etDest"
-        android:hint="@string/hint_dest"
-        android:inputType="text"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp" />
-
-    <EditText
-        android:id="@+id/etWp"
-        android:hint="@string/hint_waypoints"
-        android:inputType="text"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="16dp" />
-
-    <Button
-        android:id="@+id/btnSave"
-        android:text="@string/btn_save"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
-</LinearLayout>
+        <Button
+            android:id="@+id/btnSave"
+            android:text="@string/btn_save"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" />
+    </LinearLayout>
+</ScrollView>

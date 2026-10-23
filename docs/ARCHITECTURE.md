@@ -22,7 +22,7 @@
 ### 1.1 架构思路
 
 - **Kotlin + AndroidX**：`AmapClient`（单例 object）按 Key 分两条路：**无 Key → `MockClient.driving` 返回模拟 `RouteTraffic` 并置 `degraded=true`；有 Key → 真实 v5 调用，地理编码失败 / `status!="1"` / 配额用完 / 异常 → 回退 `MockClient` 并置 `degraded=true`**。下游 `evaluate(ctx, routes)`、`AlarmReceiver`、`RouteDetailActivity`、`NotificationHelper` 不感知数据来源。
-- **分层（核心逻辑保持 JVM 可测）**：内层 `driving(route, key)` / `geocode(address, city, key)` 纯 Key 驱动、不碰 `Context`；外层 `resolveKey(ctx)` / `evaluate(ctx, routes)` / `geocode(ctx, address, city)` 只负责取 Key。单测依赖只有 JUnit4 + `org.json`，构造不出 `Context`，故内层不得引入 Android 依赖。
+- **分层（核心逻辑保持 JVM 可测）**：内层 `driving(route, key)` / `geocode(address, city, key)` / `searchPoi(keywords, city, key)` / `reverseGeocode(location, key)` 纯 Key 驱动、不碰 `Context`；外层 `resolveKey(ctx)` / `evaluate(ctx, routes)` / `geocode(ctx, address, city)` / `searchPoi(ctx, keywords, city)` 只负责取 Key。单测依赖只有 JUnit4 + `org.json`，构造不出 `Context`，故内层不得引入 Android 依赖。
 - **Key 解析与数据源分支（AmapClient）**：
   ```
   fun resolveKey(ctx) =
@@ -69,7 +69,7 @@
 | 路径 | 职责 |
 |---|---|---|
 | `app/src/main/java/com/example/commutetraffic/model/Models.kt` | `RouteTraffic` 含 `degraded`（非真实路况标识）与派生 `congestedMeters`（拥堵里程）；不设共享速度常量 |
-| `app/src/main/java/com/example/commutetraffic/net/AmapClient.kt` | `resolveKey(ctx)` 解析 Key（App 内 → `BuildConfig` → 空）；`driving(route, key)` / `geocode(address, city, key)` 纯 Key 驱动，`evaluate(ctx, routes)` / `geocode(ctx, address, city)` 带 Context；mock 分支与真实失败回退统一置 `degraded=true`；纯解析函数 `parseAmapV5`（`road_name`/`tmc_distance` 取值，回退 `road`/`distance`）；私有 `tmcsOf` 只读 `step.tmcs`（单层） |
+| `app/src/main/java/com/example/commutetraffic/net/AmapClient.kt` | `resolveKey(ctx)` 解析 Key（App 内 → `BuildConfig` → 空）；`driving(route, key)` / `geocode(address, city, key)` / `searchPoi(keywords, city, key)` / `reverseGeocode(location, key)` / `staticMap(location, key)` 纯 Key 驱动，`evaluate(ctx, routes)` / `geocode(ctx, address, city)` / `searchPoi(ctx, keywords, city)` / `reverseGeocode(ctx, location)` / `staticMap(ctx, location)` 带 Context；纯解析函数 `parsePoiSearch` / `poiSubtitle` / `cleanAmapText` / `isLonLat`（地址录入链路，见 contract §12）；mock 分支与真实失败回退统一置 `degraded=true`；纯解析函数 `parseAmapV5`（`road_name`/`tmc_distance` 取值，回退 `road`/`distance`）；私有 `tmcsOf` 只读 `step.tmcs`（单层） |
 | `app/src/main/java/com/example/commutetraffic/net/MockClient.kt` | 确定性 mock 生成，返回 `RouteTraffic`，`degraded=false` |
 | `app/src/main/java/com/example/commutetraffic/util/TrafficUtils.kt` | 纯函数 `buildNotificationContent(direction, results, timeLabel): NotificationContent`（四槽位）、`formatMeters`、`shortName`、`maskKey`（Key 掩码）、`pickRecommended` |
 | `app/src/main/java/com/example/commutetraffic/util/NotificationHelper.kt` | 改用 `buildNotificationContent` 取四槽位文案；`degraded=true` 时标题前缀 `⚠️` + 展开态末行追加降级提示 |
@@ -141,6 +141,16 @@ classDiagram
         +String geocode(String address, String city, String key)
         +RouteTraffic parseAmapV5(JSONObject json, Route route)
         -JSONArray tmcsOf(JSONObject step)
+        +List~PoiItem~ searchPoi(Context ctx, String keywords, String city)
+        +List~PoiItem~ searchPoi(String keywords, String city, String key)
+        +List~PoiItem~ parsePoiSearch(JSONObject json)
+        +String poiSubtitle(PoiItem poi)
+        +String reverseGeocode(Context ctx, String location)
+        +String reverseGeocode(String location, String key)
+        +String staticMapUrl(String location, String key)
+        +byte[] staticMap(Context ctx, String location)
+        +String cleanAmapText(String raw)
+        +boolean isLonLat(String value)
     }
 
     class MockClient {
@@ -227,7 +237,8 @@ sequenceDiagram
 - `AlarmReceiver` 到点拉取并触发通知；
 - `NotificationHelper` 实际通知栏 `BigTextStyle` 展示与点击深链；
 - `MainActivity` / `RouteDetailActivity` / `RouteEditActivity` 的 UI 与交互；
-- `AmapClient.geocode` / 真实 v5 网络调用（需真实 Key + 真机网络）。
+- `AmapClient.geocode` / `searchPoi` / `reverseGeocode` / `staticMap` 的真实网络调用（需真实 Key + 真机网络）；
+- `RouteEditActivity` 的 POI 下拉交互（防抖、单飞、竞态丢弃）与静态地图解码显示 —— 本机无 SDK，只能静态自检 + 真机人工验证。
 
 ---
 

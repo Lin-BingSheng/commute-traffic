@@ -75,13 +75,53 @@ function checkRefs(files, label) {
 checkRefs(ktFiles, 'main');
 checkRefs(testKt, 'test');
 
+// 资源 XML（layout/*.xml、values/*.xml）里的 @string/ @color/ @style/ @drawable/ @mipmap/ 引用
+// 也必须存在 —— 这类缺失是 aapt 编译错误，而上面两个 checkRefs 只扫 .kt，扫不到这里。
+{
+  const styleNames = new Set();
+  for (const f of xmls) {
+    const src = fs.readFileSync(f, 'utf8');
+    for (const m of src.matchAll(/<style\s+name="([^"]+)"/g)) styleNames.add(m[1]);
+  }
+  const drawNames = new Set(walk(path.join(RES, 'drawable'), [], '.xml').map((p) => path.basename(p, '.xml')));
+  const mipmapNames = new Set();
+  for (const dir of fs.readdirSync(RES).filter((d) => d.startsWith('mipmap'))) {
+    for (const f of walk(path.join(RES, dir), [], '.xml')) mipmapNames.add(path.basename(f, '.xml'));
+  }
+  const refKinds = [
+    ['string', (n) => stringNames.has(n)],
+    ['color', (n) => colorNames.has(n)],
+    ['style', (n) => styleNames.has(n)],
+    ['drawable', (n) => drawNames.has(n)],
+    ['mipmap', (n) => mipmapNames.has(n)],
+    ['layout', (n) => layoutNames.has(n)],
+  ];
+  for (const f of xmls) {
+    const src = fs.readFileSync(f, 'utf8');
+    const rel = path.relative(ROOT, f).replace(/\\/g, '/');
+    for (const [kind, has] of refKinds) {
+      const re = new RegExp('@' + kind + '/([A-Za-z0-9_.]+)', 'g');
+      for (const m of src.matchAll(re)) {
+        if (m[1].startsWith('android:')) continue;
+        if (!has(m[1])) problems.push(`${rel}: 引用不存在的 @${kind}/${m[1]}`);
+      }
+    }
+    // layout 里 android:text 直接用中文字面量（未抽到 strings.xml）也应提示
+    for (const m of src.matchAll(/android:(?:text|hint|contentDescription)="([^"@?]*[\u4e00-\u9fa5][^"]*)"/g)) {
+      problems.push(`${rel}: 中文文案未抽到 strings.xml -> ${JSON.stringify(m[1])}`);
+    }
+  }
+}
+
 // viewBinding：activityMain → activity_main.xml；binding.X 必须是该布局里的 @+id/X
+// 注意排除 `this::binding.isInitialized`（lateinit 判空，不是视图属性）与 `binding.root`。
 const bindingMap = {
   'MainActivity.kt': 'activity_main',
   'RouteEditActivity.kt': 'activity_route_edit',
   'RouteDetailActivity.kt': 'activity_route_detail',
   'ItemRouteBinding_inline': null,
 };
+const NOT_VIEW_PROPS = new Set(['root', 'isInitialized']);
 for (const [cls, layout] of Object.entries(bindingMap)) {
   if (!layout) continue;
   const f = ktFiles.find((p) => path.basename(p) === cls);
@@ -90,8 +130,33 @@ for (const [cls, layout] of Object.entries(bindingMap)) {
   const lay = fs.readFileSync(path.join(RES, `layout/${layout}.xml`), 'utf8');
   const ids = new Set([...lay.matchAll(/@\+id\/([A-Za-z0-9_]+)/g)].map((m) => m[1]));
   for (const m of src.matchAll(/(?<!data)binding\.([a-zA-Z][A-Za-z0-9_]*)/g)) {
-    if (m[1] === 'root') continue;
+    if (NOT_VIEW_PROPS.has(m[1])) continue;
     if (!ids.has(m[1])) problems.push(`${cls}: binding.${m[1]} 在 ${layout}.xml 中不存在`);
+  }
+}
+
+// findViewById / inflate 用的条目布局：必须逐个布局校验 id（binding 检查覆盖不到这里，
+// 且 allIds 是全局集合 —— 同一个 id 名出现在别的布局里会掩盖"用错布局"的问题）
+const layoutIdGuards = {
+  'item_poi.xml': ['tvPoiName', 'tvPoiSub'],
+  'item_waypoint.xml': ['tvWpName', 'btnWpRemove'],
+};
+for (const [layName, wantIds] of Object.entries(layoutIdGuards)) {
+  const p = path.join(RES, `layout/${layName}`);
+  if (!fs.existsSync(p)) { problems.push(`缺少布局 layout/${layName}`); continue; }
+  const src = fs.readFileSync(p, 'utf8');
+  for (const id of wantIds) {
+    if (!src.includes(`@+id/${id}`)) problems.push(`${layName} 缺少 @+id/${id}`);
+  }
+}
+
+// 地址录入的交互结构守卫：三个字段都必须有「状态行 + 下拉容器」，
+// 否则就是有人把 UI 退回成「只有一个 EditText」的旧形态（等于旧 bug 复活）。
+{
+  const lay = fs.readFileSync(path.join(RES, 'layout/activity_route_edit.xml'), 'utf8');
+  for (const id of ['tvOriginStatus', 'llOriginResults', 'tvDestStatus', 'llDestResults',
+    'tvWpStatus', 'llWpResults', 'llWpSelected', 'btnMapShow', 'ivMap']) {
+    if (!lay.includes(`@+id/${id}`)) problems.push(`activity_route_edit.xml 缺少 @+id/${id}（地址录入结构被退回？）`);
   }
 }
 // dialog_amap_key.xml 的 findViewById(R.id.*) 已由 allIds 覆盖；再确认 key 两个控件存在
@@ -105,19 +170,64 @@ for (const [cls, layout] of Object.entries(bindingMap)) {
 }
 
 // AmapClient 调用方必须带 Context（新签名）
+const CONTEXT_FIRST = /^\s*(this|context|ctx|applicationContext)\b/;
 for (const f of ktFiles) {
   const src = fs.readFileSync(f, 'utf8');
   const rel = path.relative(ROOT, f).replace(/\\/g, '/');
   for (const m of src.matchAll(/AmapClient\.(evaluate|driving)\(([^)]*)\)/g)) {
     const args = m[2];
-    if (m[1] === 'evaluate' && !/^\s*(this|context|ctx|applicationContext)\b/.test(args)) {
+    if (m[1] === 'evaluate' && !CONTEXT_FIRST.test(args)) {
       problems.push(`${rel}: AmapClient.evaluate 首参应为 Context，实际 ${JSON.stringify(args.trim())}`);
     }
   }
   for (const m of src.matchAll(/AmapClient\.geocode\(([^)]*)\)/g)) {
     const args = m[1];
-    if (!/^\s*(this|context|ctx|applicationContext)\b/.test(args)) {
+    if (!CONTEXT_FIRST.test(args)) {
       problems.push(`${rel}: AmapClient.geocode 首参应为 Context，实际 ${JSON.stringify(args.trim())}`);
+    }
+  }
+  // POI / 逆地理 / 静态地图：UI 层只能调「带 Context」的重载，禁止让 UI 直接持有 Key
+  for (const name of ['searchPoi', 'reverseGeocode', 'staticMap']) {
+    const re = new RegExp(`AmapClient\\.${name}\\(([^)]*)\\)`, 'g');
+    for (const m of src.matchAll(re)) {
+      if (!CONTEXT_FIRST.test(m[1])) {
+        problems.push(`${rel}: AmapClient.${name} 首参应为 Context（UI 层不应直接传 Key），实际 ${JSON.stringify(m[1].trim())}`);
+      }
+    }
+  }
+}
+
+// 地址录入不得再走 geocode：RouteEditActivity 里出现 AmapClient.geocode( 即回归
+{
+  const f = ktFiles.find((p) => path.basename(p) === 'RouteEditActivity.kt');
+  if (!f) problems.push('未找到 RouteEditActivity.kt');
+  else {
+    const src = fs.readFileSync(f, 'utf8');
+    if (/AmapClient\.geocode\s*\(/.test(src)) {
+      problems.push('RouteEditActivity.kt: 地址录入又用了 AmapClient.geocode —— v3/geocode/geo 会把口语化地址解析到外省市且返回 status=1，必须用 searchPoi');
+    }
+    if (!/AmapClient\.searchPoi\s*\(/.test(src)) {
+      problems.push('RouteEditActivity.kt: 未见 AmapClient.searchPoi 调用（地址录入应走 POI 搜索）');
+    }
+    // 保存路径不得再发网络请求：save() 内出现 Thread/geocode 说明旧逻辑被恢复
+    const saveIdx = src.indexOf('private fun save()');
+    if (saveIdx < 0) problems.push('RouteEditActivity.kt: 未找到 save()');
+    else {
+      const saveBody = src.slice(saveIdx, src.indexOf('\n    private fun toast', saveIdx) > 0
+        ? src.indexOf('\n    private fun toast', saveIdx)
+        : src.length);
+      if (/Thread\s*\{/.test(saveBody)) {
+        problems.push('RouteEditActivity.kt: save() 里出现了后台线程（保存不应发网络请求，坐标应来自下拉选定）');
+      }
+    }
+  }
+  // 测试文件不得引用真 Key / 发真实请求
+  const poiTest = testKt.find((p) => path.basename(p) === 'AmapClientPoiTest.kt');
+  if (!poiTest) problems.push('未找到 AmapClientPoiTest.kt');
+  else {
+    const src = fs.readFileSync(poiTest, 'utf8');
+    for (const m of src.matchAll(/(?<![\w.])key\s*=\s*"([^"]{12,})"/g)) {
+      problems.push(`AmapClientPoiTest.kt: 疑似硬编码长 Key -> ${m[1].slice(0, 4)}…（测试不得含真 Key）`);
     }
   }
 }

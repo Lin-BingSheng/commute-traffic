@@ -5,12 +5,52 @@
     <string name="title_home">下班路线</string>
 
     <string name="hint_name">路线名称（如：走环线）</string>
-    <string name="hint_origin">起点地址（如：北京市朝阳区建国路88号）</string>
-    <string name="hint_dest">终点地址（如：北京市海淀区中关村大街1号）</string>
-    <string name="hint_waypoints">途经点（可选，用分号隔开，如：东三环;国贸桥）</string>
+    <!-- 地址录入改为「POI 搜索 + 下拉选择」：提示语必须让用户明白要选、而不是随手打完就存 -->
+    <string name="hint_origin">起点：输入关键词，从下拉列表里选一个地点</string>
+    <string name="hint_dest">终点：输入关键词，从下拉列表里选一个地点</string>
+    <string name="hint_waypoints">途经点（可选）：输入关键词后从列表选中即添加，可加多个</string>
+
+    <!-- 地址录入（POI 搜索）状态文案 -->
+    <string name="poi_field_origin">起点</string>
+    <string name="poi_field_dest">终点</string>
+    <string name="poi_field_waypoint">途经点</string>
+    <string name="poi_status_idle">未选定：输入关键词后从下拉列表选一个地点</string>
+    <string name="poi_status_searching">搜索中…</string>
+    <string name="poi_status_no_result">没搜到匹配地点，换个关键词或稍后重试</string>
+    <string name="poi_status_pick_hint">共 %1$d 个候选，点一行选定</string>
+    <string name="poi_status_picked">✓ 已选定：%1$s</string>
+    <string name="poi_status_picked_addr">✓ 已选定：%1$s · %2$s</string>
+    <string name="poi_status_legacy">✓ 沿用这条路线已保存的坐标（地点不对就重新搜索选定）</string>
+    <string name="poi_no_key">未配置高德 Key，无法搜索地点（设置 → 高德 Key）</string>
+
+    <!-- 保存前的坐标校验（根本修复点：不允许「存进去但没坐标」） -->
+    <string name="err_required">名称、起点、终点都要填</string>
+    <string name="err_need_pick">%1$s：请从下拉列表中选择一个地点</string>
+    <string name="err_wp_pending">途经点输入框里还有没选定的文字，请从下拉列表选中它</string>
+    <string name="err_wp_no_coord">途经点「%1$s」没有坐标，请删除后重新选择</string>
+    <string name="saved_ok">已保存</string>
+    <string name="saved_no_key">已保存（未配 Key 时用模拟数据，坐标留空；配好 Key 后请重新编辑并选地点）</string>
+
+    <!-- 途经点已添加列表 -->
+    <string name="wp_none">还没有添加途经点</string>
+    <string name="wp_added">已添加 %1$d 个途经点（点「删除」可移除）</string>
+    <string name="poi_wp_row">%1$d. %2$s</string>
+    <string name="wp_duplicate">「%1$s」已经在途经点里了</string>
+    <string name="btn_wp_remove">删除</string>
+
+    <!-- 静态地图确认（按需加载，避免搜索时额外占用 QPS） -->
+    <string name="map_title">静态地图确认（最近选定的地点）</string>
+    <string name="map_hint_none">选定起点/终点后，可点下面的按钮加载地图确认位置</string>
+    <string name="map_hint_ready">点「看地图」加载「%1$s」周边的静态地图</string>
+    <string name="map_btn">看地图</string>
+    <string name="map_loading">地图加载中…</string>
+    <string name="map_fail">地图加载失败（网络或 Key 配额问题），不影响已选坐标</string>
+    <string name="map_ok">上图标记点即「%1$s」；位置不对请重新搜索选择</string>
+    <string name="map_busy">正在处理别的请求，稍等一下再点</string>
 
     <string name="btn_save">保存</string>
     <string name="btn_cancel">取消</string>
+    <string name="btn_delete">删除</string>
     <string name="btn_add_route">+ 添加候选路线</string>
     <string name="btn_look_now">看一眼</string>
     <string name="btn_settings">设置</string>

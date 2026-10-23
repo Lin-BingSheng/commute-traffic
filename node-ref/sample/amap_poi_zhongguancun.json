@@ -1,0 +1,47 @@
+{
+  "_comment": "高德 v3/place/text 的 POI 搜索响应 fixture（构造，非真实 Key 拉取）：字段按官方文档，'address': '[]' 为空值字段的真实形状。团队拿到真实脱敏响应后可替换本文件（断言只依赖下面这 3 条 POI 的语义，不依赖 id/adcode 细节）。",
+  "status": "1",
+  "count": "3",
+  "info": "OK",
+  "infocode": "10000",
+  "suggestion": {
+    "keywords": [],
+    "cities": []
+  },
+  "pois": [
+    {
+      "id": "B000A83V1D",
+      "name": "中关村",
+      "type": "地名地址信息;热点地名;热点地名",
+      "typecode": "190700",
+      "address": "[]",
+      "location": "116.321669,39.985266",
+      "tel": "[]",
+      "pname": "北京市",
+      "cityname": "北京市",
+      "adname": "海淀区"
+    },
+    {
+      "id": "B000A83V1E",
+      "name": "望京SOHO T2B座",
+      "type": "商务住宅;写字楼;写字楼",
+      "typecode": "120200",
+      "address": "望京街10号",
+      "location": "116.481075,39.996743",
+      "pname": "北京市",
+      "cityname": "北京市",
+      "adname": "朝阳区"
+    },
+    {
+      "id": "B0FFH5Q1X2",
+      "name": "建国路88号院",
+      "type": "商务住宅;住宅区;住宅小区",
+      "typecode": "120300",
+      "address": "建国路88号",
+      "location": "116.475777,39.906089",
+      "pname": "北京市",
+      "cityname": "北京市",
+      "adname": "朝阳区"
+    }
+  ]
+}

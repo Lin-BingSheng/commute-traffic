@@ -460,4 +460,86 @@ check('扩展·Kotlin 字符串模板守卫（$变量紧跟中文/全角字符�
   console.log(`     已扫描 ${files.length} 个 .kt 文件，零命中`);
 });
 
+// B-17) POI 搜索解析（parsePoiSearch）—— 地址录入的根本修复点
+// 背景：v3/geocode/geo 对「中关村」返回宁夏中卫坐标且 status=1，无任何错误信号；
+// 改用 v3/place/text 后由用户从候选里选定，坐标随之锁定。这里守的是解析层的三条判据：
+//   1) status != "1" -> 空列表（失败/ QPS 超限，绝不返回"看起来成功"的假结果）
+//   2) 拿不到合法 "lon,lat" 的条目一律丢弃（选中了却没坐标 = 回到旧 bug）
+//   3) 空值字段高德回 "[]"，必须归一为空串（否则 UI 会显示「[]」）
+const { parsePoiSearch, poiSubtitle, cleanAmapText, isLonLat } = require('./index');
+
+check('扩展·POI 解析（sample/amap_poi_zhongguancun.json：3 条、地址归一、副标题）', () => {
+  const json = JSON.parse(fs.readFileSync(path.join(__dirname, 'sample', 'amap_poi_zhongguancun.json'), 'utf8'));
+  const list = parsePoiSearch(json);
+  assert.strictEqual(list.length, 3, `应解析出 3 条，实际 ${list.length}`);
+
+  const pgc = list[0];
+  assert.strictEqual(pgc.name, '中关村', `name=${pgc.name}`);
+  // 关键：北京海淀，不是宁夏中卫（geocode/geo 的错误解析）
+  assert.strictEqual(pgc.location, '116.321669,39.985266', `location=${pgc.location}`);
+  assert.strictEqual(pgc.cityName, '北京市', `cityname=${pgc.cityName}`);
+  assert.strictEqual(pgc.district, '海淀区', `adname=${pgc.district}`);
+  assert.strictEqual(pgc.address, '', `"[]" 应归一为空串，实际 ${JSON.stringify(pgc.address)}`);
+
+  const soho = list[1];
+  assert.strictEqual(soho.name, '望京SOHO T2B座', `name=${soho.name}`);
+  assert.strictEqual(poiSubtitle(soho), '北京市朝阳区 · 商务住宅', `subtitle=${poiSubtitle(soho)}`);
+  assert.strictEqual(poiSubtitle(pgc), '北京市海淀区 · 地名地址信息', `subtitle=${poiSubtitle(pgc)}`);
+  console.log(`      ${list.map((p) => p.name + '(' + poiSubtitle(p) + ')').join(' | ')}`);
+});
+
+check('扩展·POI 解析（status!=1 / 空结果 / 无坐标条目 / 空字段）', () => {
+  // QPS 超限的真实形状
+  assert.deepStrictEqual(parsePoiSearch({ status: '0', info: 'CUQPS_HAS_EXCEEDED_THE_LIMIT', infocode: '10021' }), [],
+    'status=0 应返回空列表');
+  assert.deepStrictEqual(parsePoiSearch({ status: '1', count: '0', pois: [] }), [], 'pois=[] 应返回空列表');
+  assert.deepStrictEqual(parsePoiSearch({ status: '1', pois: {} }), [], 'pois={} 应返回空列表（防御）');
+  assert.deepStrictEqual(parsePoiSearch(null), [], 'null 输入应返回空列表');
+
+  // 无坐标 / 名字缺失的条目必须被丢弃
+  const messy = {
+    status: '1',
+    pois: [
+      { name: '无坐标', location: '[]' },
+      { name: '少一半', location: '116.32' },
+      { name: '非数字', location: 'abc,def' },
+      { name: '经度越界', location: '200.0,39.9' },
+      { location: '116.32,39.98' },
+      { name: '正常点', location: '116.32,39.98' },
+    ],
+  };
+  const kept = parsePoiSearch(messy);
+  assert.strictEqual(kept.length, 1, `应只保留 1 条可用条目，实际 ${kept.length}：${JSON.stringify(kept)}`);
+  assert.strictEqual(kept[0].name, '正常点', `保留的应是「正常点」，实际 ${kept[0].name}`);
+  // 可选字段缺失 -> 空串（不是 undefined）
+  assert.strictEqual(kept[0].address, '', 'address 缺失应为空串');
+  assert.strictEqual(kept[0].cityName, '', 'cityName 缺失应为空串');
+  assert.strictEqual(kept[0].type, '', 'type 缺失应为空串');
+});
+
+check('扩展·cleanAmapText / isLonLat / poiSubtitle 边界（与 Kotlin 逐字一致）', () => {
+  assert.strictEqual(cleanAmapText('[]'), '', '"[]" -> 空串');
+  assert.strictEqual(cleanAmapText(null), '', 'null -> 空串');
+  assert.strictEqual(cleanAmapText('  北京市海淀区 '), '北京市海淀区', 'trim');
+
+  assert.strictEqual(isLonLat('116.321669,39.985266'), true, '合法坐标');
+  assert.strictEqual(isLonLat(' 116.32 , 39.98 '), true, '允许首尾空白');
+  assert.strictEqual(isLonLat('[]'), false, '空数组字面量');
+  assert.strictEqual(isLonLat(''), false, '空串');
+  assert.strictEqual(isLonLat('116.32'), false, '只有一个数');
+  assert.strictEqual(isLonLat('116.32,39.98,1'), false, '三个数');
+  assert.strictEqual(isLonLat('abc,def'), false, '非数字');
+  assert.strictEqual(isLonLat('200.0,39.9'), false, '经度越界');
+  assert.strictEqual(isLonLat('116.3,95.0'), false, '纬度越界');
+  assert.strictEqual(isLonLat('-116.3,39.9'), false, '负经纬度');
+  assert.strictEqual(isLonLat('0x10,39.9'), false, '十六进制（与 Kotlin toDoubleOrNull 对齐）');
+
+  const P = (o) => Object.assign({ name: 'x', location: '1,1', address: '', cityName: '', district: '', type: '' }, o);
+  assert.strictEqual(poiSubtitle(P({ cityName: '北京市', district: '朝阳区', type: '商务住宅;写字楼' })), '北京市朝阳区 · 商务住宅', '完整');
+  assert.strictEqual(poiSubtitle(P({ cityName: '北京市', district: '海淀区' })), '北京市海淀区', '无 type');
+  assert.strictEqual(poiSubtitle(P({ address: '阜通西大街491号', type: '商务住宅' })), '阜通西大街491号 · 商务住宅', '退化用 address');
+  assert.strictEqual(poiSubtitle(P({})), '', '全空 -> 空串');
+  assert.strictEqual(poiSubtitle(P({ type: '餐饮服务;中餐厅' })), '餐饮服务', '只有 type');
+});
+
 console.log(`\n全部断言通过（${passed} 项）。`);

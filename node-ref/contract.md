@@ -228,6 +228,11 @@ degraded 默认 false
 - `driving()` / `geocode()` 的内层实现**纯 Key 驱动**（`driving(route, key)` / `geocode(address, city, key)`），
   不读 `Context`/`Prefs`，以便在只有 `junit` + `org.json` 的 JVM 单测环境里直接测试；
   `Context` 只在最外层 `evaluate(ctx, routes)` / `geocode(ctx, address, city)` 出现一次。
+  第 12 节的 `searchPoi` / `reverseGeocode` / `staticMap` 沿用同一分层：
+  内层 `(…, key)` 纯 Key 驱动可测，外层 `(ctx, …)` 只负责解析 Key。
+- **`geocode()` 的定位已收窄**：它只作为 `driving()` 里「旧数据没有坐标」的兜底，
+  **不再承担地址录入**（录入一律走第 12 节的 POI 搜索）。
+  新录入的路线坐标必然来自 POI 选定，因此正常路径上 `driving()` 不会触发 geocode。
 
 **`degraded == true` 的两种原因（都表示「非真实路况」）**：
 
@@ -274,3 +279,105 @@ degraded 默认 false
 - 中间星号**定长 4 个**，不随 Key 长度变化（不泄露真实长度）。
 - **日志约束**：任何 `Log.*` 输出都不得包含完整 Key 或含 Key 的请求 URL；
   高德返回非 `status:"1"` 时只打 `info` / `infocode`。
+
+---
+
+## 12. 地点搜索与地址录入（v3/place/text + regeo + staticmap）
+
+> **为什么必须换接口**：`v3/geocode/geo` 做的是「结构化地址标准化」，对口语化输入会返回
+> `status:"1"` **却解析到外省市**，没有任何错误信号。真实 Key 实测：
+>
+> | 输入 | `v3/geocode/geo` | `v3/place/text` |
+> |---|---|---|
+> | 中关村 | `105.171972,37.494573`（宁夏中卫） | `116.321669,39.985266`（北京海淀） |
+> | 建国路88号 | `82.064910,44.884557`（新疆博乐） | `116.475777,39.906089`（现代城） |
+> | 望京SOHO | `116.470293,39.996171`（住宅区「望京」） | `116.481075,39.996743`（楼栋级） |
+>
+> 因此本模块的判据是：**坐标只能来自用户从 POI 下拉列表的选定**，不允许用文字直接 geocode 得到坐标。
+
+### 12.1 三个接口
+
+| 用途 | 请求 | 返回 |
+|---|---|---|
+| POI 搜索（核心） | `GET v3/place/text?key=&keywords=&offset=10&page=1[&city=&citylimit=true]` | JSON，`pois[]` |
+| 逆地理（选中后确认显示） | `GET v3/geocode/regeo?key=&location={lon,lat}` | JSON，`regeocode.formatted_address` |
+| 静态地图（按需视觉确认） | `GET v3/staticmap?key=&location={lon,lat}&zoom=16&size=400*300&markers=mid,,A:{lon,lat}` | **`image/png`（约 30KB，不是 JSON）** |
+
+- 不带 `city` 也能排对（实测按热度排）；`city` 非空时加 `citylimit=true` 限定城市。
+- 静态地图是二进制，**不能复用 JSON 的 `get()`**，需单独的字节流方法（Kotlin `bytes()`）。
+- 个人 Key QPS 很紧：实测两条路线各 2 次 geocode 即触发 `CUQPS_HAS_EXCEEDED_THE_LIMIT`（`infocode=10021`）。
+  故客户端必须：**防抖 400ms + 同关键词缓存去重 + 全页单飞（同一时刻只允许一个在途请求）**，
+  静态地图只在用户点按钮时加载（不随输入自动加载）。
+
+### 12.2 `PoiItem`（Kotlin `model/Models.kt`）
+
+| 字段 | 来源（高德字段） | 说明 |
+|---|---|---|
+| `name` | `name` | 如 `望京SOHO T2B座` |
+| `location` | `location` | `"lon,lat"`，**唯一可信坐标来源** |
+| `address` | `address` | 门牌地址，可能为空（高德回 `[]`） |
+| `cityName` | `cityname` | 如 `北京市` |
+| `district` | `adname` | 如 `朝阳区` |
+| `type` | `type` | 如 `商务住宅;写字楼`，展示时取首段 |
+
+### 12.3 `parsePoiSearch(json) -> List<PoiItem>`
+
+纯函数（Kotlin `AmapClient.parsePoiSearch` / Node `parsePoiSearch`，逐字对应）：
+
+1. `status != "1"` → 空列表（失败，含 QPS 超限 `infocode=10021`；**无结果时 `status` 仍为 `"1"` 且 `pois` 为空数组**）；
+2. `pois` 缺失 / 非数组（含个别网关返回的 `{}`）→ 空列表；
+3. 逐项：`name` 为空、或 `location` 不是合法 `"lon,lat"` → **丢弃该项**；
+4. 其余字段经 `cleanAmapText` 清洗后填入。
+
+**`cleanAmapText(raw)`**：`trim` 后若为 `"[]"` 或 `"null"` → 空串。
+高德对空值字段返回的是 JSON 数组字面量 `[]`（不是 null、也不是空串），`org.json` 的 `optString`
+会把它取成字符串 `"[]"`，不清洗就会在 UI 上显示出一个「[]」。
+
+**`isLonLat(s)`**：`split(",")` 恰好两段、两段都是十进制数、`0 < lon < 180`、`0 < lat < 90`。
+（Node 侧用正则 `^[+-]?(\d+(\.\d*)?|\.\d+)$` 校验后再 `Number()`，与 Kotlin `toDoubleOrNull` 对齐，
+不接受 `0x` 前缀 / `Infinity` / 空串。）
+
+### 12.4 `poiSubtitle(poi)` —— 下拉列表第二行
+
+记法：`{head} · {typeFirst}`，其中
+
+```
+typeFirst = poi.type.split(";")[0].trim()
+region    = poi.cityName.trim() + poi.district.trim()
+head      = region 非空 ? region : poi.address.trim()
+```
+
+- `head` 与 `typeFirst` 都空 → 空串（UI 隐藏第二行）；
+- `typeFirst` 空 → 只显示 `head`；`head` 空 → 只显示 `typeFirst`。
+
+样例：`北京市朝阳区 · 商务住宅`、`北京市海淀区`、`阜通西大街491号 · 商务住宅`。
+
+### 12.5 录入与保存规则（安卓侧）
+
+- 起点 / 终点 / 途经点均为「输入框 + 下拉候选」，防抖 400ms 后搜索；
+- 点选某一项 → 回填名称、**锁定该行的 `location`**、收起列表、状态显示「✓ 已选定」，
+  并异步 `regeo` 反查完整地址作为确认（best-effort，失败不影响坐标）；
+- 用户改动已选定字段的文字 → 该字段坐标**立即作废**；
+- 途经点支持多个，每个都必须从下拉列表选定；选中后追加到列表（可删除），
+  保存时 `waypointsText` / `waypointsCoord` 均按 `;` 拼接；
+- **保存时不发任何网络请求**；
+- **配了 Key 时**：任一字段没有锁定坐标 → 阻止保存并指出是哪个字段（起点/终点/途经点）；
+- **未配 Key 时**：允许纯文字保存（整条链路走 mock，本就不需要坐标，不能堵死演示路径），
+  提示「已保存（未配 Key 时用模拟数据，坐标留空）」。
+
+### 12.6 IO 契约与断言
+
+| 路径 | 输入 | 输出 |
+|---|---|---|
+| POI 搜索 | `sample/amap_poi_zhongguancun.json`（构造 fixture，字段按官方文档；`address:"[]"` 为空值真实形状） | `PoiItem[]` + 副标题 |
+
+校验断言（`test.js` 的 B-17 组，须全过）：
+
+1. 样例解析出 3 条，第 1 条 `name=中关村`、`location=116.321669,39.985266`（**北京海淀，不是宁夏中卫**）、
+   `cityName=北京市`、`district=海淀区`、`address=""`（`[]` 已归一）。
+2. 副标题：`望京SOHO T2B座` → `北京市朝阳区 · 商务住宅`；`中关村` → `北京市海淀区 · 地名地址信息`。
+3. `status:"0"`（QPS 超限）、`pois:[]`、`pois:{}`、`null` 输入 → 一律空列表。
+4. 无坐标 / 缺一半 / 非数字 / 越界 / 无名字的条目被丢弃，只保留合法者；缺失的可选字段为空串。
+
+> fixture 目前是**构造**的（不含任何 Key）。团队拿到真实脱敏响应后可替换
+> `sample/amap_poi_zhongguancun.json`；断言只依赖上述语义，不依赖 `id` / `adcode` 细节。
