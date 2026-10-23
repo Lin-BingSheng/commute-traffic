@@ -112,9 +112,14 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
 
+        <!--
+          「未选定：输入关键词后从下拉列表选一个地点」这一行在途经点这里不显示：
+          输入框 hint 已经说了「可加多个」，下面一行 summary 又说了怎么加，
+          三行提示叠在一起反而看不清。只有搜索中/无结果/候选数这类状态才出现。
+        -->
         <TextView
             android:id="@+id/tvWpStatus"
-            android:text="@string/poi_status_idle"
+            android:visibility="gone"
             android:textSize="12sp"
             android:textColor="@color/status_unknown"
             android:layout_width="match_parent"
@@ -140,9 +145,15 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="4dp" />
 
-        <LinearLayout
-            android:id="@+id/llWpSelected"
-            android:orientation="vertical"
+        <!--
+          已添加的途经点。用 RecyclerView 是为了支持拖动排序（ItemTouchHelper 需要 RecyclerView）。
+          它在 ScrollView 里，必须关掉自身滚动（nestedScrollingEnabled=false）+ 高度 wrap_content，
+          否则两套滚动会互相抢手势，列表还会被压成一小块。
+        -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvWpSelected"
+            android:nestedScrollingEnabled="false"
+            android:overScrollMode="never"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="12dp" />
@@ -164,8 +175,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
 
-        <Button
+        <!-- OutlinedButton：「看地图」是辅助确认手段，不是提交动作，用边框而不是填充 -->
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnMapShow"
+            style="@style/Widget.Material3.Button.OutlinedButton"
             android:text="@string/map_btn"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -182,8 +195,10 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="12dp" />
 
-        <Button
+        <!-- FilledButton：整页唯一的主操作 -->
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnSave"
+            style="@style/Widget.Material3.Button"
             android:text="@string/btn_save"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

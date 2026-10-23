@@ -13,6 +13,9 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.example.commutetraffic.data.RouteStore
 import com.example.commutetraffic.databinding.ActivityRouteEditBinding
 import com.example.commutetraffic.model.DIR_HOME
@@ -20,6 +23,8 @@ import com.example.commutetraffic.model.DIR_WORK
 import com.example.commutetraffic.model.PoiItem
 import com.example.commutetraffic.model.Route
 import com.example.commutetraffic.net.AmapClient
+import com.example.commutetraffic.widget.WpAdapter
+import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -67,6 +72,12 @@ class RouteEditActivity : AppCompatActivity() {
     /** 已添加的途经点：每一项都必须来自下拉选定（因此一定带坐标） */
     private val waypoints = mutableListOf<PoiItem>()
 
+    /** 途经点列表适配器：直接读写同一个 [waypoints] 实例，拖动后列表顺序即保存顺序 */
+    private lateinit var wpAdapter: WpAdapter
+
+    /** 只允许从把手起拖的 ItemTouchHelper（见 [setupWaypointList]） */
+    private lateinit var wpTouchHelper: ItemTouchHelper
+
     private lateinit var originField: PoiField
     private lateinit var destField: PoiField
     private lateinit var wpField: PoiField
@@ -111,6 +122,7 @@ class RouteEditActivity : AppCompatActivity() {
             tvStatus = binding.tvWpStatus,
             llResults = binding.llWpResults,
             fillOnPick = false,
+            hideIdleStatus = true,
             onPicked = { poi -> addWaypoint(poi) }
         )
         originField.attach()
@@ -121,7 +133,9 @@ class RouteEditActivity : AppCompatActivity() {
             val existing = RouteStore.load(this).firstOrNull { it.id == editingId }
             if (existing != null) restoreExisting(existing)
         }
-        renderWaypoints()
+        // 先回填 waypoints 再挂 adapter：itemCount 直接读 list，挂上即显示，不需要 notifyDataSetChanged
+        setupWaypointList()
+        renderWaypointSummary()
         refreshMapPanel()
 
         binding.btnMapShow.setOnClickListener { loadStaticMap() }
@@ -240,8 +254,71 @@ class RouteEditActivity : AppCompatActivity() {
     }
 
     // =====================================================================
-    // 途经点（支持多个，每个都必须从下拉列表选定）
+    // 途经点（支持多个，每个都必须从下拉列表选定，可拖动排序）
     // =====================================================================
+
+    /**
+     * 途经点列表 + 拖动排序。
+     *
+     * **排序范围只有「途经点之间」**：起点/终点是路线的两端，在数据模型里是独立字段
+     * （`originText` / `destText`），不是同一个列表；把它们和途经点一起重排等于换了一条
+     * 完全不同的路线，属于改语义而不是改交互。
+     *
+     * **为什么只在把手上起拖**：这个列表在 ScrollView 里，长按整行起拖会和「按住滚动页面」
+     * 抢手势；把手是明确的拖拽语义（且常驻可见，用户能自己发现），点行、滑行都不会误拖。
+     */
+    private fun setupWaypointList() {
+        wpAdapter = WpAdapter(
+            items = waypoints,
+            onRemove = { position -> removeWaypointAt(position) },
+            // wpTouchHelper 在下面才赋值；lambda 只在按下把手时执行，届时一定已初始化
+            onStartDrag = { holder -> wpTouchHelper.startDrag(holder) }
+        )
+        binding.rvWpSelected.layoutManager = LinearLayoutManager(this)
+        binding.rvWpSelected.adapter = wpAdapter
+
+        wpTouchHelper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
+            ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0
+        ) {
+            // adapterPosition 在各版本 recyclerview 都有（bindingAdapterPosition 要 1.2.0+，
+            // 而本项目只靠 material 传递进来的 recyclerview，版本无法在本机验证）
+            @Suppress("DEPRECATION")
+            override fun onMove(
+                recyclerView: RecyclerView,
+                viewHolder: RecyclerView.ViewHolder,
+                target: RecyclerView.ViewHolder
+            ): Boolean {
+                val from = viewHolder.adapterPosition
+                val to = target.adapterPosition
+                if (from == RecyclerView.NO_POSITION || to == RecyclerView.NO_POSITION) return false
+                // 直接改数据源：保存时按 list 顺序拼 waypointsText / waypointsCoord（见 save）
+                Collections.swap(waypoints, from, to)
+                wpAdapter.notifyItemMoved(from, to)
+                return true
+            }
+
+            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) = Unit
+
+            /** 长按整行不拖，理由见 [setupWaypointList] 注释 */
+            override fun isLongPressDragEnabled(): Boolean = false
+
+            /** 落位后重画序号：序号读的是 adapter position，交换后两端都要刷新 */
+            override fun onMoved(
+                recyclerView: RecyclerView,
+                viewHolder: RecyclerView.ViewHolder,
+                fromPos: Int,
+                targetPos: Int,
+                x: Int,
+                y: Int
+            ) {
+                super.onMoved(recyclerView, viewHolder, fromPos, targetPos, x, y)
+                val start = minOf(fromPos, targetPos)
+                val end = maxOf(fromPos, targetPos)
+                wpAdapter.notifyItemRangeChanged(start, end - start + 1)
+            }
+        })
+        wpTouchHelper.attachToRecyclerView(binding.rvWpSelected)
+    }
 
     private fun addWaypoint(poi: PoiItem) {
         if (waypoints.any { it.location == poi.location }) {
@@ -249,30 +326,27 @@ class RouteEditActivity : AppCompatActivity() {
             return
         }
         waypoints.add(poi)
-        renderWaypoints()
+        wpAdapter.notifyItemInserted(waypoints.size - 1)
+        renderWaypointSummary()
         toast(getString(R.string.wp_added, waypoints.size))
     }
 
-    private fun removeWaypoint(poi: PoiItem) {
-        val idx = waypoints.indexOfFirst { it.location == poi.location && it.name == poi.name }
-        if (idx >= 0) waypoints.removeAt(idx)
-        renderWaypoints()
+    /** 按位置删除：列表已按坐标去重，位置比「同名 + 同坐标」的查找更直接 */
+    private fun removeWaypointAt(position: Int) {
+        if (position !in waypoints.indices) return
+        waypoints.removeAt(position)
+        wpAdapter.notifyItemRemoved(position)
+        // 被删项之后的行序号全部前移一格 -> 重画它们
+        if (waypoints.size > position) wpAdapter.notifyItemRangeChanged(position, waypoints.size - position)
+        renderWaypointSummary()
     }
 
-    private fun renderWaypoints() {
-        binding.llWpSelected.removeAllViews()
-        if (waypoints.isEmpty()) {
-            binding.tvWpSummary.text = getString(R.string.wp_none)
-            return
-        }
-        binding.tvWpSummary.text = getString(R.string.wp_added, waypoints.size)
-        for (i in waypoints.indices) {
-            val poi = waypoints[i]
-            val row = layoutInflater.inflate(R.layout.item_waypoint, binding.llWpSelected, false)
-            row.findViewById<TextView>(R.id.tvWpName).text =
-                getString(R.string.poi_wp_row, i + 1, poi.name)
-            row.findViewById<TextView>(R.id.btnWpRemove).setOnClickListener { removeWaypoint(poi) }
-            binding.llWpSelected.addView(row)
+    /** 列表只有一行说明：空态说「怎么加」，有条目说「有几个 + 能拖」，不与输入框下的状态行重复 */
+    private fun renderWaypointSummary() {
+        binding.tvWpSummary.text = if (waypoints.isEmpty()) {
+            getString(R.string.wp_none)
+        } else {
+            getString(R.string.wp_list_summary, waypoints.size)
         }
     }
 
@@ -396,7 +470,13 @@ class RouteEditActivity : AppCompatActivity() {
         private val tvStatus: TextView,
         private val llResults: LinearLayout,
         private val fillOnPick: Boolean,
-        private val onPicked: (PoiItem) -> Unit
+        private val onPicked: (PoiItem) -> Unit,
+        /*
+         * 「未选定：请从下拉列表选一个地点」这行是否隐藏。
+         * 途经点用它：输入框 hint 已说明「可加多个」、下方 summary 已说明怎么加，
+         * 再挂一行常驻提示就是三行字叠在一起。起点/终点仍保留（它们必须选、且只选一个）。
+         */
+        private val hideIdleStatus: Boolean = false
     ) {
         /** 当前锁定的候选；null 表示该字段没有坐标 */
         var selected: PoiItem? = null
@@ -591,6 +671,10 @@ class RouteEditActivity : AppCompatActivity() {
         }
 
         private fun showIdle() {
+            if (hideIdleStatus) {
+                tvStatus.visibility = View.GONE
+                return
+            }
             showStatus(getString(R.string.poi_status_idle), R.color.status_unknown)
         }
 
@@ -601,6 +685,7 @@ class RouteEditActivity : AppCompatActivity() {
         }
 
         private fun showStatus(text: String, colorRes: Int) {
+            tvStatus.visibility = View.VISIBLE
             tvStatus.text = text
             tvStatus.setTextColor(ContextCompat.getColor(this@RouteEditActivity, colorRes))
         }

@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  主页按钮层级（Material 3）：
+  - 「+ 添加候选路线」= FilledButton（主操作，每个方向唯一）；
+  - 「看一眼」= TonalButton（次主，浅色底：进详情页看数据，不是「新建」）；
+  - 「设置」= TextButton（次要，无填充：页头不该出现第三块填充色）。
+  注意：<Button> 在 Material3 主题下会被 MaterialComponentsViewInflater 自动换成
+  MaterialButton，这里显式写出类名 + style，是为了让层级在布局里一眼可读。
+-->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -25,9 +33,13 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content" />
 
-            <Button
+            <!-- TextButton：无填充，靠文字色表达可点；页头只有一个文字按钮，不与下方主操作抢视觉 -->
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnSettings"
+                style="@style/Widget.Material3.Button.TextButton"
                 android:text="@string/btn_settings"
+                android:minWidth="0dp"
+                android:paddingHorizontal="12dp"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content" />
         </LinearLayout>
@@ -65,8 +77,10 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content" />
 
-                <Button
+                <!-- TonalButton：次主操作。与「添加」同为可点，但不该抢同一个视觉权重 -->
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/lookWork"
+                    style="@style/Widget.Material3.Button.TonalButton"
                     android:text="@string/btn_look_now"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content" />
@@ -79,8 +93,10 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp" />
 
-            <Button
+            <!-- FilledButton（Widget.Material3.Button 默认即 Filled）：主操作 -->
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/addWork"
+                style="@style/Widget.Material3.Button"
                 android:text="@string/btn_add_route"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -110,8 +126,9 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content" />
 
-                <Button
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/lookHome"
+                    style="@style/Widget.Material3.Button.TonalButton"
                     android:text="@string/btn_look_now"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content" />
@@ -124,8 +141,9 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp" />
 
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/addHome"
+                style="@style/Widget.Material3.Button"
                 android:text="@string/btn_add_route"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

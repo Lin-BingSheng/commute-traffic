@@ -8,7 +8,7 @@
     <!-- 地址录入改为「POI 搜索 + 下拉选择」：提示语必须让用户明白要选、而不是随手打完就存 -->
     <string name="hint_origin">起点：输入关键词，从下拉列表里选一个地点</string>
     <string name="hint_dest">终点：输入关键词，从下拉列表里选一个地点</string>
-    <string name="hint_waypoints">途经点（可选）：输入关键词后从列表选中即添加，可加多个</string>
+    <string name="hint_waypoints">途经点（可选，可加多个）</string>
 
     <!-- 地址录入（POI 搜索）状态文案 -->
     <string name="poi_field_origin">起点</string>
@@ -31,12 +31,13 @@
     <string name="saved_ok">已保存</string>
     <string name="saved_no_key">已保存（未配 Key 时用模拟数据，坐标留空；配好 Key 后请重新编辑并选地点）</string>
 
-    <!-- 途经点已添加列表 -->
-    <string name="wp_none">还没有添加途经点</string>
-    <string name="wp_added">已添加 %1$d 个途经点（点「删除」可移除）</string>
-    <string name="poi_wp_row">%1$d. %2$s</string>
+    <!-- 途经点已添加列表：空态与有条目时各只留一行说明，不再和「未选定」那行叠在一起 -->
+    <string name="wp_none">还没有途经点：输入关键词后从下拉选中即可添加</string>
+    <string name="wp_added">已添加 %1$d 个途经点</string>
+    <string name="wp_list_summary">已添加 %1$d 个途经点 · 拖动左侧把手可调整顺序</string>
+    <string name="wp_drag_handle_desc">拖动调整途经点顺序</string>
+    <string name="wp_remove_desc">删除这个途经点</string>
     <string name="wp_duplicate">「%1$s」已经在途经点里了</string>
-    <string name="btn_wp_remove">删除</string>
 
     <!-- 静态地图确认（按需加载，避免搜索时额外占用 QPS） -->
     <string name="map_title">静态地图确认（最近选定的地点）</string>

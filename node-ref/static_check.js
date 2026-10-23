@@ -77,6 +77,19 @@ checkRefs(testKt, 'test');
 
 // 资源 XML（layout/*.xml、values/*.xml）里的 @string/ @color/ @style/ @drawable/ @mipmap/ 引用
 // 也必须存在 —— 这类缺失是 aapt 编译错误，而上面两个 checkRefs 只扫 .kt，扫不到这里。
+// 例外：Material Components 的 style 定义在 AAR 里（com.google.android.material:material），
+// 本仓库的 values/*.xml 里查不到它们，但 aapt 能解析。只放行这些库前缀，其余仍要求本地存在。
+const LIB_STYLE_PREFIXES = [
+  'Widget.Material3.',
+  'Widget.MaterialComponents.',
+  'Widget.AppCompat.',
+  'TextAppearance.Material3.',
+  'TextAppearance.MaterialComponents.',
+  'ThemeOverlay.Material3.',
+];
+function isLibraryStyle(name) {
+  return LIB_STYLE_PREFIXES.some((p) => name.startsWith(p));
+}
 {
   const styleNames = new Set();
   for (const f of xmls) {
@@ -91,7 +104,7 @@ checkRefs(testKt, 'test');
   const refKinds = [
     ['string', (n) => stringNames.has(n)],
     ['color', (n) => colorNames.has(n)],
-    ['style', (n) => styleNames.has(n)],
+    ['style', (n) => styleNames.has(n) || isLibraryStyle(n)],
     ['drawable', (n) => drawNames.has(n)],
     ['mipmap', (n) => mipmapNames.has(n)],
     ['layout', (n) => layoutNames.has(n)],
@@ -139,7 +152,8 @@ for (const [cls, layout] of Object.entries(bindingMap)) {
 // 且 allIds 是全局集合 —— 同一个 id 名出现在别的布局里会掩盖"用错布局"的问题）
 const layoutIdGuards = {
   'item_poi.xml': ['tvPoiName', 'tvPoiSub'],
-  'item_waypoint.xml': ['tvWpName', 'btnWpRemove'],
+  // 途经点行：名称 + 删除 + 拖动把手（把手是「可排序」的唯一入口，缺了就等于排序功能没了）
+  'item_waypoint.xml': ['tvWpName', 'btnWpRemove', 'ivDragHandle'],
 };
 for (const [layName, wantIds] of Object.entries(layoutIdGuards)) {
   const p = path.join(RES, `layout/${layName}`);
@@ -152,11 +166,16 @@ for (const [layName, wantIds] of Object.entries(layoutIdGuards)) {
 
 // 地址录入的交互结构守卫：三个字段都必须有「状态行 + 下拉容器」，
 // 否则就是有人把 UI 退回成「只有一个 EditText」的旧形态（等于旧 bug 复活）。
+// 途经点已选列表由 LinearLayout(llWpSelected) 换成 RecyclerView(rvWpSelected) 以支持拖动排序。
 {
   const lay = fs.readFileSync(path.join(RES, 'layout/activity_route_edit.xml'), 'utf8');
   for (const id of ['tvOriginStatus', 'llOriginResults', 'tvDestStatus', 'llDestResults',
-    'tvWpStatus', 'llWpResults', 'llWpSelected', 'btnMapShow', 'ivMap']) {
+    'tvWpStatus', 'llWpResults', 'rvWpSelected', 'btnMapShow', 'ivMap']) {
     if (!lay.includes(`@+id/${id}`)) problems.push(`activity_route_edit.xml 缺少 @+id/${id}（地址录入结构被退回？）`);
+  }
+  // RecyclerView 在 ScrollView 里必须关掉自身滚动，否则两套滚动抢手势
+  if (!/android:id="@\+id\/rvWpSelected"[\s\S]{0,400}?android:nestedScrollingEnabled="false"/.test(lay)) {
+    problems.push('activity_route_edit.xml: rvWpSelected 未设置 android:nestedScrollingEnabled="false"（ScrollView 内嵌套滚动会冲突）');
   }
 }
 // dialog_amap_key.xml 的 findViewById(R.id.*) 已由 allIds 覆盖；再确认 key 两个控件存在
