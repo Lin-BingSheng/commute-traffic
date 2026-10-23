@@ -42,11 +42,41 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp" />
 
-    <TextView
-        android:id="@+id/resRoads"
-        android:textSize="13sp"
-        android:textColor="#666666"
+    <!-- 真色块色带：格子由代码按 bandCells 的结果动态 addView（20 格，不用 196 个分段建 View） -->
+    <LinearLayout
+        android:id="@+id/resBand"
+        android:orientation="horizontal"
+        android:visibility="gone"
+        android:layout_width="match_parent"
+        android:layout_height="6dp"
+        android:layout_marginTop="8dp" />
+
+    <!-- 明细区：默认收起，点卡片切换可见性 -->
+    <LinearLayout
+        android:id="@+id/resDetail"
+        android:orientation="vertical"
+        android:visibility="gone"
+        android:background="#F7F8FA"
+        android:padding="8dp"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp" />
+        android:layout_marginTop="8dp">
+
+        <!-- 摘要行：预计 48 分钟 · 全程 19.6 公里 · 堵 6.9 公里 -->
+        <TextView
+            android:id="@+id/resDetailSummary"
+            android:textSize="13sp"
+            android:textColor="#333333"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <!-- 拥堵明细：路名 + 该路拥堵米数（同一路名已在解析层累加） -->
+        <TextView
+            android:id="@+id/resDetailRoads"
+            android:textSize="13sp"
+            android:textColor="#666666"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" />
+    </LinearLayout>
 </LinearLayout>

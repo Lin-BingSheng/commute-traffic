@@ -48,9 +48,15 @@ class AmapClientParseTest {
         assertEquals(1800L, rt.durationSec.toLong())
         assertEquals(21000L, rt.distanceMeters.toLong())
         assertEquals(4, rt.segments.size) // 畅通 + 拥堵（东三环）+ 缓行（国贸桥）+ 严重拥堵（西大望路）
-        assertTrue("应解析出东三环（v5 road_name）: ${rt.congestedRoads}", rt.congestedRoads.contains("东三环"))
-        assertTrue("应解析出西大望路: ${rt.congestedRoads}", rt.congestedRoads.contains("西大望路"))
-        assertFalse("国贸桥仅缓行，不应计入拥堵", rt.congestedRoads.contains("国贸桥"))
+        assertTrue(
+            "应解析出东三环（v5 road_name）: ${rt.congestedRoads}",
+            rt.congestedRoads.any { it.name == "东三环" }
+        )
+        assertTrue("应解析出西大望路: ${rt.congestedRoads}", rt.congestedRoads.any { it.name == "西大望路" })
+        assertFalse("国贸桥仅缓行，不应计入拥堵", rt.congestedRoads.any { it.name == "国贸桥" })
+        // 拥堵路段的米数（CongestedRoad.meters）
+        assertEquals(3000L, rt.congestedRoads.first { it.name == "东三环" }.meters.toLong())
+        assertEquals(6000L, rt.congestedRoads.first { it.name == "西大望路" }.meters.toLong())
         assertEquals("严重拥堵", rt.worstStatus)
         assertFalse(rt.degraded)
         // 分段距离取自 tmc_distance（v5 字段名守卫）：若改回 v3 的 distance，这里会变 0
@@ -72,8 +78,32 @@ class AmapClientParseTest {
         val rt = AmapClient.parseAmapV5(JSONObject(v3Json), route)
         assertEquals(1, rt.segments.size)
         assertEquals(3000L, rt.segments[0].distance.toLong())
-        assertTrue(rt.congestedRoads.contains("东三环"))
+        assertTrue(rt.congestedRoads.any { it.name == "东三环" })
         assertEquals(3000L, rt.congestedMeters.toLong())
+    }
+
+    @Test
+    fun parseAmapV5_sameRoadMultipleTmcs_accumulatesMeters() {
+        // 同一路名的多个 tmc 分段必须**累加米数**（不是"见过就丢"），且保持首次出现顺序
+        val route = Route("r1", "走环线", 0, "家", "公司")
+        val json = """
+            {"status":"1","route":{"paths":[{"distance":"12000","cost":{"duration":"1200"},
+              "steps":[
+                {"road_name":"东三环","tmcs":[
+                  {"tmc_status":"拥堵","tmc_distance":"1000"},
+                  {"tmc_status":"缓行","tmc_distance":"500"},
+                  {"tmc_status":"严重拥堵","tmc_distance":"2000"}]},
+                {"road_name":"四惠桥","tmcs":[{"tmc_status":"拥堵","tmc_distance":"3000"}]},
+                {"road_name":"东三环","tmcs":[{"tmc_status":"拥堵","tmc_distance":"4000"}]}
+              ]}]}}
+        """.trimIndent()
+        val rt = AmapClient.parseAmapV5(JSONObject(json), route)
+        // 顺序 = 首次出现顺序；东三环 = 1000+2000+4000 = 7000
+        assertEquals(listOf("东三环", "四惠桥"), rt.congestedRoads.map { it.name })
+        assertEquals(7000L, rt.congestedRoads[0].meters.toLong())
+        assertEquals(3000L, rt.congestedRoads[1].meters.toLong())
+        // 累加结果与 congestedMeters（按分段求和）一致
+        assertEquals(rt.congestedMeters.toLong(), rt.congestedRoads.sumOf { it.meters }.toLong())
     }
 
     @Test

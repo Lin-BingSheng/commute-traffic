@@ -18,10 +18,17 @@ const {
   mockDriving,
   parseAmapV5,
   pickRecommended,
+  sortByDuration,
+  bandCells,
+  bandEmoji,
+  bandColorRes,
   buildNotificationContent,
   formatMeters,
   shortName,
   maskKey,
+  NOTIF_BAND_CELLS,
+  DETAIL_BAND_CELLS,
+  MAX_NOTIFICATION_ROUTES,
 } = require('./index');
 
 const DATE = '2025-05-12';
@@ -57,7 +64,7 @@ function mkRT(id, name, durSec, status, dist, congMeters) {
     durationSec: durSec,
     distanceMeters: dist,
     segments: segments,
-    congestedRoads: cm > 0 ? ['某路'] : [],
+    congestedRoads: cm > 0 ? [{ name: '某路', meters: cm }] : [],
     error: null,
     degraded: false,
     worstStatus: status,
@@ -185,7 +192,7 @@ check('样例解析（parseAmapV5：1800/21000/拥堵路段/拥堵里程）', ()
     `拥堵里程应=9000（3000+6000），实际 ${rt.congestedMeters}`
   );
   assert.ok(rt.error == null, '样例应为有效路线（error=null）');
-  console.log(`     拥堵路段：${rt.congestedRoads.join('、')}；congestedMeters=${rt.congestedMeters}；worstStatus=${rt.worstStatus}`);
+  console.log(`     拥堵路段：${rt.congestedRoads.map((r) => r.name + ' ' + r.meters + '米').join('、')}；congestedMeters=${rt.congestedMeters}；worstStatus=${rt.worstStatus}`);
 });
 
 // ---------------------------------------------------------------------------
@@ -273,9 +280,13 @@ check('扩展·样例解析（durationSec/distanceMeters/congestedRoads/congeste
   assert.strictEqual(rt.durationSec, 1800, `durationSec=${rt.durationSec} 期望 1800`);
   assert.strictEqual(rt.distanceMeters, 21000, `distanceMeters=${rt.distanceMeters} 期望 21000`);
   assert.ok(rt.congestedRoads.length >= 1, 'congestedRoads 空');
-  assert.ok(rt.congestedRoads.includes('东三环') && rt.congestedRoads.includes('西大望路'),
-    `congestedRoads=${JSON.stringify(rt.congestedRoads)}`);
+  assert.ok(rt.congestedRoads.some((r) => r.name === '东三环') &&
+    rt.congestedRoads.some((r) => r.name === '西大望路'),
+  `congestedRoads=${JSON.stringify(rt.congestedRoads)}`);
   assert.strictEqual(rt.congestedMeters, 9000, `congestedMeters=${rt.congestedMeters} 期望 9000`);
+  // 米数：东三环 3000 / 西大望路 6000（CongestedRoad.meters）
+  assert.strictEqual(rt.congestedRoads.find((r) => r.name === '东三环').meters, 3000, '东三环米数');
+  assert.strictEqual(rt.congestedRoads.find((r) => r.name === '西大望路').meters, 6000, '西大望路米数');
   console.log(`     durationSec=${rt.durationSec} distanceMeters=${rt.distanceMeters} worstStatus=${rt.worstStatus} congestedRoads=${JSON.stringify(rt.congestedRoads)} congestedMeters=${rt.congestedMeters}`);
 });
 
@@ -298,19 +309,21 @@ check('扩展·shortName（11/12/13 字边界）', () => {
   assert.strictEqual(shortName(s13), s13.slice(0, 11) + '…', '13 字应截为前 11 字 + …');
 });
 
-// B-10) 通知四槽位（V1 基准：推荐 + 1 备选，格式逐字）
+// B-10) 通知四槽位（V1 基准：推荐 + 1 备选，格式逐字；本版起展开态带 6 格 emoji 色带）
 // 注：文档 V1 逐字写「堵8.0公里」，但 V2/§5 写「全程22公里」（整数公里不带小数）——文档自相矛盾；
 //     本实现取「整数公里不带小数」（见 contract §7/§7 记法 {km}），故 8000m 渲染为「8公里」。
-check('扩展·通知四槽位（推荐 + 备选）', () => {
+check('扩展·通知四槽位（推荐 + 备选 + 色带）', () => {
   const a = mkRT('a', '上班走环线', 2760, '缓行', 21200, 0);   // 46 分，无拥堵
   const b = mkRT('b', '上班走四环', 3300, '拥堵', 18000, 8000); // 55 分，堵 8km
   const c = buildNotificationContent(0, [a, b], '8:05');
   assert.strictEqual(c.title, '🟡 46分 · 上班走环线', `title=${c.title}`);
   assert.strictEqual(c.subText, '上班路况 · 8:05', `subText=${c.subText}`);
-  assert.strictEqual(c.contentText, '备选 🔴上班走四环 55分 · 拥堵', `contentText=${c.contentText}`);
+  assert.strictEqual(c.contentText, '🟡 46分 · 上班走环线', `contentText=${c.contentText}`);
   assert.strictEqual(
     c.bigText,
-    '🟡 建议走【上班走环线】46分 · 缓行\n› 备选【上班走四环】55分 · 拥堵 · 堵8公里',
+    '👉 建议走【上班走环线】46分 · 缓行\n' +
+    '🟡 上班走环线  46分  🟨🟨🟨🟨🟨🟨\n' +
+    '🔴 上班走四环  55分  🟨🟨🟨🟥🟥🟥  堵8公里',
     `bigText=${JSON.stringify(c.bigText)}`
   );
 });
@@ -325,12 +338,17 @@ check('扩展·全部失败（V5 逐字）', () => {
   assert.strictEqual(c.bigText, '⚪ 路况没取到，点开重试', `bigText=${c.bigText}`);
 });
 
-// B-12) 仅 1 条（V2）：折叠态给全程里程，展开态第 1 行追加全程
+// B-12) 仅 1 条（V2）：结论行追加上全程里程，第二行是它自己的色带
 check('扩展·仅 1 条（V2 全程里程）', () => {
   const a = mkRT('a', '上班走环线', 2760, '缓行', 22000, 0);
   const c = buildNotificationContent(0, [a], '8:05');
-  assert.strictEqual(c.contentText, '全程22公里 · 一路缓行', `contentText=${c.contentText}`);
-  assert.strictEqual(c.bigText, '🟡 建议走【上班走环线】46分 · 缓行 · 全程22公里', `bigText=${c.bigText}`);
+  assert.strictEqual(c.contentText, '🟡 46分 · 上班走环线', `contentText=${c.contentText}`);
+  assert.strictEqual(
+    c.bigText,
+    '👉 建议走【上班走环线】46分 · 缓行 · 全程22公里\n' +
+    '🟡 上班走环线  46分  🟨🟨🟨🟨🟨🟨',
+    `bigText=${JSON.stringify(c.bigText)}`
+  );
 });
 
 // B-13) v5 字段名守卫 + tmcs 单一层级（只读 step.tmcs）
@@ -355,7 +373,8 @@ check('扩展·v5 字段名 + step.tmcs 单一层级（cost.tmcs 不再兜底）
   assert.strictEqual(rt.segments.length, 1, `segments 数=${rt.segments.length} 期望 1`);
   assert.strictEqual(rt.segments[0].distance, 2000, `分段距离=${rt.segments[0].distance} 期望 2000`);
   assert.strictEqual(rt.congestedMeters, 2000, `congestedMeters=${rt.congestedMeters} 期望 2000`);
-  assert.ok(rt.congestedRoads.includes('某快速路'), `congestedRoads=${JSON.stringify(rt.congestedRoads)}`);
+  assert.ok(rt.congestedRoads.some((r) => r.name === '某快速路'),
+    `congestedRoads=${JSON.stringify(rt.congestedRoads)}`);
 
   // 反向：tmcs 只挂在 cost 下（历史 Apifox schema）不应再被读取
   const legacy = {
@@ -540,6 +559,131 @@ check('扩展·cleanAmapText / isLonLat / poiSubtitle 边界（与 Kotlin 逐字
   assert.strictEqual(poiSubtitle(P({ address: '阜通西大街491号', type: '商务住宅' })), '阜通西大街491号 · 商务住宅', '退化用 address');
   assert.strictEqual(poiSubtitle(P({})), '', '全空 -> 空串');
   assert.strictEqual(poiSubtitle(P({ type: '餐饮服务;中餐厅' })), '餐饮服务', '只有 type');
+});
+
+// ---------------------------------------------------------------------------
+// B-18) 排序：耗时升序、error 排最后、同耗时按顺畅度、稳定
+// ---------------------------------------------------------------------------
+check('扩展·sortByDuration（升序 / error 最后 / 并列取顺畅 / 稳定）', () => {
+  const mk = (id, dur, status) => ({
+    route: { id: id, name: id, direction: 0 },
+    durationSec: dur, distanceMeters: 1000, segments: [{ status: status, distance: 1000 }],
+    congestedRoads: [], error: null, degraded: false,
+    worstStatus: status, congestedMeters: 0, durationMin: Math.floor(dur / 60),
+  });
+  const err = { route: { id: 'err', name: 'err', direction: 0 }, durationSec: 0, segments: [], error: 'x', congestedRoads: [] };
+  const list = [err, mk('slow', 3000, '畅通'), mk('jam', 1800, '拥堵'), mk('smooth', 1800, '畅通')];
+  const out = sortByDuration(list).map((r) => r.route.id);
+  assert.deepStrictEqual(out, ['smooth', 'jam', 'slow', 'err'], `sorted=${out.join(',')}`);
+  // 不修改入参（返回新数组）
+  assert.strictEqual(list[0].route.id, 'err', 'sortByDuration 不应原地修改输入');
+  // 完全并列保持输入顺序（稳定）
+  assert.deepStrictEqual(sortByDuration([mk('a', 1800, '畅通'), mk('b', 1800, '畅通')]).map((r) => r.route.id), ['a', 'b']);
+  assert.deepStrictEqual(sortByDuration([mk('b', 1800, '畅通'), mk('a', 1800, '畅通')]).map((r) => r.route.id), ['b', 'a']);
+  console.log(`     耗时升序 + error 置底 + 并列取顺畅 + 稳定排序 OK`);
+});
+
+// ---------------------------------------------------------------------------
+// B-19) 色带 bandCells（核心纯函数）：单状态 / 各半 / 极短段 / 空 / 0 距离 /
+//      cells > 米数 / 并列取更堵 / 未知
+// ---------------------------------------------------------------------------
+check('扩展·bandCells（单状态 / 各半 / 极短段 / 空 / cells>米数 / 并列 / 未知）', () => {
+  const S = (status, distance) => ({ status: status, distance: distance });
+  const eqArr = (actual, expected, what) => {
+    assert.deepStrictEqual(actual, expected, `${what}\n  期望 ${JSON.stringify(expected)}\n  实际 ${JSON.stringify(actual)}`);
+  };
+
+  // 单状态全程 -> 全同色
+  eqArr(bandCells([S('畅通', 21000)], 6), new Array(6).fill('畅通'), '单状态全程');
+
+  // 两段各半 -> 前半 3 格一种、后半 3 格另一种
+  eqArr(bandCells([S('畅通', 1000), S('拥堵', 1000)], 6),
+    ['畅通', '畅通', '畅通', '拥堵', '拥堵', '拥堵'], '两段各半');
+
+  // 极短分段（1 米）不会把整格染成它
+  eqArr(bandCells([S('拥堵', 1), S('畅通', 2000)], 6), new Array(6).fill('畅通'), '1 米分段');
+
+  // 空 / 总距离 0 / cells <= 0 -> 空列表
+  eqArr(bandCells([], 6), [], '空 segments');
+  eqArr(bandCells([S('畅通', 0)], 6), [], '总距离 0');
+  eqArr(bandCells([S('畅通', 1000)], 0), [], 'cells=0');
+
+  // cells 大于总米数（每格不足 1 米）：不崩、格数正确
+  eqArr(bandCells([S('畅通', 3), S('拥堵', 2)], 10),
+    ['畅通', '畅通', '畅通', '畅通', '畅通', '畅通', '拥堵', '拥堵', '拥堵', '拥堵'], 'cells>米数');
+
+  // 一格里两种状态距离完全相等 -> 取更堵
+  eqArr(bandCells([S('畅通', 1000), S('拥堵', 1000)], 1), ['拥堵'], '并列取更堵');
+
+  // 未知段 -> ⬜ 对应的 "未知"
+  eqArr(bandCells([S('未知', 500), S('畅通', 500)], 2), ['未知', '畅通'], '未知段');
+  assert.strictEqual(bandEmoji('未知'), '⬜', '未知 -> ⬜');
+
+  // 真实量级：196 段也能压成 6 格（不按分段数建 View）
+  const big = [];
+  for (let i = 0; i < 196; i++) big.push(S(['畅通', '缓行', '拥堵', '严重拥堵', '未知'][i % 5], 100));
+  assert.strictEqual(bandCells(big, 6).length, 6, '196 段 -> 6 格');
+  assert.strictEqual(bandCells(big, DETAIL_BAND_CELLS).length, DETAIL_BAND_CELLS, '196 段 -> 20 格');
+
+  console.log(`     6 格 / 20 格均正确；${NOTIF_BAND_CELLS}=通知格数，${DETAIL_BAND_CELLS}=详情页格数`);
+});
+
+check('扩展·bandEmoji / bandColorRes 映射（与 colors.xml 一致）', () => {
+  assert.strictEqual(bandEmoji('畅通'), '🟩');
+  assert.strictEqual(bandEmoji('缓行'), '🟨');
+  assert.strictEqual(bandEmoji('拥堵'), '🟥');
+  assert.strictEqual(bandEmoji('严重拥堵'), '🟥');
+  assert.strictEqual(bandEmoji('未知'), '⬜');
+  assert.strictEqual(bandEmoji('其它'), '⬜', '未知状态兜底');
+  // 单字符：一个码点
+  assert.strictEqual([...bandEmoji('畅通')].length, 1, 'bandEmoji 必须返回单字符');
+  assert.strictEqual(bandColorRes('畅通'), '#2E7D32');
+  assert.strictEqual(bandColorRes('缓行'), '#F9A825');
+  assert.strictEqual(bandColorRes('拥堵'), '#C62828');
+  assert.strictEqual(bandColorRes('严重拥堵'), '#C62828');
+  assert.strictEqual(bandColorRes('未知'), '#9E9E9E');
+});
+
+// ---------------------------------------------------------------------------
+// B-20) 通知截断：> 5 条只显示前 5 条 + 「另有 N 条更慢」
+// ---------------------------------------------------------------------------
+check('扩展·通知截断（>5 条只显示前 5 条 + 另有 N 条更慢）', () => {
+  const routes = [];
+  for (let i = 0; i < 7; i++) routes.push(mkRT('r' + i, '路线' + i, 1800 + i * 60, '畅通', 20000, 0));
+  const c = buildNotificationContent(0, routes, '8:05');
+  const lines = c.bigText.split('\n');
+  assert.strictEqual(lines.length, 1 + MAX_NOTIFICATION_ROUTES + 1, `行数=${lines.length}`);
+  assert.strictEqual(lines[0], '👉 建议走【路线0】30分 · 顺畅', `第1行=${lines[0]}`);
+  assert.strictEqual(lines[MAX_NOTIFICATION_ROUTES + 1], '另有 2 条更慢', '末行');
+  assert.ok(!c.bigText.includes('路线5') && !c.bigText.includes('路线6'), '第 6/7 条不应出现');
+});
+
+// ---------------------------------------------------------------------------
+// B-21) congestedRoads 按路名累加米数（同一路名的多个 tmc 分段）
+// ---------------------------------------------------------------------------
+check('扩展·congestedRoads 按路名累加米数（保留首次出现顺序）', () => {
+  const json = {
+    status: '1',
+    route: { paths: [{
+      distance: '12000', cost: { duration: '1200' },
+      steps: [
+        { road_name: '东三环', tmcs: [
+          { tmc_status: '拥堵', tmc_distance: '1000' },
+          { tmc_status: '缓行', tmc_distance: '500' },
+          { tmc_status: '严重拥堵', tmc_distance: '2000' },
+        ] },
+        { road_name: '四惠桥', tmcs: [{ tmc_status: '拥堵', tmc_distance: '3000' }] },
+        { road_name: '东三环', tmcs: [{ tmc_status: '拥堵', tmc_distance: '4000' }] },
+      ],
+    }] },
+  };
+  const rt = parseAmapV5(json, { id: 'x', name: 'x', direction: 0 });
+  assert.deepStrictEqual(rt.congestedRoads, [
+    { name: '东三环', meters: 7000 },
+    { name: '四惠桥', meters: 3000 },
+  ], `congestedRoads=${JSON.stringify(rt.congestedRoads)}`);
+  // 累加结果与 congestedMeters 一致
+  assert.strictEqual(rt.congestedRoads.reduce((a, r) => a + r.meters, 0), rt.congestedMeters, '路名米数之和 = congestedMeters');
 });
 
 console.log(`\n全部断言通过（${passed} 项）。`);

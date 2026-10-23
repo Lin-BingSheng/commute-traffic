@@ -11,8 +11,9 @@ import org.junit.Test
 
 /**
  * TrafficUtils 纯函数单元测试（JVM，无需真机）。
- * 只测不触达 android 资源的方法
- * （normalizeStatus/emoji/label/pickRecommended/formatMeters/shortName/buildNotificationContent）。
+ * 只测不触达 android 资源的方法（normalizeStatus/emoji/label/pickRecommended/formatMeters/
+ * shortName/buildNotificationContent），以及本轮新增的纯函数 sortByDuration / bandCells / bandEmoji。
+ * bandColorRes 返回 R.color.*，本机无资源环境，不在单测里断言具体颜色。
  */
 class TrafficUtilsTest {
 
@@ -82,11 +83,13 @@ class TrafficUtilsTest {
         val c = TrafficUtils.buildNotificationContent(0, listOf(a, b), "8:05")
         assertEquals("🟡 46分 · 上班走环线", c.title)
         assertEquals("上班路况 · 8:05", c.subText)
-        assertEquals("备选 🔴上班走四环 55分 · 拥堵", c.contentText)
-        assertEquals(
-            "🟡 建议走【上班走环线】46分 · 缓行\n› 备选【上班走四环】55分 · 拥堵 · 堵8公里",
-            c.bigText
-        )
+        assertEquals("🟡 46分 · 上班走环线", c.contentText)
+        val expectedBigText = """
+            👉 建议走【上班走环线】46分 · 缓行
+            🟡 上班走环线  46分  🟨🟨🟨🟨🟨🟨
+            🔴 上班走四环  55分  🟨🟨🟨🟥🟥🟥  堵8公里
+        """.trimIndent()
+        assertEquals(expectedBigText, c.bigText)
     }
 
     @Test
@@ -94,8 +97,12 @@ class TrafficUtilsTest {
         val a = rt("a", "上班走环线", 2760, "缓行", 22000, 0)
         val c = TrafficUtils.buildNotificationContent(0, listOf(a), "8:05")
         assertEquals("🟡 46分 · 上班走环线", c.title)
-        assertEquals("全程22公里 · 一路缓行", c.contentText)
-        assertEquals("🟡 建议走【上班走环线】46分 · 缓行 · 全程22公里", c.bigText)
+        assertEquals("🟡 46分 · 上班走环线", c.contentText)
+        val expectedBigText = """
+            👉 建议走【上班走环线】46分 · 缓行 · 全程22公里
+            🟡 上班走环线  46分  🟨🟨🟨🟨🟨🟨
+        """.trimIndent()
+        assertEquals(expectedBigText, c.bigText)
     }
 
     @Test
@@ -113,11 +120,41 @@ class TrafficUtilsTest {
         val ok = rt("a", "上班走环线", 2760, "缓行", 21200, 0)
         val bad = RouteTraffic(route = route("b", "上班走四环"), error = "获取失败")
         val c = TrafficUtils.buildNotificationContent(0, listOf(ok, bad), "8:05")
-        assertEquals("备选 上班走四环 查询失败", c.contentText)
-        assertEquals(
-            "🟡 建议走【上班走环线】46分 · 缓行\n⚪ 【上班走四环】查询失败",
-            c.bigText
-        )
+        assertEquals("🟡 46分 · 上班走环线", c.contentText)
+        val expectedBigText = """
+            👉 建议走【上班走环线】46分 · 缓行
+            🟡 上班走环线  46分  🟨🟨🟨🟨🟨🟨
+            ⚪ 【上班走四环】查询失败
+        """.trimIndent()
+        assertEquals(expectedBigText, c.bigText)
+    }
+
+    @Test
+    fun buildNotificationContent_sortsByDuration_soFirstLineIsRecommended() {
+        // 录入顺序：最慢的排第一；展开态应把推荐放第 1 行、路线行按耗时升序
+        val slow = rt("slow", "上班走五环", 3600, "严重拥堵", 20000, 12500)
+        val fast = rt("fast", "上班走环线", 2760, "缓行", 21200, 0)
+        val c = TrafficUtils.buildNotificationContent(0, listOf(slow, fast), "8:05")
+        assertEquals("🟡 46分 · 上班走环线", c.title)
+        val lines = c.bigText.split("\n")
+        assertEquals(3, lines.size)
+        assertTrue(lines[0].startsWith("👉 建议走【上班走环线】"))
+        assertTrue(lines[1].startsWith("🟡 上班走环线"))
+        assertTrue(lines[2].startsWith("🔴 上班走五环"))
+    }
+
+    @Test
+    fun buildNotificationContent_truncatesAfterFiveRoutes() {
+        val routes = (0 until 7).map {
+            rt("r$it", "路线$it", 1800 + it * 60, "畅通", 20000, 0)
+        }
+        val c = TrafficUtils.buildNotificationContent(0, routes, "8:05")
+        val lines = c.bigText.split("\n")
+        // 1 行结论 + 5 行路线 + 1 行「另有 N 条更慢」
+        assertEquals(7, lines.size)
+        assertEquals("另有 2 条更慢", lines[6])
+        assertTrue(lines[5].contains("路线4"))
+        assertFalse(c.bigText.contains("路线5"))
     }
 
     @Test
@@ -177,5 +214,114 @@ class TrafficUtilsTest {
     fun pickRecommended_allError_returnsNull() {
         val r = route("r1", "走环线")
         assertNull(TrafficUtils.pickRecommended(listOf(RouteTraffic(route = r, error = "x"))))
+    }
+
+    // ------------------------------------------------------------------
+    // sortByDuration
+    // ------------------------------------------------------------------
+
+    @Test
+    fun sortByDuration_ascending_errorLast_tieSmootherFirst() {
+        // RouteTraffic.worstStatus 由 segments 派生，这里用 segments 表达状态
+        fun mk(id: String, dur: Int, status: String) =
+            RouteTraffic(
+                route = route(id, "路线$id"),
+                durationSec = dur,
+                segments = listOf(TrafficSegment(status, 1000))
+            )
+        val slow = mk("slow", 3000, "畅通")
+        val fastJam = mk("fastJam", 1800, "拥堵")
+        val fastSmooth = mk("fastSmooth", 1800, "畅通")
+        val err = RouteTraffic(route = route("err", "失败线"), error = "获取失败")
+
+        val sorted = TrafficUtils.sortByDuration(listOf(err, slow, fastJam, fastSmooth))
+        assertEquals(listOf("fastSmooth", "fastJam", "slow", "err"), sorted.map { it.route.id })
+    }
+
+    @Test
+    fun sortByDuration_isStableForFullTie() {
+        val a = RouteTraffic(route = route("a", "A"), durationSec = 1800, segments = listOf(TrafficSegment("畅通", 1000)))
+        val b = RouteTraffic(route = route("b", "B"), durationSec = 1800, segments = listOf(TrafficSegment("畅通", 1000)))
+        assertEquals(listOf("a", "b"), TrafficUtils.sortByDuration(listOf(a, b)).map { it.route.id })
+        assertEquals(listOf("b", "a"), TrafficUtils.sortByDuration(listOf(b, a)).map { it.route.id })
+    }
+
+    // ------------------------------------------------------------------
+    // bandCells（通知与 App 共用的核心纯函数）
+    // ------------------------------------------------------------------
+
+    private fun segs(vararg pairs: Pair<String, Int>) =
+        pairs.map { TrafficSegment(it.first, it.second) }
+
+    @Test
+    fun bandCells_singleStatus_allSameCell() {
+        assertEquals(
+            List(6) { "畅通" },
+            TrafficUtils.bandCells(segs("畅通" to 21000), 6)
+        )
+    }
+
+    @Test
+    fun bandCells_halfAndHalf_splitsEvenly() {
+        // 前 3 格畅通、后 3 格拥堵
+        assertEquals(
+            listOf("畅通", "畅通", "畅通", "拥堵", "拥堵", "拥堵"),
+            TrafficUtils.bandCells(segs("畅通" to 1000, "拥堵" to 1000), 6)
+        )
+    }
+
+    @Test
+    fun bandCells_tinySegment_doesNotPaintWholeCell() {
+        // 1 米的拥堵段混在 2000 米畅通里：任何一格都不该整格变红
+        assertEquals(
+            List(6) { "畅通" },
+            TrafficUtils.bandCells(segs("拥堵" to 1, "畅通" to 2000), 6)
+        )
+    }
+
+    @Test
+    fun bandCells_emptyOrZeroTotal_returnsEmpty() {
+        assertTrue(TrafficUtils.bandCells(emptyList(), 6).isEmpty())
+        assertTrue(TrafficUtils.bandCells(segs("畅通" to 0), 6).isEmpty())
+        assertTrue(TrafficUtils.bandCells(segs("畅通" to 1000), 0).isEmpty())
+    }
+
+    @Test
+    fun bandCells_moreCellsThanMeters_doesNotCrash() {
+        // cells 远大于总米数（每格不足 1 米）：不崩、不越界、格数正确
+        val out = TrafficUtils.bandCells(segs("畅通" to 3, "拥堵" to 2), 10)
+        assertEquals(10, out.size)
+        assertEquals(
+            listOf("畅通", "畅通", "畅通", "畅通", "畅通", "畅通",
+                "拥堵", "拥堵", "拥堵", "拥堵"),
+            out
+        )
+    }
+
+    @Test
+    fun bandCells_tie_picksWorseStatus() {
+        // 一格内两种状态距离完全相等 -> 取更堵的（保守）
+        assertEquals(listOf("拥堵"), TrafficUtils.bandCells(segs("畅通" to 1000, "拥堵" to 1000), 1))
+    }
+
+    @Test
+    fun bandCells_unknownSegment_mapsToGrayCell() {
+        assertEquals(
+            listOf("未知", "畅通"),
+            TrafficUtils.bandCells(segs("未知" to 500, "畅通" to 500), 2)
+        )
+        assertEquals("⬜", TrafficUtils.bandEmoji("未知"))
+    }
+
+    @Test
+    fun bandEmoji_mapping() {
+        assertEquals("🟩", TrafficUtils.bandEmoji("畅通"))
+        assertEquals("🟨", TrafficUtils.bandEmoji("缓行"))
+        assertEquals("🟥", TrafficUtils.bandEmoji("拥堵"))
+        assertEquals("🟥", TrafficUtils.bandEmoji("严重拥堵"))
+        assertEquals("⬜", TrafficUtils.bandEmoji("未知"))
+        // 单字符（一个码点，不是多格拼接），保证调用方自行 join
+        val one = TrafficUtils.bandEmoji("畅通")
+        assertEquals(1, one.codePointCount(0, one.length))
     }
 }

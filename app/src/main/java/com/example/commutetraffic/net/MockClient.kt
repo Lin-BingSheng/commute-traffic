@@ -1,5 +1,6 @@
 package com.example.commutetraffic.net
 
+import com.example.commutetraffic.model.CongestedRoad
 import com.example.commutetraffic.model.Route
 import com.example.commutetraffic.model.RouteTraffic
 import com.example.commutetraffic.model.TrafficSegment
@@ -81,18 +82,19 @@ object MockClient {
 
     /**
      * 生成分段：第 0 段取整体状态（保证 worstStatus 一致），downIndex 段降一级显真实；
-     * 拥堵/严重拥堵段计入 congestedRoads（路名取自固定池）。
+     * 拥堵/严重拥堵段计入 congestedRoads（路名取自固定池，同名累加米数）。
      */
     private fun buildSegments(
         seed: UInt,
         distanceMeters: Int,
         overall: String
-    ): Pair<List<TrafficSegment>, List<String>> {
+    ): Pair<List<TrafficSegment>, List<CongestedRoad>> {
         val nSeg = 2 + (seed % 3u).toInt() // 2–4 段
         val downIndex = if (nSeg > 1) 1 + ((seed shr 5) % (nSeg - 1).toUInt()).toInt() else 1
 
         val segments = mutableListOf<TrafficSegment>()
-        val congested = mutableListOf<String>()
+        // 同路名累加米数；LinkedHashMap 保持首次出现顺序（与 node-ref 的数组 + 线性查找等价）
+        val congested = LinkedHashMap<String, Int>()
         val base = distanceMeters / nSeg
         var remainder = distanceMeters - base * nSeg
 
@@ -111,10 +113,10 @@ object MockClient {
             segments.add(TrafficSegment(status, dist))
             if (status == "拥堵" || status == "严重拥堵") {
                 val road = ROAD_POOL[((seed.toLong() + index) % ROAD_POOL.size).toInt()]
-                if (!congested.contains(road)) congested.add(road)
+                congested[road] = (congested[road] ?: 0) + dist
             }
         }
-        return segments to congested
+        return segments to congested.map { CongestedRoad(it.key, it.value) }
     }
 
     /** FNV-1a32（32 位无符号）。返回 UInt 以保证 >>>13 等无符号运算两侧一致。 */

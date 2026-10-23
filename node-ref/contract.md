@@ -26,17 +26,20 @@ MOCK_BASE_SPEED_MPS = 12.0   // 米/秒，仅用于让 mock 输出稳定的"合�
 
 **状态取值**（5 种）：`畅通` / `缓行` / `拥堵` / `严重拥堵` / `未知`
 
-| 状态 | emoji | label（展示名） | 等级 rank（越小越顺畅） |
-|---|---|---|---|
-| 严重拥堵 | 🔴 | 严重拥堵 | 3 |
-| 拥堵 | 🔴 | 拥堵 | 2 |
-| 缓行 | 🟡 | 缓行 | 1 |
-| 畅通 | 🟢 | 顺畅 | 0 |
-| 未知 | ⚪ | 未知 | 4 |
+| 状态 | emoji | label（展示名） | 等级 rank（越小越顺畅） | 色带 emoji | 色带颜色（colors.xml） |
+|---|---|---|---|---|---|
+| 严重拥堵 | 🔴 | 严重拥堵 | 3 | 🟥 | `status_jam` `#C62828` |
+| 拥堵 | 🔴 | 拥堵 | 2 | 🟥 | `status_jam` `#C62828` |
+| 缓行 | 🟡 | 缓行 | 1 | 🟨 | `status_slow` `#F9A825` |
+| 畅通 | 🟢 | 顺畅 | 0 | 🟩 | `status_smooth` `#2E7D32` |
+| 未知 | ⚪ | 未知 | 4 | ⬜ | `status_unknown` `#9E9E9E` |
 
 - `emoji` 映射：`🔴`=拥堵/严重拥堵，`🟡`=缓行，`🟢`=畅通，`⚪`=未知。
 - `label` 映射：严重拥堵→严重拥堵，拥堵→拥堵，缓行→缓行，畅通→**顺畅**，未知→未知。
 - `rank`（推荐用）：畅通 0 < 缓行 1 < 拥堵 2 < 严重拥堵 3 < 未知 4。
+- `bandEmoji` 映射（色带用，见 §13）：畅通 🟩 / 缓行 🟨 / 拥堵 🟥 / 严重拥堵 🟥 / 未知 ⬜。
+  这四个字符（🟩 U+1F7E9 / 🟨 U+1F7E8 / 🟥 U+1F7E5 / ⬜ U+2B1C）已确认存在于设备字体 `NotoColorEmoji.ttf`。
+- `bandColorRes` 映射（App 内真色块）：与上表「色带颜色」一致，直接复用 `colorRes`。
 
 ## 4. FNV-1a32（32 位无符号）
 
@@ -84,7 +87,7 @@ durationSec    = durationMin * 60
     downIndex 段   = downgrade(overall)           // 降一级显真实
     其余段         = overall
     每段 distance   = floor(distanceMeters / nSeg)，余量逐段 +1 直至总和 = distanceMeters
-    拥堵/严重拥堵段的路名计入 congestedRoads：
+    拥堵/严重拥堵段的路名计入 congestedRoads（结构见 §13.4，同一路名累加米数）：
         roadName = ROAD_POOL[ (seed + index) mod ROAD_POOL.size ]
         ROAD_POOL = ["城市快速路","环线高架","主干道","某大桥","隧道"]
 
@@ -103,6 +106,7 @@ degraded 默认 false
 - `durationMin`：`durationSec / 60`（整数除法）。
 - `congestedMeters`：`segments` 中 `status ∈ {拥堵, 严重拥堵}` 的 `distance` 之和（米）。
   **100% 来自高德 tmc 分段，替代已删除的 `extraMin`**。
+- `congestedRoads`：`List<CongestedRoad>`（`{ name, meters }`），按路名累加米数，保持首次出现顺序（详见 §13.4）。
 
 > **为何删除 `extraMin`**：高德 v5 的 `cost` 只有 `duration / tolls / toll_distance / toll_road / traffic_lights`，
 > **没有任何"理论畅通耗时"字段**；原公式 `durationSec − distance/12.0`（12 m/s≈43 km/h 写死）是自造的，
@@ -150,40 +154,40 @@ degraded 默认 false
 - 遍历每个 step 的 tmc 数组：每个 tmc → 一个 `TrafficSegment(status, distance)`。
   - `status` = `normalizeStatus(tmc_status 或 status)`：
     - 含"严重拥堵"→严重拥堵；含"拥堵"→拥堵；含"缓行"→缓行；含"畅通"→畅通；否则未知。
-  - 若 `status ∈ {拥堵, 严重拥堵}` 且 `road` 非空且未重复 → 加入 `congestedRoads`。
-- `congestedMeters` = 上述分段的拥堵距离之和。
+  - 若 `status ∈ {拥堵, 严重拥堵}` 且 `road` 非空 → 把该段的 `dist` **累加**到 `congestedRoads` 里同名路名的 `meters`
+    （首次出现时按出现顺序插入；**不是"见过就丢"**，同一路名有多段时必须相加）。
+- `congestedMeters` = 上述分段的拥堵距离之和（应等于 `congestedRoads` 各 `meters` 之和）。
 - `error`：无 `paths[0]` 时返回 `"无可用路线"`；否则 `null`。
 - `degraded` 默认 `false`。
 
 ## 7. 通知文案格式（buildNotificationContent / NotificationHelper）
 
-生成**四个槽位**（设计文档「方案 B」）：`title` / `subText` / `contentText`（折叠态）/ `bigText`（展开态）。
+生成**四个槽位**（设计文档「方案 B」+ 色带改版）：`title` / `subText` / `contentText`（折叠态）/ `bigText`（展开态）。
 
 **通用拼装规则**（记法：`{E}`=状态圆点，`{short(name)}`=名字超 12 字则取前 11 字 +`…`，
-`{km}`=里程（≥1000m→`3.2公里`，<1000m→`800米`），`{HH:mm}`=查询时间）：
+`{km}`=里程（≥1000m→`3.2公里`，<1000m→`800米`），`{HH:mm}`=查询时间，`{band}`=6 格色带）：
 
 | 槽位 | 规则 |
 |---|---|
 | `title` | `{E} {durationMin}分 · {short(推荐名)}` |
 | `subText` | `{上班/下班}路况 · {HH:mm}` |
-| `contentText` | 有备选 → `备选 {E2}{最优备选名} {durationMin}分 · {label}`；仅 1 条 → `全程{km} · 一路{label}`；全部失败 → `路况没取到，点开重试` |
-| `bigText` | 第 1 行（推荐）`{E} 建议走【{推荐名}】{durationMin}分 · {label}`＋（仅 1 条时）` · 全程{km}`＋（有拥堵）` · 堵{km}`；其余成功行 `› 备选【{名}】{durationMin}分 · {label}`＋（有拥堵）` · 堵{km}`；失败行 `⚪ 【{名}】查询失败` |
+| `contentText` | 推荐那条 → `{E} {durationMin}分 · {全名}`＋（有拥堵）` · 堵{km}`；全部失败 → `路况没取到，点开重试` |
+| `bigText` | 第 1 行（结论）`👉 建议走【{推荐名}】{durationMin}分 · {label}`＋（仅 1 条）` · 全程{km}`＋（有拥堵）` · 堵{km}`；随后**每条路线一行**（含推荐那条，按耗时升序）`{E} {全名}  {durationMin}分  {band}`＋（有拥堵）`  堵{km}`；失败行 `⚪ 【{名}】查询失败`（排最后、不画色带）；超过 5 条 → 只显示前 5 条 + `另有 N 条更慢` |
 
 **要点（写进验收）**：
 
-- 折叠态正文（`contentText`）与展开态第 1 行**都取 `pickRecommended()` 的结果**，
+- 内部先 `sortByDuration(results)`（§13.1）；`contentText` 与 `bigText` 第 1 行**都取 `pickRecommended()` 的结果**，
   **不是**列表第 0 条（列表顺序是用户录入顺序，第一条 ≠ 推荐那条）。
 - 全部失败时（`pickRecommended` 返回 `null`）：`title`=`⚪ {上班/下班}路况`、`subText`=`{HH:mm}`、
   `contentText`=`bigText`=`路况没取到，点开重试`（`bigText` 前置 `⚪ `）。
-- 折叠态**不放**"堵{km}"（只会在展开态出现），保持一行可扫。
-- **备选行的层级标记用可见符号 `›`（U+203A），不用任何空白字符做缩进**：行首空白不保证占位 ——
-  实测 `U+3000` 与半角空格在行首均不占宽（**行内空格正常**），故空白缩进在设备上不可见。
-  凡需表达"次级/缩进"处一律用符号，不用空白。
-- 符号选择：`›`（U+203A）同时被主字体 Roboto 与 CJK fallback（Noto Sans CJK 等，General Punctuation 区全覆盖）
-  两侧覆盖，故厂商替换 Roboto 后仍可渲染（已实测设备 `NotoSansCJK-Regular.ttc` 全部 5 个 face 均含 U+203A）。
-  不要选只存在于 `NotoSansSymbols-*-Subsetted` 的字符（如 `↳` U+21B3），裁剪过的系统上可能缺失。
-- `formatMeters(meters)`：里程格式化（≥1000m→`3.2公里`，<1000m→`800米`；整数公里不带小数，如 `22公里`，非整数保留一位小数）。
-- `shortName(name)` **仅做纯字符数截断**，严禁"去方向词/缩写"的启发式改写。
+- 折叠态**不放**色带、也不放「备选」：只保留最快那条的耗时/路名/堵km，保持一行可扫。
+- 路线行的分隔符是**两个半角空格**（`名  48分  {band}  堵X`）；色带内部**不加空格**（连成一条带子）。
+- **行首不要放任何空白字符**做缩进/对齐：行首空白不保证占宽（实测 `U+3000` 与半角空格在行首均不占宽，
+  **行内空格正常**）。层级用可见符号（如 `👉`）表达，不要用空白。
+- 上一版的 `› 备选【…】` 层级标记已**废弃**（本轮改为「结论行 + 每条路线一行带色带」）；
+  `›`（U+203A）不再出现在任何通知文案里，代码中零残留。
+- `formatMeters(meters)`：里程格式化（≥1000m→`3.2公里`，<1000m→`800米`；整数公里不带小数，如 `22公里`）。
+- `shortName(name)` **仅做纯字符数截断**，严禁"去方向词/缩写"的启发式改写；截断只发生在 `title`。
 
 **降级提示**（由 `NotificationHelper` 负责，**不在本函数内**）：
 若任一结果 `degraded == true` → `title` 前缀 `⚠️`（如 `⚠️🟡 46分 · 上班走环线`），
@@ -195,16 +199,27 @@ degraded 默认 false
 **变体逐字样例**（示例数据：路线1「上班走环线」46分 缓行 堵3.2km；路线2「上班走四环」55分 拥堵 堵8.0km；
 注：示例数据仅供格式参考，真实数据中 `congestedMeters>0` 的路线 `worstStatus` 必然∈{拥堵,严重拥堵}）：
 
-- V1｜2 条正常：
+- V1｜2 条正常（耗时升序：46 → 55）：
   - title：`🟡 46分 · 上班走环线`
   - subText：`上班路况 · 8:05`
-  - contentText：`备选 🔴上班走四环 55分 · 拥堵`
-  - bigText：`🟡 建议走【上班走环线】46分 · 缓行 · 堵3.2公里\n› 备选【上班走四环】55分 · 拥堵 · 堵8.0公里`
+  - contentText：`🟡 46分 · 上班走环线 · 堵3.2公里`
+  - bigText：
+    ```
+    👉 建议走【上班走环线】46分 · 缓行 · 堵3.2公里
+    🟡 上班走环线  46分  🟨🟨🟨🟨🟨🟨  堵3.2公里
+    🔴 上班走四环  55分  🟨🟨🟨🟥🟥🟥  堵8公里
+    ```
 - V2｜只有 1 条（全程 22km，一路缓行）：
-  - contentText：`全程22公里 · 一路缓行`
-  - bigText：`🟡 建议走【上班走环线】46分 · 缓行 · 全程22公里`
+  - contentText：`🟡 46分 · 上班走环线`
+  - bigText：`👉 建议走【上班走环线】46分 · 缓行 · 全程22公里\n🟡 上班走环线  46分  🟨🟨🟨🟨🟨🟨`
+- V3｜3 条（追加「上班走五环」60分 严重拥堵 堵12.5公里）：bigText 在 V1 之后追加
+  `🔴 上班走五环  60分  🟨🟨🟥🟥🟥🟥  堵12.5公里`
+- V4｜某条失败：失败行 `⚪ 【上班走四环】查询失败` 排最后、不画色带；`contentText` 仍只讲最快那条。
 - V5｜全部失败：title `⚪ 上班路况`；subText `8:05`；contentText `路况没取到，点开重试`；bigText `⚪ 路况没取到，点开重试`。
 - V6｜降级：title `⚠️🟡 46分 · 上班走环线`；bigText 末行追加 `⚠️ 当前为模拟数据，非真实路况`。
+- V7｜状态未知（推荐那条 `worstStatus=未知`）：结论行 `👉 建议走【上班走环线】46分 · 未知`，
+  色带行整条 `⚪ 上班走环线  46分  ⬜⬜⬜⬜⬜⬜`。
+- V9｜路线 > 5 条：只显示前 5 条路线行，末行 `另有 N 条更慢`（N = 总数 - 5）。
 
 ## 8. 推荐规则（pickRecommended）
 
@@ -255,8 +270,8 @@ degraded 默认 false
 2. 量级：所有 `durationMin ∈ [20, 60]`。
 3. 稳定可复现：同一 `(id,date,hour)` 两次调用输出完全一致。
 4. 推荐有效：`pickRecommended` 在多候选中选中耗时最短者。
-5. `parseAmapV5` 对样例解析出的 `durationMin`、`worstStatus`、`congestedRoads`（非空，含东三环/西大望路）、
-   `congestedMeters`（= 拥堵分段距离之和）与人工预期一致。
+5. `parseAmapV5` 对样例解析出的 `durationMin`、`worstStatus`、`congestedRoads`（非空，含东三环/西大望路，
+   且 `meters` 分别为 3000 / 6000）、`congestedMeters`（= 拥堵分段距离之和）与人工预期一致。
 6. **字段名守卫**：样例使用 v5 字段名（`road_name` / `tmc_distance`）；若被改回 v3（`road` / `distance`），
    `congestedRoads` 会为空、分段距离会为 0，断言立即失败。
 7. **tmcs 单一层级**：`parseAmapV5` 只读 `step.tmcs`；`sample/amap_v5_sample.json` 的全部 step 均为
@@ -381,3 +396,83 @@ head      = region 非空 ? region : poi.address.trim()
 
 > fixture 目前是**构造**的（不含任何 Key）。团队拿到真实脱敏响应后可替换
 > `sample/amap_poi_zhongguancun.json`；断言只依赖上述语义，不依赖 `id` / `adcode` 细节。
+
+---
+
+## 13. 排序与色带（sortByDuration / bandCells / bandEmoji / bandColorRes）
+
+> 本节是通知栏与 App 详情页**共用**的展示层核心逻辑。Kotlin（`TrafficUtils`）与 Node（`index.js`）
+> 必须**逐字对应**，包括并列规则与空格回填规则。
+
+### 13.1 `sortByDuration(list) -> List<RouteTraffic>`
+
+```
+排序键（升序）：(error != null ? 1 : 0) , durationSec , rank(worstStatus)
+```
+
+- `error != null` 的路线**没有有效耗时**，一律排最后（不参与"谁更快"的比较）。
+- 耗时相同时取 `rank(worstStatus)` 更小者（更顺畅的排前面）。
+- 完全并列时保持输入顺序（Kotlin `sortedWith` / JS `Array.prototype.sort` 都是稳定排序）。
+- **返回新列表**，不修改入参。
+
+### 13.2 `bandCells(segments, cells) -> List<String>`
+
+把整条路按里程等分成 `cells` 个区间，每格用"占该格里程最多的状态"表示，得到一条色带。
+
+```
+1. total = Σ segment.distance
+2. total <= 0 或 cells <= 0 -> []（空列表）
+3. cellWidth = total / cells            // 浮点，不要整数除法
+4. cursor = 0.0
+   for seg in segments:
+       segStart = cursor ; segEnd = cursor + seg.distance
+       if seg.distance <= 0: cursor = segEnd ; continue
+       for i in 0 until cells:
+           cStart = i * cellWidth ; cEnd = (i+1) * cellWidth
+           overlap = min(segEnd, cEnd) - max(segStart, cStart)
+           if overlap > 0: votes[i][seg.status] += overlap     // Double 累加
+       cursor = segEnd
+5. 每格：取 votes 最大者；票数并列时取 rank 更大者（更堵，保守）
+6. 空格回填（某格一个分段都没覆盖）：
+       先向前找最近的非空格；找不到再向后找；都没有 -> "未知"
+7. 返回 cells 个标准状态字符串（畅通/缓行/拥堵/严重拥堵/未知）
+```
+
+**必须遵守的细节**：
+
+- 用 `Double`/`Number` 累加，**不要整数截断**；也不要四舍五入，避免浮点误差导致漏判。
+- **1 米的拥堵段不能把整格染红**：票数是"里程"，1 米在千米级的格里必然输给其它状态。
+- 「并列取更堵」是**保守**选择：宁可让用户以为更堵，也不要美化路况。
+- 格数：通知栏 `NOTIF_BAND_CELLS = 6`；App 详情页 `DETAIL_BAND_CELLS = 20`。
+  真实响应一条路可能有 196 个 tmc 分段 —— 只生成 20 个 View，**绝不为每个分段建 View**。
+- `cells > total`（每格不足 1 米）时不得崩、不得越界。
+
+### 13.3 `bandEmoji(status)` / `bandColorRes(status)`
+
+- `bandEmoji`：畅通 🟩 / 缓行 🟨 / 拥堵 🟥 / 严重拥堵 🟥 / 未知 ⬜。**返回单字符**，
+  多格拼接由调用方做（通知里用 `cells.map(bandEmoji).join('')`，方块之间不加空格）。
+- `bandColorRes`：返回 `colors.xml` 的 `R.color.status_*`（复用 `colorRes` 的映射）；
+  Node 侧无法引用资源 id，返回同一颜色的 hex（`#2E7D32` / `#F9A825` / `#C62828` / `#9E9E9E`）。
+
+### 13.4 `CongestedRoad`
+
+```kotlin
+/** 一段拥堵路段：路名 + 该路上的拥堵里程（米）。同一路名的多个 tmc 分段需累加。 */
+data class CongestedRoad(val name: String, val meters: Int)
+```
+
+- `RouteTraffic.congestedRoads: List<CongestedRoad>`（**不再**是 `List<String>`）。
+- 累加规则：遍历 tmc 时，`status ∈ {拥堵, 严重拥堵}` 且路名非空 → `map[road] += dist`；
+  用 `LinkedHashMap`（Kotlin）/ 数组 + 线性查找（Node）保持**首次出现顺序**。
+- 不变量：`congestedRoads.sumOf { meters } == congestedMeters`。
+- App 详情页展示：`朝阳门内大街辅路 40米 · S12机场高速入口 1.2公里`（路名 + `formatMeters(meters)`）。
+
+### 13.5 校验断言（`test.js` B-18 ~ B-21 / `verify_iter2.js` C31、C32 须全过）
+
+1. `sortByDuration`：耗时升序、`error` 置底、同耗时取更顺畅、完全并列稳定、不修改入参。
+2. `bandCells`：单状态全程 → 全同色；两段各半 → 前后各半；1 米分段不染色；空 / 总距离 0 / cells<=0 → `[]`；
+   `cells > total` 不崩且长度正确；一格内票数并列 → 取更堵；「未知」段 → `未知`（⬜）。
+3. 真实响应 196 段：6 格 / 20 格均正常，且 6 格不能全红（畅通段必须体现出来）。
+4. 通知文案：> 5 条路线时只显示前 5 条 + `另有 N 条更慢`；失败行不画色带且排最后。
+5. `congestedRoads`：同一路名的多段累加（样例：东三环 1000+2000+4000=7000，四惠桥 3000），
+   顺序 = 首次出现顺序。

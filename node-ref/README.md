@@ -13,8 +13,10 @@
 
 | 文件 | 说明 |
 |---|---|
-| `index.js` | 纯函数（`mockDriving` / `parseAmapV5` / `pickRecommended` / `buildNotificationContent`）+ POI 链路（`parsePoiSearch` / `poiSubtitle` / `cleanAmapText` / `isLonLat`）+ 文案工具（`formatMeters` / `shortName` / `maskKey`）+ FNV-1a32 + CLI 入口 |
-| `test.js` | QA 自测：三态可区分 / 耗时 20–60 / 稳定可复现 / 字段完整 / 推荐有效 / 样例解析 / 通知四槽位 / tmcs 单一层级 / 真实响应交叉验证 / `maskKey` / POI 解析（无坐标条目丢弃、`[]` 归一、副标题） |
+| `index.js` | 纯函数（`mockDriving` / `parseAmapV5` / `pickRecommended` / `sortByDuration` / `bandCells` / `bandEmoji` / `bandColorRes` / `buildNotificationContent`）+ POI 链路（`parsePoiSearch` / `poiSubtitle` / `cleanAmapText` / `isLonLat`）+ 文案工具（`formatMeters` / `shortName` / `maskKey`）+ FNV-1a32 + CLI 入口 |
+| `test.js` | QA 自测：三态可区分 / 耗时 20–60 / 稳定可复现 / 字段完整 / 推荐有效 / 样例解析 / 通知四槽位 / 排序 / 色带（`bandCells` 边界）/ 通知截断 / `congestedRoads` 米数累加 / tmcs 单一层级 / 真实响应交叉验证 / `maskKey` / POI 解析 |
+| `verify_iter2.js` | 严过关（QA 第 2 轮）独立对抗性验证：推荐位置 / 文案逐字 / 三边一致性 / Kotlin 单测期望值与 JS 镜像比对 / 色带不变量 |
+| `qa_ext_check.js` | QA 扩展断言（PRD 5 条 + 降级约定 + 样例） |
 | `contract.md` | 安卓与 Node 共守的算法 / 常量 / 输出契约（单一真相源） |
 | `static_check.js` | 本机无 Gradle 时的「编译期符号」自检：`R.*` / `binding.*` / 调用签名 / 日志脱敏（退出码 0 = 通过） |
 | `package.json` | 零依赖声明 + `scripts`（`test` / `run`） |
@@ -29,7 +31,11 @@
 | `mockDriving(route, date, hour)` | `net/MockClient.kt: driving` | 确定性 mock：FNV-1a32 种子 → 距离 → 拥堵系数 → 分段 |
 | `parseAmapV5(jsonTree, route)` | `net/AmapClient.kt: parseAmapV5` | 高德 v5 JSON → RouteTraffic |
 | `pickRecommended(list)` | `util/TrafficUtils.kt: pickRecommended` | 推荐：耗时优先、其次更顺畅 |
-| `buildNotificationContent(dir, results, timeLabel)` | `util/TrafficUtils.kt: buildNotificationContent` | 生成通知四槽位（title / subText / contentText / bigText） |
+| `sortByDuration(list)` | `util/TrafficUtils.kt: sortByDuration` | 展示排序：耗时升序、`error` 置底、同耗时取更顺畅 |
+| `bandCells(segments, cells)` | `util/TrafficUtils.kt: bandCells` | 路况分段 → 固定格数色带（通知 6 格 / 详情页 20 格） |
+| `bandEmoji(status)` | `util/TrafficUtils.kt: bandEmoji` | 色带单元 → 🟩/🟨/🟥/⬜（单字符） |
+| `bandColorRes(status)` | `util/TrafficUtils.kt: bandColorRes` | 色带单元 → 颜色（Node 返回 hex，与 colors.xml 一致） |
+| `buildNotificationContent(dir, results, timeLabel)` | `util/TrafficUtils.kt: buildNotificationContent` | 生成通知四槽位（title / subText / contentText / bigText），展开态带色带 |
 | `maskKey(key)` | `util/TrafficUtils.kt: maskKey` | Key 掩码：前 4 + 固定 4 个 `*` + 后 4；长度 ≤ 8 全掩码 |
 | `parsePoiSearch(jsonTree)` | `net/AmapClient.kt: parsePoiSearch` | 高德 `v3/place/text` → `PoiItem[]`（丢弃无合法坐标的条目） |
 | `poiSubtitle(poi)` | `net/AmapClient.kt: poiSubtitle` | 下拉第二行：`城市+区 · 类型首段` |
@@ -73,8 +79,9 @@ npm run run   # 等价于 node index.js
 - **FNV-1a32**：Kotlin 用 `UInt` 运算（`hash xor byte; hash * 16777619u`，自动取低 32 位）；
   Node 用 `Math.imul` + `>>> 0` 保持 32 位无符号。两侧对相同 UTF-8 字节序列产出相同无符号值。
 - **确定性**：所有输出仅由 `(route.id, date, hour)` 派生，同输入稳定可复现。
-- **派生字段**：`worstStatus` / `durationMin` / `congestedMeters` 口径两侧一致
-  （`durationMin = durationSec/60`；`congestedMeters = Σ segments.distance where status ∈ {拥堵,严重拥堵}`）。
+- **派生字段**：`worstStatus` / `durationMin` / `congestedMeters` / `congestedRoads` 口径两侧一致
+  （`durationMin = durationSec/60`；`congestedMeters = Σ segments.distance where status ∈ {拥堵,严重拥堵}`；
+  `congestedRoads = [{ name, meters }]`，同一路名的多个 tmc 分段**累加米数**、保持首次出现顺序）。
   > `extraMin`（自造的"比顺畅多X分"，基于写死的 12 m/s）已删除：高德 v5 `cost` 无对应字段，违反"数据须由高德提供"约束。
 - **降级标识**：`degraded == true` 表示「非真实路况」，两种原因——
   ① 未配 Key（走 mock）；② 真实调用失败（地理编码失败 / `status != "1"` / 配额 / 网络）回退 mock。

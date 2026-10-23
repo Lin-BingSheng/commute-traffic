@@ -3,6 +3,7 @@ package com.example.commutetraffic.net
 import android.content.Context
 import android.util.Log
 import com.example.commutetraffic.BuildConfig
+import com.example.commutetraffic.model.CongestedRoad
 import com.example.commutetraffic.model.PoiItem
 import com.example.commutetraffic.model.Route
 import com.example.commutetraffic.model.RouteTraffic
@@ -315,7 +316,8 @@ object AmapClient {
         val duration = path.optJSONObject("cost")?.optString("duration", "0")?.toIntOrNull() ?: 0
 
         val segments = mutableListOf<TrafficSegment>()
-        val congested = mutableListOf<String>()
+        // 拥堵路段：同一路名的多个 tmc 分段要**累加米数**（LinkedHashMap 保持首次出现顺序）
+        val congested = LinkedHashMap<String, Int>()
         val steps = path.optJSONArray("steps") ?: JSONArray()
         for (i in 0 until steps.length()) {
             val step = steps.optJSONObject(i) ?: continue
@@ -330,8 +332,8 @@ object AmapClient {
                 // 分段距离：v5 实际字段为 tmc_distance（旧 v3 为 distance）。防御式兼容两者。
                 val dist = t.optString("tmc_distance").ifBlank { t.optString("distance", "0") }.toIntOrNull() ?: 0
                 segments.add(TrafficSegment(status, dist))
-                if ((status == "拥堵" || status == "严重拥堵") && road.isNotBlank() && !congested.contains(road)) {
-                    congested.add(road)
+                if ((status == "拥堵" || status == "严重拥堵") && road.isNotBlank()) {
+                    congested[road] = (congested[road] ?: 0) + dist
                 }
             }
         }
@@ -340,7 +342,7 @@ object AmapClient {
             durationSec = duration,
             distanceMeters = distance,
             segments = segments,
-            congestedRoads = congested,
+            congestedRoads = congested.map { CongestedRoad(it.key, it.value) },
             error = null,
             degraded = false
         )

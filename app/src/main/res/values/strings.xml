@@ -90,6 +90,10 @@
     <string name="notif_channel_desc">到点推送各候选路线的实时拥堵情况</string>
 
     <string name="recommend_prefix">推荐走</string>
+
+    <!-- 详情页卡片明细（点卡片展开）：摘要行 + 拥堵明细 -->
+    <string name="detail_summary">预计 %1$d 分钟 · 全程 %2$s</string>
+    <string name="detail_summary_jam">预计 %1$d 分钟 · 全程 %2$s · 堵 %3$s</string>
     <string name="status_smooth">顺畅</string>
     <string name="status_slow">缓行</string>
     <string name="status_jam">拥堵</string>

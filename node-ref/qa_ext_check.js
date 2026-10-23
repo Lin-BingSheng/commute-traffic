@@ -104,8 +104,12 @@ check('B-7 样例解析（durationSec/distanceMeters/congestedRoads/congestedMet
   assert.strictEqual(rt.durationSec, 1800, `durationSec=${rt.durationSec} 期望 1800`);
   assert.strictEqual(rt.distanceMeters, 21000, `distanceMeters=${rt.distanceMeters} 期望 21000`);
   assert.ok(rt.congestedRoads.length >= 1, 'congestedRoads 空');
-  assert.ok(rt.congestedRoads.includes('东三环') && rt.congestedRoads.includes('西大望路'),
-    `congestedRoads=${JSON.stringify(rt.congestedRoads)}`);
+  assert.ok(rt.congestedRoads.some((r) => r.name === '东三环') &&
+    rt.congestedRoads.some((r) => r.name === '西大望路'),
+  `congestedRoads=${JSON.stringify(rt.congestedRoads)}`);
+  // 每条拥堵路段都带米数（CongestedRoad: {name, meters}），且东三环=3000 / 西大望路=6000
+  assert.strictEqual(rt.congestedRoads.find((r) => r.name === '东三环').meters, 3000, '东三环米数');
+  assert.strictEqual(rt.congestedRoads.find((r) => r.name === '西大望路').meters, 6000, '西大望路米数');
   assert.strictEqual(rt.congestedMeters, 9000, `congestedMeters=${rt.congestedMeters} 期望 9000`);
   console.log(`       durationSec=${rt.durationSec} distanceMeters=${rt.distanceMeters} worstStatus=${rt.worstStatus} congestedMeters=${rt.congestedMeters} congestedRoads=${JSON.stringify(rt.congestedRoads)}`);
 });

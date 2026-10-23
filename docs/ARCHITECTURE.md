@@ -125,7 +125,7 @@ classDiagram
         +int durationSec
         +int distanceMeters
         +List~TrafficSegment~ segments
-        +List~String~ congestedRoads
+        +List~CongestedRoad~ congestedRoads
         +String error
         +boolean degraded   %% 非真实路况：未配 Key 走 mock、或真实失败回退 mock，两者皆为 true
         +String worstStatus
@@ -283,14 +283,14 @@ sequenceDiagram
    - `congestion = 1.0 + r2*0.6`；若 `hour ∈ {7,8,17,18}`（早晚高峰）则 `+0.4`（峰值 ≤2.0）。
    - `durationMin = clamp(round(baseSec*congestion/60), 20, 60)`，`durationSec = durationMin*60`。
    - 状态阈值：`congestion<1.15`→畅通，`1.15≤congestion<1.45`→缓行，`≥1.45`→拥堵。
-   - 分段：段数 `nSeg = 2 + (seed mod 3)`（2–4）；至少一段取整体状态（保证 `worstStatus` 一致），另选一段降一级显真实；`拥堵/严重拥堵` 段计入 `congestedRoads`（路名取自固定池按 `(seed+index)` 取模）。
-10. **通知四槽位文案**（`TrafficUtils.buildNotificationContent(direction, results, timeLabel): NotificationContent`，纯函数，与 `node-ref/index.js: buildNotificationContent` 逐字对应；完整规则见 `docs/notification-redesign.md` §9）：
+   - 分段：段数 `nSeg = 2 + (seed mod 3)`（2–4）；至少一段取整体状态（保证 `worstStatus` 一致），另选一段降一级显真实；`拥堵/严重拥堵` 段计入 `congestedRoads`（路名取自固定池按 `(seed+index)` 取模，同名路段的米数累加）。
+10. **通知四槽位文案**（`TrafficUtils.buildNotificationContent(direction, results, timeLabel): NotificationContent`，纯函数，与 `node-ref/index.js: buildNotificationContent` 逐字对应；完整规则见 `docs/notification-redesign.md` §9 与 `node-ref/contract.md` §7 / §13）：
     - `title`：`{E} {durationMin}分 · {short(推荐名)}`（降级时由展示层前缀 `⚠️`）。
     - `subText`：`{上班/下班}路况 · {HH:mm}`。
-    - `contentText`（折叠态）：有备选 → `备选 {E} {备选名} {durationMin}分 · {label}`；仅 1 条 → `全程{km} · 一路{label}`；全部失败 → `路况没取到，点开重试`。
-    - `bigText`（展开态）：第 1 行 `{E} 建议走【{推荐名}】{durationMin}分 · {label}`＋（有拥堵）` · 堵{km}`；后续每个备选 `› 备选【{名}】{durationMin}分 · {label}`＋（有拥堵）` · 堵{km}`；失败行 `⚪ 【{名}】查询失败`。层级标记必须用可见符号 `›`（U+203A，Roboto 与 Noto Sans CJK 双侧覆盖）—— 行首空白不保证占位：实测 `U+3000` 与半角空格在行首均不占宽（行内空格正常），靠空白做缩进不可靠。
+    - `contentText`（折叠态）：`{E} {durationMin}分 · {全名}`＋（有拥堵）` · 堵{km}`；全部失败 → `路况没取到，点开重试`。
+    - `bigText`（展开态）：第 1 行结论 `👉 建议走【{推荐名}】{durationMin}分 · {label}`＋（仅 1 条）` · 全程{km}`＋（有拥堵）` · 堵{km}`；随后**每条路线一行**（含推荐那条，按 `sortByDuration` 升序）`{E} {全名}  {durationMin}分  {6 格色带}`＋（有拥堵）`  堵{km}`；失败行 `⚪ 【{名}】查询失败` 排最后、不画色带；超过 5 条只显示前 5 条 + `另有 N 条更慢`。色带方块之间不加空格（`bandCells` + `bandEmoji`）。
     - 记法：`{E}`=状态圆点；`{short(name)}`=超 12 字截断为前 11 字 + `…`；`{km}`=`formatMeters`（≥1000m→`3.2公里`，<1000m→`800米`）。
-    - **硬约束**：`title` 与 `bigText` 第 1 行都取 `pickRecommended()` 结果，**非**列表第 0 条。
+    - **硬约束**：`contentText` 与 `bigText` 第 1 行都取 `pickRecommended()` 结果，**非**列表第 0 条；两者都基于 `sortByDuration(results)` 之后的结果。
 11. **推荐规则**（`pickRecommended`）：先过滤 `error==null`，再 `minBy(durationSec, 然后 worstStatus 等级)`，等级 畅通0<缓行1<拥堵2<严重拥堵3<未知4。
 
 ---

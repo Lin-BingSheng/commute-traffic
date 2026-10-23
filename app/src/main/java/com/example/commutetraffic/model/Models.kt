@@ -36,12 +36,15 @@ data class TrafficSegment(
     val distance: Int    // 米
 )
 
+/** 一段拥堵路段：路名 + 该路上的拥堵里程（米）。同一路名的多个 tmc 分段需累加。 */
+data class CongestedRoad(val name: String, val meters: Int)
+
 data class RouteTraffic(
     val route: Route,
     val durationSec: Int = 0,
     val distanceMeters: Int = 0,
     val segments: List<TrafficSegment> = emptyList(),
-    val congestedRoads: List<String> = emptyList(), // 拥堵 / 严重拥堵 的路段名
+    val congestedRoads: List<CongestedRoad> = emptyList(), // 拥堵 / 严重拥堵 的路段名 + 米数
     val error: String? = null,
     val degraded: Boolean = false   // 非真实路况：未配 Key 走 mock、或真实调用失败回退 mock（两者皆为 true）
 ) {

@@ -7,7 +7,8 @@
  * 以 node-ref/contract.md 为单一真相源，两侧必须逐字一致。
  *
  * 零第三方依赖，仅用 Node 内置模块（fs / path）。
- * 导出纯函数：mockDriving / parseAmapV5 / pickRecommended / buildNotificationContent
+ * 导出纯函数：mockDriving / parseAmapV5 / pickRecommended / sortByDuration
+ *                / bandCells / bandEmoji / bandColorRes / buildNotificationContent
  *                + POI 搜索链路 parsePoiSearch / poiSubtitle / cleanAmapText / isLonLat
  *                + 文案工具 formatMeters / shortName / maskKey
  * 另含 FNV-1a32。
@@ -36,6 +37,17 @@ const PEAK_HOURS = new Set([7, 8, 17, 18]);
 const REC_RANK = { '畅通': 0, '缓行': 1, '拥堵': 2, '严重拥堵': 3, '未知': 4 };
 // worstStatus 取最拥堵：严重拥堵最高（4），未知最低（0）
 const WORST_ORDER = { '严重拥堵': 4, '拥堵': 3, '缓行': 2, '畅通': 1, '未知': 0 };
+
+// 色带格数：通知栏 6 格（横竖屏都放得下）；App 详情页 20 格（屏幕更宽，更细腻）
+const NOTIF_BAND_CELLS = 6;
+const DETAIL_BAND_CELLS = 20;
+// 通知展开态最多显示几条路线（超出部分压成一行「另有 N 条更慢」）
+const MAX_NOTIFICATION_ROUTES = 5;
+
+// 色带 emoji（需在设备 NotoColorEmoji.ttf 内：🟩 U+1F7E9 / 🟨 U+1F7E8 / 🟥 U+1F7E5 / ⬜ U+2B1C）
+const BAND_EMOJI = { '畅通': '🟩', '缓行': '🟨', '拥堵': '🟥', '严重拥堵': '🟥', '未知': '⬜' };
+// 色带颜色（与 app/src/main/res/values/colors.xml 的 status_* 逐字一致）
+const BAND_COLOR = { '畅通': '#2E7D32', '缓行': '#F9A825', '拥堵': '#C62828', '严重拥堵': '#C62828', '未知': '#9E9E9E' };
 
 // ---------------------------------------------------------------------------
 // FNV-1a32（32 位无符号）
@@ -117,6 +129,16 @@ function congestedMetersOf(segments) {
   return sum;
 }
 
+// 拥堵路段累加：同一路名的多个 tmc 分段要把米数加上去（不是"见过就丢"）。
+// 用数组 + 线性查找保持**首次出现顺序**（镜像 Kotlin 的 LinkedHashMap）。
+function accumulateRoad(list, name, meters) {
+  if (name == null || name.length === 0) return;
+  for (const r of list) {
+    if (r.name === name) { r.meters += meters; return; }
+  }
+  list.push({ name: name, meters: meters });
+}
+
 // ---------------------------------------------------------------------------
 // 1) mockDriving —— 镜像 MockClient.driving（确定性）
 // ---------------------------------------------------------------------------
@@ -158,7 +180,7 @@ function mockDriving(route, date, hour) {
 
     if (status === '拥堵' || status === '严重拥堵') {
       const road = ROAD_POOL[(seed + index) % ROAD_POOL.length];
-      if (congestedRoads.indexOf(road) < 0) congestedRoads.push(road);
+      accumulateRoad(congestedRoads, road, dist);
     }
   }
 
@@ -223,10 +245,8 @@ function parseAmapV5(jsonTree, route) {
       // 分段距离：v5 为 tmc_distance（旧 v3 为 distance）
       const dist = parseInt((t && (t.tmc_distance || t.distance)) || '0', 10) || 0;
       segments.push({ status: status, distance: dist });
-      if ((status === '拥堵' || status === '严重拥堵') &&
-          road.length > 0 &&
-          congestedRoads.indexOf(road) < 0) {
-        congestedRoads.push(road);
+      if (status === '拥堵' || status === '严重拥堵') {
+        accumulateRoad(congestedRoads, road, dist);
       }
     }
   }
@@ -257,6 +277,99 @@ function pickRecommended(list) {
            (REC_RANK[b.worstStatus] != null ? REC_RANK[b.worstStatus] : 4);
   });
   return ok[0];
+}
+
+// ---------------------------------------------------------------------------
+// 3b) sortByDuration —— 镜像 TrafficUtils.sortByDuration
+// 按耗时升序；error != null 的路线没有有效耗时，一律排最后；
+// 耗时相同时按 statusRank 升序（更顺畅的排前面）。稳定排序：完全并列保持输入顺序。
+// ---------------------------------------------------------------------------
+function sortByDuration(list) {
+  const rank = (s) => (REC_RANK[s] != null ? REC_RANK[s] : 4);
+  return (list || []).slice().sort((a, b) => {
+    const ae = a.error == null ? 0 : 1;
+    const be = b.error == null ? 0 : 1;
+    if (ae !== be) return ae - be;
+    if (a.durationSec !== b.durationSec) return a.durationSec - b.durationSec;
+    return rank(a.worstStatus) - rank(b.worstStatus);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 3c) bandCells —— 镜像 TrafficUtils.bandCells（通知与 App 共用的核心纯函数）
+// ---------------------------------------------------------------------------
+// 算法（两侧必须逐字对应）：
+//   1. total = Σ segment.distance；total <= 0 或 cells <= 0 -> []
+//   2. cellWidth = total / cells（浮点）
+//   3. 分段按顺序占 [cursor, cursor+distance)，与每个格求重叠长度，按状态累加票数（float）
+//   4. 每格取票数最大者；票数并列时取 statusRank 更大者（更堵，保守）
+//   5. 空票格（分段总距离小于格宽等边界）：先向前找最近的非空格，找不到再向后找
+// 用 Double 累加，避免整数截断；不用四舍五入，避免浮点误差造成漏判。
+function bandCells(segments, cells) {
+  if (!(cells > 0)) return [];
+  const list = segments || [];
+  let total = 0;
+  for (const s of list) total += s.distance;
+  if (total <= 0) return [];
+
+  const cellWidth = total / cells;
+  const votes = [];
+  for (let i = 0; i < cells; i++) votes.push(new Map());
+
+  let cursor = 0;
+  for (const seg of list) {
+    const segStart = cursor;
+    const segEnd = cursor + seg.distance;
+    if (!(seg.distance > 0)) { cursor = segEnd; continue; }
+    for (let i = 0; i < cells; i++) {
+      const cStart = i * cellWidth;
+      const cEnd = (i + 1) * cellWidth;
+      const overlap = Math.min(segEnd, cEnd) - Math.max(segStart, cStart);
+      if (overlap > 0) {
+        const m = votes[i];
+        m.set(seg.status, (m.get(seg.status) || 0) + overlap);
+      }
+    }
+    cursor = segEnd;
+  }
+
+  // 票数最大者；并列取更堵（statusRank 更大）
+  const rankOf = (s) => (REC_RANK[s] != null ? REC_RANK[s] : 4);
+  const out = new Array(cells).fill(null);
+  for (let i = 0; i < cells; i++) {
+    let best = null;
+    let bestVotes = -1;
+    for (const [status, v] of votes[i]) {
+      if (v > bestVotes ||
+          (v === bestVotes && best !== null && rankOf(status) > rankOf(best))) {
+        best = status;
+        bestVotes = v;
+      }
+    }
+    out[i] = best;
+  }
+
+  // 空格回填：向前找最近非空格，再不行向后找；都没有 -> 未知
+  for (let i = 0; i < cells; i++) {
+    if (out[i] !== null) continue;
+    let j = i - 1;
+    while (j >= 0 && out[j] === null) j--;
+    if (j >= 0) { out[i] = out[j]; continue; }
+    let k = i + 1;
+    while (k < cells && out[k] === null) k++;
+    out[i] = k < cells ? out[k] : '未知';
+  }
+  return out;
+}
+
+// 色带单元 -> emoji 方块（通知栏用；纯文本，不依赖自定义布局）。单字符，不要拼多格。
+function bandEmoji(status) {
+  return BAND_EMOJI[status] != null ? BAND_EMOJI[status] : '⬜';
+}
+
+// 色带单元 -> colors.xml 的颜色（Node 侧给 hex，与 status_* 逐字一致）
+function bandColorRes(status) {
+  return BAND_COLOR[status] != null ? BAND_COLOR[status] : BAND_COLOR['未知'];
 }
 
 // ---------------------------------------------------------------------------
@@ -293,10 +406,28 @@ function maskKey(key) {
 // 4d) buildNotificationContent —— 镜像 TrafficUtils.buildNotificationContent
 // 返回四槽位：{ title, subText, contentText, bigText }
 // 降级提示不在本函数内（由 NotificationHelper 追加），与契约 §7 一致。
+//
+// bigText 结构（自 2026-10 起）：
+//   第 1 行：结论 👉 建议走【推荐名】{durationMin}分 · {label}[ · 全程{km}][ · 堵{km}]
+//   之后每行：一条路线（**按耗时排序**，含推荐那条），带 6 格 emoji 色带
+//             `{E} {名}  {durationMin}分  {band}[  堵{km}]`
+//   错误路线：`⚪ 【名】查询失败`（排最后，不画色带）
+//   超过 MAX_NOTIFICATION_ROUTES 条：只显示前 5 条 + `另有 N 条更慢`
 // ---------------------------------------------------------------------------
+// 单条路线行（推荐那条也会有一行 —— 色带是"一眼看路况"的主体，不能只给备选画）
+function routeLine(rt) {
+  if (rt.error != null) return `⚪ 【${rt.route.name}】查询失败`;
+  const band = bandCells(rt.segments || [], NOTIF_BAND_CELLS).map(bandEmoji).join('');
+  let s = `${emoji(rt.worstStatus)} ${rt.route.name}  ${rt.durationMin}分`;
+  if (band.length > 0) s += `  ${band}`;
+  if (rt.congestedMeters > 0) s += `  堵${formatMeters(rt.congestedMeters)}`;
+  return s;
+}
+
 function buildNotificationContent(direction, results, timeLabel) {
   const dirLabel = direction === DIR_HOME ? '下班' : '上班';
-  const recommended = pickRecommended(results);
+  const sorted = sortByDuration(results);
+  const recommended = pickRecommended(sorted);
 
   if (recommended == null) {
     // 全部失败（或无候选）
@@ -308,41 +439,23 @@ function buildNotificationContent(direction, results, timeLabel) {
     };
   }
 
-  const others = (results || []).filter((r) => r !== recommended);
-
   const title = `${emoji(recommended.worstStatus)} ${recommended.durationMin}分 · ${shortName(recommended.route.name)}`;
   const subText = `${dirLabel}路况 · ${timeLabel}`;
 
-  let contentText;
-  if (others.length === 0) {
-    contentText = `全程${formatMeters(recommended.distanceMeters)} · 一路${label(recommended.worstStatus)}`;
-  } else {
-    const bestAlt = pickRecommended(others) || others[0];
-    if (bestAlt.error != null) {
-      contentText = `备选 ${bestAlt.route.name} 查询失败`;
-    } else {
-      contentText = `备选 ${emoji(bestAlt.worstStatus)}${bestAlt.route.name} ${bestAlt.durationMin}分 · ${label(bestAlt.worstStatus)}`;
-    }
-  }
+  // 折叠态：只讲最快那条（一行可扫）
+  let contentText = `${emoji(recommended.worstStatus)} ${recommended.durationMin}分 · ${recommended.route.name}`;
+  if (recommended.congestedMeters > 0) contentText += ` · 堵${formatMeters(recommended.congestedMeters)}`;
 
-  const lines = [];
-  const single = others.length === 0;
-  let head = `${emoji(recommended.worstStatus)} 建议走【${recommended.route.name}】${recommended.durationMin}分 · ${label(recommended.worstStatus)}`;
-  if (single) head += ` · 全程${formatMeters(recommended.distanceMeters)}`;
+  // 展开态第 1 行：结论（保留原结构，只是行首改成 👉 以示"这条是答案"）
+  let head = `👉 建议走【${recommended.route.name}】${recommended.durationMin}分 · ${label(recommended.worstStatus)}`;
+  if (sorted.length === 1) head += ` · 全程${formatMeters(recommended.distanceMeters)}`;
   if (recommended.congestedMeters > 0) head += ` · 堵${formatMeters(recommended.congestedMeters)}`;
-  lines.push(head);
 
-  for (const rt of others) {
-    if (rt.error != null) {
-      lines.push(`⚪ 【${rt.route.name}】查询失败`);
-    } else {
-      // 层级标记统一用可见符号 "›"（U+203A），不用空白做层级缩进：
-      // 行首空白不保证占位 —— 实测 U+3000 与半角空格在行首均不占宽（行内空格正常），故改用可见符号。
-      let l = `› 备选【${rt.route.name}】${rt.durationMin}分 · ${label(rt.worstStatus)}`;
-      if (rt.congestedMeters > 0) l += ` · 堵${formatMeters(rt.congestedMeters)}`;
-      lines.push(l);
-    }
-  }
+  const lines = [head];
+  const shown = sorted.slice(0, MAX_NOTIFICATION_ROUTES);
+  for (const rt of shown) lines.push(routeLine(rt));
+  const hidden = sorted.length - shown.length;
+  if (hidden > 0) lines.push(`另有 ${hidden} 条更慢`);
 
   return { title, subText, contentText, bigText: lines.join('\n') };
 }
@@ -466,10 +579,19 @@ module.exports = {
   PEAK_HOURS,
   REC_RANK,
   WORST_ORDER,
+  NOTIF_BAND_CELLS,
+  DETAIL_BAND_CELLS,
+  MAX_NOTIFICATION_ROUTES,
+  BAND_EMOJI,
+  BAND_COLOR,
   fnv1a32,
   mockDriving,
   parseAmapV5,
   pickRecommended,
+  sortByDuration,
+  bandCells,
+  bandEmoji,
+  bandColorRes,
   formatMeters,
   shortName,
   maskKey,
