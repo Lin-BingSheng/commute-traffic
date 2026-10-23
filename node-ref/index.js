@@ -39,8 +39,9 @@ const REC_RANK = { '畅通': 0, '缓行': 1, '拥堵': 2, '严重拥堵': 3, '�
 // worstStatus 取最拥堵：严重拥堵最高（4），未知最低（0）
 const WORST_ORDER = { '严重拥堵': 4, '拥堵': 3, '缓行': 2, '畅通': 1, '未知': 0 };
 
-// 色带格数：通知栏 14 格（独占一行，方块之间不加空格；真机折行只改这一个数）；
-// App 详情页 20 格（屏幕更宽，更细腻）
+// 色带格数：通知栏 14 格（独占一行，方块之间不加空格；真机折行只改这一个数）。
+// App 详情页**已不使用格数**（改用 widget/BandView 按原始 tmc 分段等比例绘制）；
+// DETAIL_BAND_CELLS=20 仅作历史规格保留：test.js 的 20 格用例 / verify_iter2 的三边常量核对仍引用它。
 const NOTIF_BAND_CELLS = 14;
 const DETAIL_BAND_CELLS = 20;
 // 通知展开态最多显示几条路线：每条 NOTIF_ROUTE_LINES 行，3 条 × 3 行 = 9 行（+ title = 10 行，已超预算）。
@@ -425,7 +426,23 @@ function worstCongestedRoad(roads) {
 }
 
 // ---------------------------------------------------------------------------
-// 4e) buildNotificationContent —— 镜像 TrafficUtils.buildNotificationContent
+// 4e) statusLine —— 镜像 TrafficUtils.statusLine
+// 状态行：`{状态词}[ · 堵{km}][ · 最堵{路名}]`。无拥堵 -> 只有状态词；
+// 有拥堵但路名缺失 -> 只有「堵{km}」，不出现半截的「最堵」。
+// App 详情页折叠态直接用；通知折叠态在此基础上补 ` · 全程{km}`（全程无拥堵时）。
+// ---------------------------------------------------------------------------
+function statusLine(rt) {
+  let s = label(rt.worstStatus);
+  if (rt.congestedMeters > 0) {
+    s += ` · 堵${formatMeters(rt.congestedMeters)}`;
+    const worst = worstCongestedRoad(rt.congestedRoads);
+    if (worst != null) s += ` · 最堵${worst.name}`;
+  }
+  return s;
+}
+
+// ---------------------------------------------------------------------------
+// 4f) buildNotificationContent —— 镜像 TrafficUtils.buildNotificationContent
 // 返回四槽位：{ title, subText, contentText, bigText }
 // 降级提示不在本函数内（由 NotificationHelper 追加），与契约 §7 一致。
 //
@@ -516,13 +533,9 @@ function buildNotificationContent(direction, results, timeLabel, routeLines = NO
   // subText 停用（恒空串）
   const subText = '';
 
-  // 折叠态（锁屏唯一能看的一行）：状态词 + 拥堵里程 + 最堵路名，不重复路线名/耗时
-  let contentText = label(recommended.worstStatus);
-  if (recommended.congestedMeters > 0) {
-    contentText += ` · 堵${formatMeters(recommended.congestedMeters)}`;
-    const worst = worstCongestedRoad(recommended.congestedRoads);
-    if (worst != null) contentText += ` · 最堵${worst.name}`;
-  } else if (recommended.distanceMeters > 0) {
+  // 折叠态（锁屏唯一能看的一行）：状态行（与 App 详情页同一规则）+ 全程不堵时补「全程」
+  let contentText = statusLine(recommended);
+  if (recommended.congestedMeters <= 0 && recommended.distanceMeters > 0) {
     // 全程不堵时「堵X公里」无处可说，改说全程里程
     contentText += ` · 全程${formatMeters(recommended.distanceMeters)}`;
   }
@@ -693,6 +706,7 @@ module.exports = {
   shortName,
   maskKey,
   worstCongestedRoad,
+  statusLine,
   buildNotificationContent,
   cleanAmapText,
   isLonLat,

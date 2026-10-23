@@ -91,9 +91,14 @@
 
     <string name="recommend_prefix">推荐走</string>
 
-    <!-- 详情页卡片明细（点卡片展开）：摘要行 + 拥堵明细 -->
+    <!-- 详情页卡片明细（点条目展开）：摘要行 + 拥堵明细 -->
     <string name="detail_summary">预计 %1$d 分钟 · 全程 %2$s</string>
     <string name="detail_summary_jam">预计 %1$d 分钟 · 全程 %2$s · 堵 %3$s</string>
+    <!-- 详情页顶部提示位（推荐结论条已取消，这里只放降级 / 加载中 / 空态） -->
+    <string name="detail_loading">加载中…</string>
+    <string name="detail_no_routes">这个方向还没有候选路线，先去主页添加</string>
+    <!-- 连续色带的无障碍描述（读屏用户看不到颜色分布，至少要知道左右端含义） -->
+    <string name="detail_band_desc">路况色带：左端为出发地，右端为目的地</string>
     <string name="status_smooth">顺畅</string>
     <string name="status_slow">缓行</string>
     <string name="status_jam">拥堵</string>

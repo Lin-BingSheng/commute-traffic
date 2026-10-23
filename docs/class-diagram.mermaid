@@ -44,11 +44,18 @@ classDiagram
         -String overallStatus(double congestion)
     }
 
+    class BandView {
+        +void setSegments(List~TrafficSegment~ segments)
+        #void onDraw(Canvas canvas)
+    }
+
     RouteTraffic "1" o-- "1" Route : route
     RouteTraffic "1" o-- "*" TrafficSegment : segments
+    BandView ..> TrafficSegment : 每段宽度 = 控件宽 × distance / total
     AmapClient ..> MockClient : 无Key / 真实失败回退
     AmapClient ..> RouteTraffic : 产出(真实)
     MockClient ..> RouteTraffic : 产出(mock)
 
     note for MockClient "与 AmapClient 同返回 RouteTraffic；degraded 默认 false"
     note for RouteTraffic "degraded=true 表示真实调用失败回退 mock，数据可能不准"
+    note for BandView "详情页连续色带：直接画原始 tmc 分段（100~200 段），不压成 14 格"

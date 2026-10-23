@@ -193,7 +193,7 @@
 | 最堵路段名（只一条） | 折叠态正文 + 展开态**第 1 行** | ✅ 已落地（`worstCongestedRoad()` 取 `meters` 最大者；` · 最堵{路名}` / `  最堵{路名}`） |
 | 降级标记 `⚠️` | 标题前缀 | ✅ 已落地（标题前缀 `⚠️` + 展开末行提示） |
 | 拥堵路段名 + 米数 | App 详情页明细区 | ✅ 已落地（`congestedRoads: List<CongestedRoad>`，同名路段的米数已累加） |
-| 全程路况色带 | 展开态每条路线独占一行（14 格）/ App 详情页（20 格） | ✅ 已落地（`bandCells` + `bandEmoji` / `bandColorRes`） |
+| 全程路况色带 | 展开态每条路线独占一行（14 格）/ App 详情页（连续色带，不分格） | ✅ 已落地（通知：`bandCells` + `bandEmoji`；详情页：`widget/BandView` 按原始 tmc 分段绘制） |
 
 ---
 
@@ -213,7 +213,7 @@
 
 ## 8. 与实现对齐的提示
 
-- 文案由 `TrafficUtils.buildNotificationContent(direction, results, timeLabel, routeLines = NOTIF_ROUTE_LINES): NotificationContent` 生成（返回四槽位 data class：`title` / `subText` / `contentText` / `bigText`），且有 **node-ref 镜像**：改文案要**同步** `node-ref/index.js`（同名函数 `buildNotificationContent` / `sortByDuration` / `bandCells` / `bandEmoji` / `bandColorRes`）、`node-ref/contract.md` 第 7 / 13 节、以及 `node-ref/test.js` / `qa_ext_check.js` / `verify_iter2.js`，否则一致性测试会挂。
+- 文案由 `TrafficUtils.buildNotificationContent(direction, results, timeLabel, routeLines = NOTIF_ROUTE_LINES): NotificationContent` 生成（返回四槽位 data class：`title` / `subText` / `contentText` / `bigText`），且有 **node-ref 镜像**：改文案要**同步** `node-ref/index.js`（同名函数 `buildNotificationContent` / `statusLine` / `sortByDuration` / `bandCells` / `bandEmoji` / `bandColorRes`）、`node-ref/contract.md` 第 7 / 13 节、以及 `node-ref/test.js` / `qa_ext_check.js` / `verify_iter2.js`，否则一致性测试会挂。
 - **`subText` 恒为空串**：`NotificationHelper` 不调 `setSubText`（字段保留只为四槽位结构不变）。
 - 折叠态正文受 `contentText` 单行约 40 字限制；`BigTextStyle` 展开态本方案 **3 行 × 最多 3 条 = 9 行**，
   加标题共 10 行，**超出常见 6～8 行预算，真机可能被系统截断**。截断时的处理顺序：先把
@@ -256,7 +256,9 @@
 🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨
 ```
 
-- 通知栏 **14 格**（独占一行；真机若折行只改 `NOTIF_BAND_CELLS` 一个常量）；App 详情页 **20 格**。
+- 通知栏 **14 格**（独占一行；真机若折行只改 `NOTIF_BAND_CELLS` 一个常量）。
+  App 详情页**不分格**：改用 `widget/BandView` 按原始 tmc 分段（100~200 段）等比例绘制连续色带
+  —— 详情页是像素画布，没有「一行只能放 14 个字符」的限制；`DETAIL_BAND_CELLS = 20` 已停用。
 - 格子之间**不加空格**；单格 emoji：畅通 🟩 / 缓行 🟨 / 拥堵 🟥 / 严重拥堵 🟥 / 未知 ⬜。
 - 并列时**取更堵的那个**（保守）；某格没被任何分段覆盖时取前一格，再不行取后一格。
 - **色带左端 = 出发地，右端 = 目的地**（`bandCells` 按 `segments` 原始顺序切格，不得反向）。

@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 一条候选路线（紧凑列表项，不再是独立卡片）：
+     名称+耗时一行 / 状态+最堵一行 / 连续色带一行 /（点开）明细。
+     没有卡片底色、没有外边距 —— 三条路线上下紧挨、色带宽度一致，红色分布能直接横向对比。
+     条目之间的 1px 分隔线由底部的 resDivider 提供（最后一条由代码置 GONE）。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="vertical"
-    android:padding="12dp"
-    android:layout_marginBottom="8dp"
-    android:background="#FFFFFF"
+    android:paddingTop="10dp"
+    android:paddingStart="12dp"
+    android:paddingEnd="12dp"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
 
+    <!-- 第一行：状态 emoji + 路线名 + 耗时 -->
     <LinearLayout
         android:orientation="horizontal"
         android:gravity="center_vertical"
@@ -35,23 +40,26 @@
             android:layout_height="wrap_content" />
     </LinearLayout>
 
+    <!-- 第二行：状态词 · 堵X · 最堵Y（折叠态就能看到「最堵哪一段」） -->
     <TextView
         android:id="@+id/resStatus"
         android:textSize="14sp"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp" />
+        android:layout_marginTop="2dp" />
 
-    <!-- 真色块色带：格子由代码按 bandCells 的结果动态 addView（20 格，不用 196 个分段建 View） -->
-    <LinearLayout
+    <!-- 连续路况色带：按原始 tmc 分段（一条路 100~200 段）等比例绘制，段数不受格数限制。
+         上下留白刻意做小（上 4dp / 下 10dp），让三条路线的色带视觉上成组、便于对比。 -->
+    <com.example.commutetraffic.widget.BandView
         android:id="@+id/resBand"
-        android:orientation="horizontal"
+        android:contentDescription="@string/detail_band_desc"
         android:visibility="gone"
         android:layout_width="match_parent"
-        android:layout_height="6dp"
-        android:layout_marginTop="8dp" />
+        android:layout_height="10dp"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="10dp" />
 
-    <!-- 明细区：默认收起，点卡片切换可见性 -->
+    <!-- 明细区：默认收起，点条目切换可见性 -->
     <LinearLayout
         android:id="@+id/resDetail"
         android:orientation="vertical"
@@ -60,7 +68,7 @@
         android:padding="8dp"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp">
+        android:layout_marginBottom="10dp">
 
         <!-- 摘要行：预计 48 分钟 · 全程 19.6 公里 · 堵 6.9 公里 -->
         <TextView
@@ -70,7 +78,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
 
-        <!-- 拥堵明细：路名 + 该路拥堵米数（同一路名已在解析层累加） -->
+        <!-- 拥堵明细：路名 + 该路拥堵米数（同一路名已在解析层累加，顺序 = 起点→终点） -->
         <TextView
             android:id="@+id/resDetailRoads"
             android:textSize="13sp"
@@ -79,4 +87,11 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp" />
     </LinearLayout>
+
+    <!-- 条目之间的分隔线（1px）；最后一条在代码里隐藏 -->
+    <View
+        android:id="@+id/resDivider"
+        android:background="@color/divider"
+        android:layout_width="match_parent"
+        android:layout_height="1px" />
 </LinearLayout>

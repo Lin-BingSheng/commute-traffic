@@ -15,7 +15,15 @@ object TrafficUtils {
      */
     const val NOTIF_BAND_CELLS = 14
 
-    /** App 详情页色带格数：20 格（屏幕更宽，比通知栏细腻；但绝不为每个 tmc 分段生成 View）。 */
+    /**
+     * **已停用**：详情页改用 `widget/BandView` 直接按原始 tmc 分段绘制（一条路 100~200 段，
+     * 每段宽度 = 控件宽度 × 该段距离 / 总距离），不再把路压成固定 20 格。
+     *
+     * 常量保留**只为 node 镜像**（`node-ref/index.js: DETAIL_BAND_CELLS`、`test.js` 的 20 格用例、
+     * `verify_iter2.js` 的三边常量核对）继续成立；**不要再拿它做 UI**。
+     * 通知栏不读它 —— 通知栏用 [NOTIF_BAND_CELLS]（14 格）。
+     */
+    @Deprecated("详情页已改用 BandView 按原始 tmc 分段绘制；常量仅保留给 node 镜像与回归用例")
     const val DETAIL_BAND_CELLS = 20
 
     /**
@@ -116,7 +124,11 @@ object TrafficUtils {
         )
 
     /**
-     * 把路况分段压成固定格数的「色带单元」（通知与 App 共用的核心纯函数）。
+     * 把路况分段压成固定格数的「色带单元」（**仅通知栏色带使用**的核心纯函数）。
+     *
+     * 通知栏是字符网格：14 个 emoji 就要占满一行，所以必须先把 196 段压成 14 格。
+     * App 详情页**不再用它**：详情页是像素画布，直接按分段距离比例 drawRect
+     * （见 `widget/BandView`），段数不受格数限制。
      *
      * 算法（与 node-ref/index.js: bandCells 逐字对应）：
      *   1. total = Σ segment.distance；total <= 0 或 cells <= 0 -> 空列表
@@ -196,7 +208,10 @@ object TrafficUtils {
         else -> "⬜"
     }
 
-    /** 色带单元 -> colors.xml 里的颜色资源 id（App 内真色块用）。复用 colorRes 的映射。 */
+    /**
+     * 色带单元 -> colors.xml 里的颜色资源 id。复用 colorRes 的映射。
+     * 现在只有 node 镜像 / 历史调用在用：App 详情页的 `widget/BandView` 直接调 [colorRes]（同一套映射）。
+     */
     fun bandColorRes(status: String): Int = colorRes(status)
 
     /** 通知四槽位内容（折叠态正文 + 展开态正文 + 标题 + 副标题）。 */
@@ -249,6 +264,29 @@ object TrafficUtils {
         roads.maxByOrNull { it.meters }
 
     /**
+     * 状态行：`{状态词}[ · 堵{里程}][ · 最堵{路名}]`。
+     *
+     * **详情页折叠态**（`RouteDetailActivity` 的 `resStatus`）与**通知折叠态正文**共用这一个规则，
+     * 两边不会再说出不一样的话。分支：
+     * - 无拥堵（congestedMeters <= 0）-> 只有状态词；
+     * - 有拥堵 -> 追加「堵{里程}」；`congestedRoads` 非空时再追加「最堵{路名}」
+     *   （路名缺失时只有「堵{里程}」，不出现半截的「最堵」）。
+     *
+     * 通知折叠态在此之上**只多一段**「 · 全程{km}」（全程不堵时状态词后面没内容可说，锁屏那一眼
+     * 不能只剩「顺畅」两个字）；详情页不加 —— 「全程」在展开明细的摘要行里已经有了。
+     *
+     * 纯函数、无 android.* 依赖（中文硬编码以保持与 node 镜像），与 node-ref/index.js: statusLine 逐字对应。
+     */
+    fun statusLine(rt: RouteTraffic): String = buildString {
+        append(label(rt.worstStatus))
+        if (rt.congestedMeters > 0) {
+            append(" · 堵").append(formatMeters(rt.congestedMeters))
+            val worst = worstCongestedRoad(rt.congestedRoads)
+            if (worst != null) append(" · 最堵").append(worst.name)
+        }
+    }
+
+    /**
      * 纯函数：生成通知的四个槽位文案。
      * 无 android.* 依赖（中文直接硬编码，与 node-ref 保持 1:1 镜像），
      * 与 node-ref/index.js: buildNotificationContent 逐字对应。
@@ -265,8 +303,9 @@ object TrafficUtils {
      *            停用 subText 把整条宽度让给 title —— **代价是通知头部不再显示「上班路况 · 15:08」**，
      *            这是有意的取舍（方向/时间可由点进去的详情页与系统自身的通知时间兜底）。
      *            data class 字段保留，只是不再有值。
-     * contentText `{状态词} · 堵{km} · 最堵{路名}`（有拥堵才带后两段；路名缺失时只剩「堵{km}」；
-     *            无拥堵 -> `{状态词} · 全程{km}`）
+     * contentText 折叠态正文（锁屏唯一一行）：主体 = [statusLine] 的结果
+     *            `{状态词} · 堵{km} · 最堵{路名}`（有拥堵才带后两段；路名缺失时只剩「堵{km}」）；
+     *            全程无拥堵时在其后补一段 -> `{状态词} · 全程{km}`
      * bigText    每条路线 **3 行**（[NOTIF_ROUTE_LINES]，按耗时升序，最多 [MAX_NOTIFICATION_ROUTES] 条）：
      *              ① `{路线名}  最堵{路名}`（两个空格分隔；无拥堵/无路名时只有路线名；
      *                 本行**不放状态 emoji**，状态由第 3 行色带 + 第 2 行文字兜底）
@@ -322,14 +361,10 @@ object TrafficUtils {
         val subText = ""
 
         // 折叠态正文（锁屏不下拉唯一能看的一行）：只讲「多难受、堵在哪」，不重复路线名与耗时。
-        // 无拥堵 -> 只有状态词；有拥堵但路名缺失 -> 只有「堵{km}」。
+        // 主体走 statusLine（详情页 resStatus 用同一函数）；全程不堵时再补「全程{km}」。
         val contentText = buildString {
-            append(label(recommended.worstStatus))
-            if (recommended.congestedMeters > 0) {
-                append(" · 堵").append(formatMeters(recommended.congestedMeters))
-                val worst = worstCongestedRoad(recommended.congestedRoads)
-                if (worst != null) append(" · 最堵").append(worst.name)
-            } else if (recommended.distanceMeters > 0) {
+            append(statusLine(recommended))
+            if (recommended.congestedMeters <= 0 && recommended.distanceMeters > 0) {
                 // 全程不堵时「堵X公里」无处可说，改说全程里程。
                 // 否则锁屏正文只剩「顺畅」两个字，那一眼等于什么也没告诉用户。
                 append(" · 全程").append(formatMeters(recommended.distanceMeters))

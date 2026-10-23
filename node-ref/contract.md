@@ -87,7 +87,7 @@ durationSec    = durationMin * 60
     downIndex 段   = downgrade(overall)           // 降一级显真实
     其余段         = overall
     每段 distance   = floor(distanceMeters / nSeg)，余量逐段 +1 直至总和 = distanceMeters
-    拥堵/严重拥堵段的路名计入 congestedRoads（结构见 §13.4，同一路名累加米数）：
+    拥堵/严重拥堵段的路名计入 congestedRoads（结构见 §13.5，同一路名累加米数）：
         roadName = ROAD_POOL[ (seed + index) mod ROAD_POOL.size ]
         ROAD_POOL = ["城市快速路","环线高架","主干道","某大桥","隧道"]
 
@@ -106,7 +106,7 @@ degraded 默认 false
 - `durationMin`：`durationSec / 60`（整数除法）。
 - `congestedMeters`：`segments` 中 `status ∈ {拥堵, 严重拥堵}` 的 `distance` 之和（米）。
   **100% 来自高德 tmc 分段，替代已删除的 `extraMin`**。
-- `congestedRoads`：`List<CongestedRoad>`（`{ name, meters }`），按路名累加米数，保持首次出现顺序（详见 §13.4）。
+- `congestedRoads`：`List<CongestedRoad>`（`{ name, meters }`），按路名累加米数，保持首次出现顺序（详见 §13.5）。
 
 > **为何删除 `extraMin`**：高德 v5 的 `cost` 只有 `duration / tolls / toll_distance / toll_road / traffic_lights`，
 > **没有任何"理论畅通耗时"字段**；原公式 `durationSec − distance/12.0`（12 m/s≈43 km/h 写死）是自造的，
@@ -188,7 +188,7 @@ degraded 默认 false
 |---|---|
 | `title` | `{E} {全名(最快那条)} {durationMin}分`；降级时前缀 `⚠️` |
 | `subText` | **恒空串**（槽位停用，不进通知） |
-| `contentText` | 最快那条 → `{status}`＋（有拥堵）` · 堵{km}`＋（有拥堵且路名非空）` · 最堵{worst}`；无拥堵且全程里程 > 0 → `{status} · 全程{km}`；全部失败 → `路况没取到，点开重试` |
+| `contentText` | 最快那条 → **`statusLine(rt)`（§13.3）**，即 `{status}`＋（有拥堵）` · 堵{km}`＋（有拥堵且路名非空）` · 最堵{worst}`；全程无拥堵且里程 > 0 时再补 ` · 全程{km}`；全部失败 → `路况没取到，点开重试` |
 | `bigText` | **每条路线 3 行**（按耗时升序，最多 3 条）：<br>① `{全名}  最堵{worst}`（**两个空格**；无拥堵/无路名 → 只有 `{全名}`；**不放状态 emoji**；路名超宽截前 6 字 + `…`）<br>② `{durationMin}分 · {status} · 堵{km}`（无拥堵 → `{durationMin}分 · {status}`）<br>③ `{band}`（14 格，左端=出发地、右端=目的地）<br>错误路线 `⚪ {名} 没取到` → **只占 1 行**、不画色带、排最后；超过 3 条 → 前 3 条 + `另有 N 条更慢`（**降级时不输出该行**） |
 
 **要点（写进验收）**：
@@ -207,12 +207,13 @@ degraded 默认 false
 - **色带方向**：`bandCells` 按 `segments` 的原始顺序（从出发地到目的地）切格，
   故色带**左端 = 出发地、右端 = 目的地**，不得反向。
 - **行首不要放任何空白字符**做缩进/对齐（实测行首空白不占宽）。
-- `›`（U+203A）、`【…】查询失败`、以及旧的推荐箭头（U+1F449）均已**废弃**，通知文案代码中零残留
-  （该箭头仍用于 App 详情页的「推荐那条」高亮，与通知无关）。
+- `›`（U+203A）、`【…】查询失败`、以及推荐箭头（U+1F449）均已**废弃**，通知文案与 App 详情页代码中零残留
+  （详情页的「推荐」标识已取消：排序后第一条即最快那条）。
 - `formatMeters(meters)`：里程格式化（≥1000m→`3.2公里`，<1000m→`800米`；整数公里不带小数，如 `22公里`）。
 - `shortName(name)` **仅做纯字符数截断**，严禁"去方向词/缩写"的启发式改写；
   **通知 `title` 已不再调用它**（路线名优先、全名展示），函数本身保留（契约与 node-ref 仍收录）。
-- 单条路线时**不再**追加「全程{km}」（旧版行为已废弃，全程距离只在详情页）。
+- 单条路线时**不再**追加「全程{km}」（旧版行为已废弃；全程距离在通知里只在「全程无拥堵」时出现一次，
+  详情页则放在展开明细的摘要行）。
 
 **行数风险（重要，非缺陷）**：3 条 × 3 行 = **9 行** `bigText`，加 `title` 共 **10 行**，
 超过展开态常见的 6~8 行预算，**很可能被系统截断**。真机若截断，按此顺序处理：
@@ -494,10 +495,13 @@ head      = region 非空 ? region : poi.address.trim()
 
 ---
 
-## 13. 排序与色带（sortByDuration / bandCells / bandEmoji / bandColorRes）
+## 13. 排序与色带（sortByDuration / statusLine / bandCells / bandEmoji / bandColorRes）
 
 > 本节是通知栏与 App 详情页**共用**的展示层核心逻辑。Kotlin（`TrafficUtils`）与 Node（`index.js`）
 > 必须**逐字对应**，包括并列规则与空格回填规则。
+>
+> **详情页的 UI 不需要镜像**（它不产生跨端契约）：详情页那条「连续色带」由 Kotlin 的
+> `widget/BandView` 直接按原始 tmc 分段绘制，Node 侧没有对应实现，也不需要有。
 
 ### 13.1 `sortByDuration(list) -> List<RouteTraffic>`
 
@@ -538,18 +542,41 @@ head      = region 非空 ? region : poi.address.trim()
 - 用 `Double`/`Number` 累加，**不要整数截断**；也不要四舍五入，避免浮点误差导致漏判。
 - **1 米的拥堵段不能把整格染红**：票数是"里程"，1 米在千米级的格里必然输给其它状态。
 - 「并列取更堵」是**保守**选择：宁可让用户以为更堵，也不要美化路况。
-- 格数：通知栏 `NOTIF_BAND_CELLS = 14`（色带独占一行，真机折行只改这一个数）；App 详情页 `DETAIL_BAND_CELLS = 20`。
-  真实响应一条路可能有 196 个 tmc 分段 —— 只生成 20 个 View，**绝不为每个分段建 View**。
+- 格数：**只有通知栏用格数** —— `NOTIF_BAND_CELLS = 14`（色带独占一行，真机折行只改这一个数）。
+  App 详情页**已不再压格**：改用 `widget/BandView` 按原始 tmc 分段等比例绘制（一条路 100~200 段，
+  段宽 = 控件宽度 × 该段距离 / 总距离），因此 `DETAIL_BAND_CELLS = 20` 已**停用**
+  （Kotlin 侧标 `@Deprecated`）：常量两侧仍保留，只为 `test.js` 的 20 格用例与
+  `verify_iter2.js` 的三边常量核对继续成立，**不要再拿它做 UI**。
 - `cells > total`（每格不足 1 米）时不得崩、不得越界。
 
-### 13.3 `bandEmoji(status)` / `bandColorRes(status)`
+### 13.3 `statusLine(rt) -> String`
+
+状态行，**通知折叠态正文与 App 详情页折叠态共用**的同一套拼装（`contentText` 的主体就是它）：
+
+```
+s = label(worstStatus)                       // 畅通 -> 顺畅
+if congestedMeters > 0:
+    s += " · 堵" + formatMeters(congestedMeters)
+    worst = worstCongestedRoad(congestedRoads)
+    if worst != null: s += " · 最堵" + worst.name
+```
+
+- 无拥堵 → 只有状态词（详情页不加「全程」，因为展开明细的摘要行已经有「全程 X 公里」）。
+- 有拥堵但路名缺失 → 只有「堵{km}」，**不输出半截的「最堵」**。
+- 通知折叠态在此之上**只多一段**：全程无拥堵且 `distanceMeters > 0` 时补 ` · 全程{km}`
+  （锁屏那一眼不能只剩「顺畅」两个字）。
+- 纯函数、无 android.* 依赖，与 `node-ref/index.js: statusLine` 逐字对应。
+
+### 13.4 `bandEmoji(status)` / `bandColorRes(status)`
 
 - `bandEmoji`：畅通 🟩 / 缓行 🟨 / 拥堵 🟥 / 严重拥堵 🟥 / 未知 ⬜。**返回单字符**，
   多格拼接由调用方做（通知里用 `cells.map(bandEmoji).join('')`，方块之间不加空格）。
 - `bandColorRes`：返回 `colors.xml` 的 `R.color.status_*`（复用 `colorRes` 的映射）；
   Node 侧无法引用资源 id，返回同一颜色的 hex（`#2E7D32` / `#F9A825` / `#C62828` / `#9E9E9E`）。
+  App 里 `widget/BandView` 直接调 `TrafficUtils.colorRes(status)`（同一套映射，不再经过 `bandColorRes`），
+  保证「同一种拥堵在通知 emoji / 详情页色带 / 状态文字」三处同色。
 
-### 13.4 `CongestedRoad`
+### 13.5 `CongestedRoad`
 
 ```kotlin
 /** 一段拥堵路段：路名 + 该路上的拥堵里程（米）。同一路名的多个 tmc 分段需累加。 */
@@ -562,12 +589,12 @@ data class CongestedRoad(val name: String, val meters: Int)
 - 不变量：`congestedRoads.sumOf { meters } == congestedMeters`。
 - App 详情页展示：`朝阳门内大街辅路 40米 · S12机场高速入口 1.2公里`（路名 + `formatMeters(meters)`）。
 
-### 13.5 校验断言（`test.js` B-18 ~ B-21 / `verify_iter2.js` C31、C32 须全过）
+### 13.6 校验断言（`test.js` B-18 ~ B-21 / `verify_iter2.js` C31、C32 须全过）
 
 1. `sortByDuration`：耗时升序、`error` 置底、同耗时取更顺畅、完全并列稳定、不修改入参。
 2. `bandCells`：单状态全程 → 全同色；两段各半 → 前后各半；1 米分段不染色；空 / 总距离 0 / cells<=0 → `[]`；
    `cells > total` 不崩且长度正确；一格内票数并列 → 取更堵；「未知」段 → `未知`（⬜）。
-3. 真实响应 196 段：14 格 / 20 格均正常，且 14 格不能全红（畅通段必须体现出来）。
+3. 真实响应 196 段：14 格 / 20 格（20 仅回归用例，详情页已不用格数）均正常，且 14 格不能全红（畅通段必须体现出来）。
 4. 通知文案：> 3 条路线时只显示前 3 条 + `另有 N 条更慢`（降级时不输出该行）；
    失败行 `⚪ {名} 没取到` 不画色带且排最后；每条路线占 3 行（名 + 最堵路名 / 耗时 + 状态 + 拥堵 / 色带），
    `NOTIF_ROUTE_LINES = 2` 时退回 2 行（说明 + 色带）。

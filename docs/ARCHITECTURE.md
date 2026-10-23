@@ -57,6 +57,7 @@
 | `AmapClient.parseAmapV5(json, route)` | `net/AmapClient.kt`（纯解析，无 Android 依赖） | `node-ref/index.js: parseAmapV5` | 高德 v5 JSON → RouteTraffic；tmcs 只读 `step.tmcs` |
 | `TrafficUtils.pickRecommended(list)` | `util/TrafficUtils.kt` | `node-ref/index.js: pickRecommended` | 最快那条：耗时优先、其次更顺畅（排序后第一条即隐式推荐） |
 | `TrafficUtils.buildNotificationContent(dir, list, timeLabel, routeLines)` | `util/TrafficUtils.kt`（纯文案） | `node-ref/index.js: buildNotificationContent` | 生成通知四槽位文案（title/subText/contentText/bigText）；`subText` 已停用恒空串 |
+| `TrafficUtils.statusLine(rt)` | `util/TrafficUtils.kt`（纯文案） | `node-ref/index.js: statusLine` | 状态行 `{状态词} · 堵{km} · 最堵{路名}`：**通知折叠态正文与 App 详情页折叠态共用**（详情页不加「全程」那段） |
 | `TrafficUtils.maskKey(key)` | `util/TrafficUtils.kt`（纯文本） | `node-ref/index.js: maskKey` | Key 掩码：前 4 + 固定 4 个 `*` + 后 4；长度 ≤ 8 全掩码 |
 
 > 关键：上述纯函数在安卓与 Node 中**算法与输出契约完全一致**（见 `node-ref/contract.md`），因此 Node 跑通即代表安卓纯逻辑正确，安卓专属部分（闹钟/通知/UI）才需真机验证。
@@ -71,9 +72,10 @@
 | `app/src/main/java/com/example/commutetraffic/model/Models.kt` | `RouteTraffic` 含 `degraded`（非真实路况标识）与派生 `congestedMeters`（拥堵里程）；不设共享速度常量 |
 | `app/src/main/java/com/example/commutetraffic/net/AmapClient.kt` | `resolveKey(ctx)` 解析 Key（App 内 → `BuildConfig` → 空）；`driving(route, key)` / `geocode(address, city, key)` / `searchPoi(keywords, city, key)` / `reverseGeocode(location, key)` / `staticMap(location, key)` 纯 Key 驱动，`evaluate(ctx, routes)` / `geocode(ctx, address, city)` / `searchPoi(ctx, keywords, city)` / `reverseGeocode(ctx, location)` / `staticMap(ctx, location)` 带 Context；纯解析函数 `parsePoiSearch` / `poiSubtitle` / `cleanAmapText` / `isLonLat`（地址录入链路，见 contract §12）；mock 分支与真实失败回退统一置 `degraded=true`；纯解析函数 `parseAmapV5`（`road_name`/`tmc_distance` 取值，回退 `road`/`distance`）；私有 `tmcsOf` 只读 `step.tmcs`（单层） |
 | `app/src/main/java/com/example/commutetraffic/net/MockClient.kt` | 确定性 mock 生成，返回 `RouteTraffic`，`degraded=false` |
-| `app/src/main/java/com/example/commutetraffic/util/TrafficUtils.kt` | 纯函数 `buildNotificationContent(direction, results, timeLabel): NotificationContent`（四槽位）、`formatMeters`、`shortName`、`maskKey`（Key 掩码）、`pickRecommended` |
+| `app/src/main/java/com/example/commutetraffic/util/TrafficUtils.kt` | 纯函数 `buildNotificationContent(direction, results, timeLabel): NotificationContent`（四槽位）、`statusLine(rt)`（详情页折叠态与通知折叠态共用的状态行）、`formatMeters`、`shortName`、`maskKey`（Key 掩码）、`pickRecommended`；`bandCells`（**仅通知栏色带**，14 格）、`bandEmoji`、`bandColorRes` |
+| `app/src/main/java/com/example/commutetraffic/widget/BandView.kt` | 连续路况色带（自定义 `View`）：`setSegments(List<TrafficSegment>)` 后按 `distance / total` 等比例 `drawRect`，段数不受格数限制（通知栏只能 14 格）；颜色走 `TrafficUtils.colorRes`，两端 2dp 圆角；不做「最小 1px」补偿 |
 | `app/src/main/java/com/example/commutetraffic/util/NotificationHelper.kt` | 改用 `buildNotificationContent` 取四槽位文案；`degraded=true` 时标题前缀 `⚠️` + 展开态末行追加降级提示 |
-| `app/src/main/java/com/example/commutetraffic/RouteDetailActivity.kt` | 渲染时若 `degraded` 显示降级徽标；其余渲染逻辑复用 |
+| `app/src/main/java/com/example/commutetraffic/RouteDetailActivity.kt` | 紧凑列表（无卡片底色，条目间 1px 分隔线）：折叠态 = 名称+耗时 / `statusLine`（含最堵路名）/ 连续色带；点条目展开摘要 + 全部拥堵路段（起点→终点顺序）；顶部提示位只放降级/加载/空态，**无推荐标识** |
 | `app/src/main/res/values/strings.xml` | `degraded_hint`（`⚠️ 当前为模拟数据，非真实路况`）、`no_key`（未配置 Key 的主页提示）及设置 / Key 弹窗文案 |
 
 > `ScheduleUtils.kt` / `BootReceiver.kt` / `RouteStore.kt` 只做真机验证（见 §6）。`MainActivity` 承载「设置」入口（上班时间 / 下班时间 / 高德 Key）与主页 Key 状态条；`Prefs` 持久化时间与 Key；`AlarmReceiver` / `RouteDetailActivity` 调用 `evaluate(context, routes)`；`RouteEditActivity` 无 Key 时坐标留空仍可保存（P0-6）。

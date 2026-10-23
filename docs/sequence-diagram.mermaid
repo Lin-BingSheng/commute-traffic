@@ -27,6 +27,7 @@ sequenceDiagram
         NH->>TU: buildNotificationContent(dir, results, timeLabel)
         NH-->>Trigger: 四槽位通知 title/subText/contentText/bigText（降级加 ⚠️）
     else 手动刷新（详情页）
-        Trigger->>NH: render(results)
-        NH-->>Trigger: 详情页对比卡片(含降级徽标)
+        Trigger->>NH: render(results)（先 sortByDuration）
+        NH->>TU: statusLine(rt) + worstCongestedRoad(roads)
+        NH-->>Trigger: 紧凑列表：名称+耗时 / 状态·堵X·最堵Y / 连续色带（BandView）
     end

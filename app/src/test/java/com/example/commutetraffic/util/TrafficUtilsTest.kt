@@ -13,8 +13,9 @@ import org.junit.Test
 /**
  * TrafficUtils 纯函数单元测试（JVM，无需真机）。
  * 只测不触达 android 资源的方法（normalizeStatus/emoji/label/pickRecommended/formatMeters/
- * shortName/worstCongestedRoad/buildNotificationContent），以及纯函数 sortByDuration / bandCells / bandEmoji。
+ * shortName/worstCongestedRoad/statusLine/buildNotificationContent），以及纯函数 sortByDuration / bandCells / bandEmoji。
  * bandColorRes 返回 R.color.*，本机无资源环境，不在单测里断言具体颜色。
+ * `widget/BandView` 的 onDraw 是纯 UI 绘制，需要 Robolectric/真机才能验证，不在 JVM 单测范围内。
  */
 class TrafficUtilsTest {
 
@@ -107,6 +108,51 @@ class TrafficUtilsTest {
         val t1 = CongestedRoad("A", 5000)
         val t2 = CongestedRoad("B", 5000)
         assertEquals("并列应保留首次出现的那条", t1, TrafficUtils.worstCongestedRoad(listOf(t1, t2)))
+    }
+
+    // ------------------------------------------------------------------
+    // statusLine（详情页折叠态 + 通知折叠态正文共用同一套拼装）
+    // ------------------------------------------------------------------
+
+    @Test
+    fun statusLine_jam_reportsWorstRoad() {
+        val a = rt(
+            "a", "上班走环线", 2760, "拥堵", 21200, 3200,
+            listOf(CongestedRoad("阜成路", 800), CongestedRoad("西直门北大街", 3000))
+        )
+        assertEquals("拥堵 · 堵3.2公里 · 最堵西直门北大街", TrafficUtils.statusLine(a))
+    }
+
+    @Test
+    fun statusLine_noJam_isStatusOnly() {
+        // 详情页折叠态无拥堵时只有状态词（「全程」留给展开明细的摘要行）
+        val a = rt("a", "上班走环线", 2760, "畅通", 22000, 0)
+        assertEquals("顺畅", TrafficUtils.statusLine(a))
+    }
+
+    @Test
+    fun statusLine_jamWithoutRoadName_omitsWorst() {
+        // 有拥堵但路名缺失：只到「堵X」为止，不输出半截的「最堵」
+        val a = rt("a", "上班走环线", 2760, "拥堵", 21200, 3200)
+        assertEquals("拥堵 · 堵3.2公里", TrafficUtils.statusLine(a))
+    }
+
+    @Test
+    fun statusLine_isNotificationContentTextBody() {
+        // 通知折叠态 = statusLine（全程不堵时再补「全程」）；详情页直接用 statusLine —— 两边不会说不同的话
+        val jam = rt(
+            "a", "走环线", 2760, "拥堵", 21200, 3200,
+            listOf(CongestedRoad("西直门北大街", 3000))
+        )
+        assertEquals(
+            TrafficUtils.statusLine(jam),
+            TrafficUtils.buildNotificationContent(0, listOf(jam), "8:05").contentText
+        )
+        val smooth = rt("b", "走环线", 2760, "畅通", 22000, 0)
+        assertEquals(
+            TrafficUtils.statusLine(smooth) + " · 全程22公里",
+            TrafficUtils.buildNotificationContent(0, listOf(smooth), "8:05").contentText
+        )
     }
 
     // ------------------------------------------------------------------

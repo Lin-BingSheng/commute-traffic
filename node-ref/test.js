@@ -689,7 +689,7 @@ check('扩展·bandCells（单状态 / 各半 / 极短段 / 空 / cells>米数 /
   assert.strictEqual(bandCells(big, 6).length, 6, '196 段 -> 6 格');
   assert.strictEqual(bandCells(big, DETAIL_BAND_CELLS).length, DETAIL_BAND_CELLS, '196 段 -> 20 格');
 
-  console.log(`     显式 6 格 / 20 格调用均正确；NOTIF_BAND_CELLS=${NOTIF_BAND_CELLS}（通知），DETAIL_BAND_CELLS=${DETAIL_BAND_CELLS}（详情页）`);
+  console.log(`     显式 6 格 / 20 格调用均正确；NOTIF_BAND_CELLS=${NOTIF_BAND_CELLS}（通知），DETAIL_BAND_CELLS=${DETAIL_BAND_CELLS}（历史 20 格用例；App 详情页已改 BandView 连续色带）`);
 });
 
 check('扩展·bandEmoji / bandColorRes 映射（与 colors.xml 一致）', () => {

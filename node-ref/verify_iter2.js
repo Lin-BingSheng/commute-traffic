@@ -659,11 +659,11 @@ check('C22', '共享常量/函数名三边一致（含 bandCells / sortByDuratio
   assert(js.includes('const MOCK_BASE_SPEED_MPS = 12.0;'), 'JS 常量');
   assert(ct.includes('MOCK_BASE_SPEED_MPS = 12.0'), 'contract 常量');
   ['formatMeters', 'shortName', 'buildNotificationContent', 'parseAmapV5', 'pickRecommended',
-    'sortByDuration', 'bandCells', 'bandEmoji', 'bandColorRes'].forEach((f) => {
+    'sortByDuration', 'bandCells', 'bandEmoji', 'bandColorRes', 'statusLine'].forEach((f) => {
     assert(js.includes(f), 'index.js 缺少 ' + f);
   });
   ['shortName', 'buildNotificationContent', 'parseAmapV5', 'pickRecommended',
-    'sortByDuration', 'bandCells', 'bandEmoji', 'bandColorRes', 'CongestedRoad'].forEach((f) => {
+    'sortByDuration', 'bandCells', 'bandEmoji', 'bandColorRes', 'CongestedRoad', 'statusLine'].forEach((f) => {
     assert(ct.includes(f), 'contract 缺少 ' + f);
   });
   if (!ct.includes('formatMeters')) {
@@ -676,6 +676,8 @@ check('C22', '共享常量/函数名三边一致（含 bandCells / sortByDuratio
   assert(read(KT).includes('fun bandCells'), 'Kotlin bandCells');
   assert(read(KT).includes('fun bandEmoji'), 'Kotlin bandEmoji');
   assert(read(KT).includes('fun bandColorRes'), 'Kotlin bandColorRes');
+  assert(read(KT).includes('fun statusLine'), 'Kotlin statusLine');
+  assert(js.includes('function statusLine'), 'JS statusLine');
   assert(js.includes('function maskKey'), 'JS maskKey');
   assert(js.includes('function sortByDuration'), 'JS sortByDuration');
   assert(js.includes('function bandCells'), 'JS bandCells');
@@ -686,11 +688,12 @@ check('C22', '共享常量/函数名三边一致（含 bandCells / sortByDuratio
   assert(read(KT_MODELS).includes('val congestedMeters'), 'Kotlin congestedMeters');
   assert(read(KT_MODELS).includes('data class CongestedRoad'), 'Kotlin CongestedRoad');
   assert(js.includes('function tmcsOf'), 'JS tmcsOf');
-  // 格数常量两侧一致
+  // 格数常量两侧一致（详情页已改用 BandView 连续色带，DETAIL_BAND_CELLS 在 Kotlin 侧标 @Deprecated，
+  // 常量仍保留：node 的 20 格回归用例与这里的镜像核对都还引用它）
   assert(read(KT).includes('NOTIF_BAND_CELLS = 14'), 'Kotlin NOTIF_BAND_CELLS=14');
   assert(js.includes('NOTIF_BAND_CELLS = 14;'), 'JS NOTIF_BAND_CELLS=14');
-  assert(read(KT).includes('DETAIL_BAND_CELLS = 20'), 'Kotlin DETAIL_BAND_CELLS=20');
-  assert(js.includes('DETAIL_BAND_CELLS = 20;'), 'JS DETAIL_BAND_CELLS=20');
+  assert(read(KT).includes('DETAIL_BAND_CELLS = 20'), 'Kotlin DETAIL_BAND_CELLS=20（仅保留给镜像，详情页不再使用）');
+  assert(js.includes('DETAIL_BAND_CELLS = 20;'), 'JS DETAIL_BAND_CELLS=20（仅保留给镜像）');
   assert(read(KT).includes('MAX_NOTIFICATION_ROUTES = 3'), 'Kotlin MAX_NOTIFICATION_ROUTES=3');
   assert(js.includes('MAX_NOTIFICATION_ROUTES = 3;'), 'JS MAX_NOTIFICATION_ROUTES=3');
   // 「每条几行」开关：两侧必须同为 3（改策略时一起改，避免 Kotlin 9 行 / JS 6 行）
@@ -749,17 +752,19 @@ check('C24', 'RouteDetailActivity / Models 无 extraMin / FREE_FLOW_SPEED 使用
 // ===========================================================================
 console.log('\n── 七、附加观察 ──');
 
-check('C25', '「第一行=最快」的唯一来源是 sortByDuration：通知与详情页都必须先排序', () => {
+check('C25', '「第一行=最快」的唯一来源是 sortByDuration：通知与详情页都必须先排序；详情页无显式推荐标识', () => {
   const kt = read(KT);
   assert(kt.includes('val sorted = sortByDuration(results)'), 'buildNotificationContent 应先 sortByDuration 再取推荐');
   const rd = read(KT_RD);
   assert(rd.includes('TrafficUtils.sortByDuration(results)'), 'RouteDetailActivity.render 应先排序再渲染');
-  // 详情页高亮用引用比较（内容相同的两条不会被一起高亮）
-  assert(rd.includes('rt === recommended'), '详情页应用引用比较 rt === recommended 判断高亮');
-  assert(!/rt\s*==\s*recommended/.test(rd), '详情页不应误用结构比较 ==');
+  // 「推荐」标识已取消（与通知栏一致）：排序后第一条就是最快那条。
+  // 详情页不得再用 👉 前缀 / card_recommended 底色 / rt === recommended 之类的显式高亮。
+  assert(!rd.includes('👉'), '详情页仍残留 👉 推荐标识');
+  assert(!rd.includes('card_recommended'), '详情页仍引用推荐高亮底色 card_recommended');
+  assert(!rd.includes('rt === recommended'), '详情页应已删除「推荐那条高亮」的引用比较');
   // 旧的 others/备选 逻辑已彻底移除（否则 contentText 会退回到"备选"语义）
   assert(!kt.includes('results.filter { it !== recommended }'), '旧的 others 剔除逻辑应已删除');
-  return '通知/详情页都先排序；引用比较高亮；旧 others 逻辑已删';
+  return '通知/详情页都先排序；详情页无显式推荐标识；旧 others 逻辑已删';
 });
 
 // ===========================================================================

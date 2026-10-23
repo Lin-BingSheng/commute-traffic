@@ -17,14 +17,17 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
 
+        <!-- 提示位：只用于降级说明 / 加载中 / 空态。
+             「推荐走：xxx」结论条已取消 —— 按耗时排序后第一条就是最快的，排序本身就是推荐。 -->
         <TextView
-            android:id="@+id/tvRecommend"
-            android:textSize="15sp"
-            android:textColor="#1A73E8"
+            android:id="@+id/tvHint"
+            android:textSize="14sp"
+            android:textColor="#B26A00"
+            android:visibility="gone"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:layout_marginBottom="12dp" />
+            android:layout_marginBottom="4dp" />
 
         <LinearLayout
             android:id="@+id/detailContainer"

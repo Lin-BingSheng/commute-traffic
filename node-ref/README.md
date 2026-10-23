@@ -32,7 +32,8 @@
 | `parseAmapV5(jsonTree, route)` | `net/AmapClient.kt: parseAmapV5` | 高德 v5 JSON → RouteTraffic |
 | `pickRecommended(list)` | `util/TrafficUtils.kt: pickRecommended` | 推荐：耗时优先、其次更顺畅 |
 | `sortByDuration(list)` | `util/TrafficUtils.kt: sortByDuration` | 展示排序：耗时升序、`error` 置底、同耗时取更顺畅 |
-| `bandCells(segments, cells)` | `util/TrafficUtils.kt: bandCells` | 路况分段 → 固定格数色带（通知 14 格 / 详情页 20 格） |
+| `bandCells(segments, cells)` | `util/TrafficUtils.kt: bandCells` | 路况分段 → 固定格数色带（**仅通知栏** 14 格；详情页已改为 `widget/BandView` 连续色带，不再压格） |
+| `statusLine(rt)` | `util/TrafficUtils.kt: statusLine` | 状态行 `{状态词} · 堵{km} · 最堵{路名}`（通知折叠态正文与详情页折叠态共用） |
 | `bandEmoji(status)` | `util/TrafficUtils.kt: bandEmoji` | 色带单元 → 🟩/🟨/🟥/⬜（单字符） |
 | `bandColorRes(status)` | `util/TrafficUtils.kt: bandColorRes` | 色带单元 → 颜色（Node 返回 hex，与 colors.xml 一致） |
 | `worstCongestedRoad(roads)` | `util/TrafficUtils.kt: worstCongestedRoad` | 最堵的那一段路（按 meters 取最大；空列表 → `null`） |
