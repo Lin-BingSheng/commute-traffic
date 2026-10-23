@@ -121,7 +121,7 @@ class TrafficUtilsTest {
         assertEquals("🟡 46分 · 上班走环线", c.title)
         assertEquals("上班路况 · 8:05", c.subText)
         // 折叠态只讲「多难受、堵在哪」，不重复 title 的耗时/路线名
-        assertEquals("缓行", c.contentText)
+        assertEquals("缓行 · 全程21.2公里", c.contentText)
         val expectedBigText = """
             👉 上班走环线 46分 缓行
             🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨
@@ -145,7 +145,7 @@ class TrafficUtilsTest {
         // ② 无拥堵 -> 只有状态词，不出现「堵」
         val noJam = rt("b", "走环线", 2760, "畅通", 22000, 0)
         val c2 = TrafficUtils.buildNotificationContent(0, listOf(noJam), "8:05")
-        assertEquals("顺畅", c2.contentText)
+        assertEquals("顺畅 · 全程22公里", c2.contentText)
         assertFalse("无拥堵不应出现「堵」", c2.contentText.contains("堵"))
         // ③ 有拥堵但路名缺失 -> 只有「堵X」
         val noRoadName = rt("c", "走环线", 2760, "拥堵", 21200, 3200)
@@ -209,7 +209,7 @@ class TrafficUtilsTest {
         val a = rt("a", "上班走环线", 2760, "缓行", 22000, 0)
         val c = TrafficUtils.buildNotificationContent(0, listOf(a), "8:05")
         assertEquals("🟡 46分 · 上班走环线", c.title)
-        assertEquals("缓行", c.contentText)
+        assertEquals("缓行 · 全程22公里", c.contentText)
         val expectedBigText = """
             👉 上班走环线 46分 缓行
             🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨
@@ -254,7 +254,7 @@ class TrafficUtilsTest {
         val ok = rt("a", "上班走环线", 2760, "缓行", 21200, 0)
         val bad = RouteTraffic(route = route("b", "上班走四环"), error = "获取失败")
         val c = TrafficUtils.buildNotificationContent(0, listOf(ok, bad), "8:05")
-        assertEquals("缓行", c.contentText)
+        assertEquals("缓行 · 全程21.2公里", c.contentText)
         val expectedBigText = """
             👉 上班走环线 46分 缓行
             🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨
