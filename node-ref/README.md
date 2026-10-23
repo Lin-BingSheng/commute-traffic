@@ -36,7 +36,7 @@
 | `bandEmoji(status)` | `util/TrafficUtils.kt: bandEmoji` | 色带单元 → 🟩/🟨/🟥/⬜（单字符） |
 | `bandColorRes(status)` | `util/TrafficUtils.kt: bandColorRes` | 色带单元 → 颜色（Node 返回 hex，与 colors.xml 一致） |
 | `worstCongestedRoad(roads)` | `util/TrafficUtils.kt: worstCongestedRoad` | 最堵的那一段路（按 meters 取最大；空列表 → `null`） |
-| `buildNotificationContent(dir, results, timeLabel)` | `util/TrafficUtils.kt: buildNotificationContent` | 生成通知四槽位（title / subText / contentText / bigText）；展开态每条路线 2 行（说明 + 14 格色带） |
+| `buildNotificationContent(dir, results, timeLabel, routeLines)` | `util/TrafficUtils.kt: buildNotificationContent` | 生成通知四槽位（title / subText / contentText / bigText）；展开态每条路线 3 行（名 + 最堵路名 / 耗时 + 状态 + 拥堵 / 14 格色带） |
 | `maskKey(key)` | `util/TrafficUtils.kt: maskKey` | Key 掩码：前 4 + 固定 4 个 `*` + 后 4；长度 ≤ 8 全掩码 |
 | `parsePoiSearch(jsonTree)` | `net/AmapClient.kt: parsePoiSearch` | 高德 `v3/place/text` → `PoiItem[]`（丢弃无合法坐标的条目） |
 | `poiSubtitle(poi)` | `net/AmapClient.kt: poiSubtitle` | 下拉第二行：`城市+区 · 类型首段` |

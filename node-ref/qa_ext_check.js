@@ -139,12 +139,19 @@ check('B-9 通知槽位分工 + worstCongestedRoad（最大 / 空 / 单条）', 
   // 折叠态不得再重复 title 里的耗时与路线名
   assert.ok(!c.contentText.includes('分'), `contentText 不应含耗时：${c.contentText}`);
   assert.ok(!c.contentText.includes(rt.route.name), `contentText 不应含路线名：${c.contentText}`);
-  // 展开态：推荐行 + 14 格色带，推荐行带路名
+  // 展开态：3 行（名+最堵 / 耗时+拥堵 / 14 格色带），路线名优先
   const lines = c.bigText.split('\n');
-  assert.strictEqual(lines.length, 2, `单条路线应为 2 行，实际 ${lines.length}`);
-  assert.ok(lines[0].startsWith('👉 '), `推荐行应以 👉 开头：${lines[0]}`);
-  assert.ok(lines[0].includes('最堵西大望路'), `推荐行应带最堵路名：${lines[0]}`);
-  assert.strictEqual([...lines[1]].length, 14, `色带应为 14 格：${lines[1]}`);
+  assert.strictEqual(lines.length, 3, `单条路线应为 3 行，实际 ${lines.length}`);
+  assert.ok(/^[🟢🟡🔴⚪] /u.test(c.title), `标题应以状态圆点起头：${c.title}`);
+  assert.ok(c.title.endsWith(` ${rt.route.name} ${rt.durationMin}分`),
+    `标题应为「{emoji} {路线名} {N}分」（路线名优先）：${c.title}`);
+  assert.ok(!c.title.includes('分 · '), `旧格式「46分 · 路线名」已废弃：${c.title}`);
+  assert.strictEqual(c.subText, '', `subText 槽位已停用，应为空串：${c.subText}`);
+  assert.strictEqual(lines[0], `${rt.route.name}  最堵西大望路`, `第 1 行应为名 + 最堵路名：${lines[0]}`);
+  assert.ok(!/^[🟢🟡🔴⚪]/u.test(lines[0]), `第 1 行不应有状态 emoji：${lines[0]}`);
+  assert.ok(lines[1].includes('堵9公里'), `第 2 行应含拥堵里程：${lines[1]}`);
+  assert.ok(!lines[1].includes('最堵'), `第 2 行不应重复「最堵」：${lines[1]}`);
+  assert.strictEqual([...lines[2]].length, 14, `色带应为 14 格：${lines[2]}`);
   console.log(`       contentText='${c.contentText}' / bigText='${JSON.stringify(c.bigText)}'`);
 });
 

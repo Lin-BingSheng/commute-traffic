@@ -61,7 +61,11 @@ object NotificationHelper {
         val builder = NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
-            .setSubText(content.subText)
+            // 有意**不调 setSubText**：Android 12+ 会把 subText 与 title 挤在同一行、再叠加系统时间标签，
+            // title 的可用宽度被切掉一大半 —— 上一版「🔴 23分 · 银河SOHO线」就是这样被截成
+            // 「🔴 23分 · ...」，用户完全不知道是哪条路线。停用 subText 把整条宽度让给 title
+            //（title 已改为「路线名优先」）。代价：通知头部不再显示「上班路况 · 15:08」，
+            // 方向看路线名即可，时间由系统自身的通知时间兜底。见 TrafficUtils.buildNotificationContent。
             .setContentText(content.contentText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
             .setPriority(NotificationCompat.PRIORITY_HIGH)

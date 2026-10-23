@@ -30,6 +30,7 @@ const {
   NOTIF_BAND_CELLS,
   DETAIL_BAND_CELLS,
   MAX_NOTIFICATION_ROUTES,
+  NOTIF_ROUTE_LINES,
 } = require('./index');
 
 const DATE = '2025-05-12';
@@ -319,30 +320,41 @@ check('扩展·shortName（11/12/13 字边界）', () => {
   assert.strictEqual(shortName(s13), s13.slice(0, 11) + '…', '13 字应截为前 11 字 + …');
 });
 
-// B-10) 通知四槽位（V1 基准：推荐 + 1 备选；每条路线 2 行 = 说明 + 独立色带行，14 格）
-check('扩展·通知四槽位（推荐 + 备选 + 独立色带行）', () => {
+// B-10) 通知四槽位（V1 基准：2 条；每条路线 3 行 = 名+最堵 / 耗时+拥堵 / 独立色带行，14 格）
+check('扩展·通知四槽位（路线名优先 + 每条 3 行）', () => {
   const a = mkJamRT('a', '上班走环线', 2760, '缓行', 21200, 3200, '西三环'); // 46 分，堵 3.2km
   const b = mkRT('b', '上班走四环', 3300, '拥堵', 18000, 8000, '东四环');     // 55 分，堵 8km
   const c = buildNotificationContent(0, [a, b], '8:05');
-  assert.strictEqual(c.title, '🟡 46分 · 上班走环线', `title=${c.title}`);
-  assert.strictEqual(c.subText, '上班路况 · 8:05', `subText=${c.subText}`);
-  // 折叠态：讲「多难受、堵在哪」，不再重复 title 的「46分 · 路线名」
+  // 标题：**路线名优先**（emoji + 全名 + 耗时），不再是「46分 · 路线名」
+  assert.strictEqual(c.title, '🟡 上班走环线 46分', `title=${c.title}`);
+  // subText 槽位停用：NotificationHelper 不再调 setSubText，纯函数恒返回空串
+  assert.strictEqual(c.subText, '', `subText=${c.subText}`);
+  // 折叠态：讲「多难受、堵在哪」，不再重复 title 的「路线名 · 46分」
   assert.strictEqual(c.contentText, '缓行 · 堵3.2公里 · 最堵西三环', `contentText=${c.contentText}`);
   assert.ok(!c.contentText.includes('46分'), 'contentText 不应重复耗时（与 title 分工）');
   assert.ok(!c.contentText.includes('上班走环线'), 'contentText 不应重复路线名（与 title 分工）');
   assert.strictEqual(
     c.bigText,
-    '👉 上班走环线 46分 缓行 堵3.2公里 最堵西三环\n' +
+    '上班走环线  最堵西三环\n' +
+    '46分 · 缓行 · 堵3.2公里\n' +
     '🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨\n' +
-    '🔴 上班走四环 55分 拥堵 堵8公里\n' +
+    '上班走四环  最堵东四环\n' +
+    '55分 · 拥堵 · 堵8公里\n' +
     '🟨🟨🟨🟨🟨🟨🟨🟨🟥🟥🟥🟥🟥🟥',
     `bigText=${JSON.stringify(c.bigText)}`
   );
-  // 色带行必须等长且等于常量格数
   const lines = c.bigText.split('\n');
-  assert.strictEqual([...lines[1]].length, NOTIF_BAND_CELLS, `色带格数=${[...lines[1]].length}`);
-  assert.strictEqual([...lines[3]].length, NOTIF_BAND_CELLS, `色带格数=${[...lines[3]].length}`);
-  assert.ok(!lines[1].includes(' '), '色带内部不得有空格');
+  assert.strictEqual(lines.length, 6, `2 条 × 3 行 = 6，实际=${lines.length}`);
+  // 第 1 行不再有状态 emoji（状态由第 2 行文字 + 第 3 行色带表达，把宽度让给路线名）
+  assert.ok(!/^[🟢🟡🔴⚪]/u.test(lines[0]), `第1行不应以状态圆点开头：${JSON.stringify(lines[0])}`);
+  assert.strictEqual(lines[0], '上班走环线  最堵西三环', `第1行=名 + 两个空格 + 最堵路名，实际=${lines[0]}`);
+  assert.ok(lines[0].includes('  '), '第 1 行用两个空格分隔路线名与「最堵」');
+  // 第 2 行不再出现「最堵」（已在第 1 行）
+  assert.ok(!lines[1].includes('最堵'), `第2行不应重复最堵：${lines[1]}`);
+  // 色带行必须等长且等于常量格数
+  assert.strictEqual([...lines[2]].length, NOTIF_BAND_CELLS, `色带格数=${[...lines[2]].length}`);
+  assert.strictEqual([...lines[5]].length, NOTIF_BAND_CELLS, `色带格数=${[...lines[5]].length}`);
+  assert.ok(!lines[2].includes(' '), '色带内部不得有空格');
 });
 
 // B-10b) contentText 三态：有拥堵+路名 / 无拥堵 / 有拥堵但路名缺失
@@ -383,23 +395,24 @@ check('扩展·全部失败（V5 逐字）', () => {
   const err = { route: { id: 'e', name: '走环线', direction: 0 }, error: '获取失败', degraded: false };
   const c = buildNotificationContent(0, [err], '8:05');
   assert.strictEqual(c.title, '⚪ 上班路况', `title=${c.title}`);
-  assert.strictEqual(c.subText, '8:05', `subText=${c.subText}`);
+  assert.strictEqual(c.subText, '', `subText=${c.subText}`);
   assert.strictEqual(c.contentText, '路况没取到，点开重试', `contentText=${c.contentText}`);
   assert.strictEqual(c.bigText, '⚪ 路况没取到，点开重试', `bigText=${c.bigText}`);
 });
 
-// B-12) 仅 1 条（V2）：说明行 + 独立色带行，共 2 行；不再有「全程{km}」
-check('扩展·仅 1 条（说明 + 色带 2 行）', () => {
+// B-12) 仅 1 条（V2）：名 / 耗时 / 色带 3 行；无拥堵 -> 第 1 行只有路线名、第 2 行无「堵」
+check('扩展·仅 1 条（3 行；无拥堵只写路线名）', () => {
   const a = mkRT('a', '上班走环线', 2760, '缓行', 22000, 0);
   const c = buildNotificationContent(0, [a], '8:05');
   assert.strictEqual(c.contentText, '缓行 · 全程22公里', `contentText=${c.contentText}`);
   assert.strictEqual(
     c.bigText,
-    '👉 上班走环线 46分 缓行\n' +
+    '上班走环线\n' +
+    '46分 · 缓行\n' +
     '🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨',
     `bigText=${JSON.stringify(c.bigText)}`
   );
-  assert.strictEqual(c.bigText.split('\n').length, 2, '单条路线 = 2 行');
+  assert.strictEqual(c.bigText.split('\n').length, 3, '单条路线 = 3 行');
 });
 
 // B-13) v5 字段名守卫 + tmcs 单一层级（只读 step.tmcs）
@@ -696,24 +709,28 @@ check('扩展·bandEmoji / bandColorRes 映射（与 colors.xml 一致）', () =
 });
 
 // ---------------------------------------------------------------------------
-// B-20) 通知截断：> 3 条只显示前 3 条（各 2 行）+ 「另有 N 条更慢」
+// B-20) 通知截断：> 3 条只显示前 3 条（各 3 行）+ 「另有 N 条更慢」
 // ---------------------------------------------------------------------------
 check('扩展·通知截断（>3 条只显示前 3 条 + 另有 N 条更慢）', () => {
   const routes = [];
   for (let i = 0; i < 7; i++) routes.push(mkRT('r' + i, '路线' + i, 1800 + i * 60, '畅通', 20000, 0));
   const c = buildNotificationContent(0, routes, '8:05');
   const lines = c.bigText.split('\n');
-  // 3 条路线 × 2 行 + 1 行「另有 N 条更慢」
-  assert.strictEqual(lines.length, MAX_NOTIFICATION_ROUTES * 2 + 1, `行数=${lines.length}`);
-  assert.strictEqual(lines[0], '👉 路线0 30分 顺畅', `第1行=${lines[0]}`);
-  assert.strictEqual(lines[1], '🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩', '第2行=色带');
-  assert.strictEqual(lines[2], '🟢 路线1 31分 顺畅', `第3行=${lines[2]}`);
+  // 3 条路线 × 3 行 + 1 行「另有 N 条更慢」= 10 行（已超展开态预算，真机可能被截断）
+  assert.strictEqual(lines.length, MAX_NOTIFICATION_ROUTES * 3 + 1, `行数=${lines.length}`);
+  assert.strictEqual(lines[0], '路线0', `第1行=${lines[0]}`);
+  assert.strictEqual(lines[1], '30分 · 顺畅', `第2行=${lines[1]}`);
+  assert.strictEqual(lines[2], '🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩', '第3行=色带');
+  assert.strictEqual(lines[3], '路线1', `第4行=${lines[3]}`);
   assert.strictEqual(lines[lines.length - 1], '另有 4 条更慢', '末行');
   assert.ok(!c.bigText.includes('路线3'), '第 4 条及以后不应出现');
+  // 全畅通：第 1 行只有路线名，不出现「最堵」/「堵」
+  assert.ok(!c.bigText.includes('最堵'), '无拥堵不应出现「最堵」');
+  assert.ok(!c.bigText.includes('堵'), '无拥堵不应出现「堵」');
 });
 
-// B-20b) 降级：推荐行不带路名，且「另有 N 条更慢」被裁掉（行数让给降级提示）
-check('扩展·降级时推荐行不带路名 + 裁掉「另有 N 条更慢」', () => {
+// B-20b) 降级：不再删路线名（第 1 行是核心信息），只裁掉「另有 N 条更慢」给提示行腾位置
+check('扩展·降级仍保留第 1 行路名 + 裁掉「另有 N 条更慢」', () => {
   const routes = [];
   for (let i = 0; i < 5; i++) {
     const rt = mkRT('r' + i, '路线' + i, 1800 + i * 60, '拥堵', 20000, 5000, '路' + i);
@@ -722,12 +739,95 @@ check('扩展·降级时推荐行不带路名 + 裁掉「另有 N 条更慢」',
   }
   const c = buildNotificationContent(0, routes, '8:05');
   const lines = c.bigText.split('\n');
-  assert.strictEqual(lines[0], '👉 路线0 30分 拥堵 堵5公里', `降级推荐行=${lines[0]}`);
-  assert.ok(!lines[0].includes('最堵'), '降级时推荐行不应带路名');
+  assert.strictEqual(lines[0], '路线0  最堵路0', `降级第1行=${lines[0]}`);
+  assert.ok(lines[0].includes('最堵'), '降级时第 1 行仍要带路名（核心信息不删）');
   assert.ok(!c.bigText.includes('另有'), '降级时应裁掉「另有 N 条更慢」');
-  assert.strictEqual(lines.length, MAX_NOTIFICATION_ROUTES * 2, `降级行数=${lines.length}`);
-  // 路名信息只在 contentText 里（锁屏仍可见）
+  assert.strictEqual(lines.length, MAX_NOTIFICATION_ROUTES * 3, `降级行数=${lines.length}`);
+  // 路名同时留在 contentText 里（锁屏仍可见）
   assert.ok(c.contentText.includes('最堵路0'), `降级 contentText 仍带路名：${c.contentText}`);
+});
+
+// ---------------------------------------------------------------------------
+// B-22) 每条 3 行逐字（V3：3 条 = 9 行）+ 行数统计 1/2/3/4 条
+// ---------------------------------------------------------------------------
+check('扩展·3 条 = 9 行逐字（名+最堵 / 耗时+拥堵 / 色带）', () => {
+  const a = mkJamRT('a', '上班走环线', 2760, '缓行', 21200, 3200, '西三环');
+  const b = mkRT('b', '上班走四环', 3300, '拥堵', 18000, 8000, '东四环');
+  const c = mkRT('c', '上班走五环', 3600, '严重拥堵', 20000, 12500, '北五环');
+  const n = buildNotificationContent(0, [a, b, c], '08:05');
+  assert.strictEqual(n.title, '🟡 上班走环线 46分', `title=${n.title}`);
+  assert.strictEqual(n.subText, '', `subText=${n.subText}`);
+  assert.strictEqual(
+    n.bigText,
+    '上班走环线  最堵西三环\n' +
+    '46分 · 缓行 · 堵3.2公里\n' +
+    '🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨\n' +
+    '上班走四环  最堵东四环\n' +
+    '55分 · 拥堵 · 堵8公里\n' +
+    '🟨🟨🟨🟨🟨🟨🟨🟨🟥🟥🟥🟥🟥🟥\n' +
+    '上班走五环  最堵北五环\n' +
+    '60分 · 严重拥堵 · 堵12.5公里\n' +
+    '🟨🟨🟨🟨🟨🟥🟥🟥🟥🟥🟥🟥🟥🟥',
+    `bigText=${JSON.stringify(n.bigText)}`
+  );
+  const lines = n.bigText.split('\n');
+  assert.strictEqual(lines.length, 9, `3 条 × 3 行 = 9，实际=${lines.length}`);
+  // 色带行：第 3/6/9 行，14 格、无空格
+  for (const i of [2, 5, 8]) {
+    assert.strictEqual([...lines[i]].length, NOTIF_BAND_CELLS, `第 ${i + 1} 行色带格数`);
+    assert.ok(!lines[i].includes(' '), `第 ${i + 1} 行色带不得含空格`);
+  }
+  // 色带方向：左端=出发地。五环那条拥堵在末段 -> 右端为红
+  assert.ok(lines[8].endsWith('🟥'), '色带右端=目的地，拥堵应在右侧');
+  assert.ok(lines[8].startsWith('🟨'), '色带左端=出发地，前段缓行应为黄');
+});
+
+check('扩展·行数统计（1 条=3 / 2 条=6 / 3 条=9 / 4 条=10）', () => {
+  const mk = (i) => mkRT('r' + i, '路线' + i, 1800 + i * 60, '畅通', 20000, 0);
+  const count = (n) => buildNotificationContent(0, Array.from({ length: n }, (_, i) => mk(i)), '8:05')
+    .bigText.split('\n').length;
+  assert.strictEqual(count(1), 3, '1 条');
+  assert.strictEqual(count(2), 6, '2 条');
+  assert.strictEqual(count(3), 9, '3 条');
+  assert.strictEqual(count(4), 10, '4 条 = 3×3 + 另有 1 条更慢');
+});
+
+// B-23) 第 1 行超宽：路名截到前 6 字 + …（避免折行吃掉行数预算）
+check('扩展·第 1 行超宽截断路名（不折行、不截路线名）', () => {
+  // 银河SOHO线(5 宽) + 1 + 最堵(2) + 13 字路名 = 21 > 18 -> 路名截到前 6 字 + …
+  const long = mkRT('a', '银河SOHO线', 1380, '严重拥堵', 22000, 8000, '京通快速路辅路建国门内大街');
+  const c1 = buildNotificationContent(0, [long], '08:05');
+  assert.strictEqual(c1.bigText.split('\n')[0], '银河SOHO线  最堵京通快速路辅…',
+    `超宽应截断：${c1.bigText.split('\n')[0]}`);
+  assert.ok(c1.bigText.split('\n')[0].startsWith('银河SOHO线'), '路线名不得被截断');
+
+  // 14.2 宽（名 5 + 分隔 1 + 最堵 2 + 路名 6）= 未超预算 -> 路名完整
+  const ok = mkRT('b', '银河SOHO线', 1380, '严重拥堵', 22000, 8000, '建国门内大街');
+  assert.strictEqual(buildNotificationContent(0, [ok], '08:05').bigText.split('\n')[0],
+    '银河SOHO线  最堵建国门内大街', '未超预算不得截断');
+
+  // 路名本身 ≤ 6 字时无处可截（超宽也只能让它折行，只截路名、不动路线名）
+  const n = mkRT('c', '一二三四五六七八九十壹贰叁', 1380, '严重拥堵', 22000, 8000, '建国门内大街');
+  const line0 = buildNotificationContent(0, [n], '08:05').bigText.split('\n')[0];
+  assert.strictEqual(line0, '一二三四五六七八九十壹贰叁  最堵建国门内大街',
+    `路名不足 7 字时不加 …：${line0}`);
+});
+
+// B-24) NOTIF_ROUTE_LINES 开关：改 2 即退回「说明行 + 色带」（少 3 行）
+check('扩展·NOTIF_ROUTE_LINES=2 一键退版（说明行 + 色带）', () => {
+  assert.strictEqual(NOTIF_ROUTE_LINES, 3, '默认每条 3 行');
+  const a = mkJamRT('a', '上班走环线', 2760, '缓行', 21200, 3200, '西三环');
+  const b = mkRT('b', '上班走四环', 3300, '拥堵', 18000, 8000, '东四环');
+  const c = buildNotificationContent(0, [a, b], '8:05', 2);
+  assert.strictEqual(
+    c.bigText,
+    '🟡 上班走环线 46分 缓行 堵3.2公里 最堵西三环\n' +
+    '🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨\n' +
+    '🔴 上班走四环 55分 拥堵 堵8公里 最堵东四环\n' +
+    '🟨🟨🟨🟨🟨🟨🟨🟨🟥🟥🟥🟥🟥🟥',
+    `2 行模式 bigText=${JSON.stringify(c.bigText)}`
+  );
+  assert.strictEqual(c.bigText.split('\n').length, 4, '2 条 × 2 行 = 4');
 });
 
 // ---------------------------------------------------------------------------

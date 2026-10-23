@@ -55,8 +55,8 @@
 |---|---|---|---|
 | `MockClient.driving(route, date, hour)` | `net/MockClient.kt` | `node-ref/index.js: mockDriving` | 确定性 mock：距离×速度×时段系数 → RouteTraffic |
 | `AmapClient.parseAmapV5(json, route)` | `net/AmapClient.kt`（纯解析，无 Android 依赖） | `node-ref/index.js: parseAmapV5` | 高德 v5 JSON → RouteTraffic；tmcs 只读 `step.tmcs` |
-| `TrafficUtils.pickRecommended(list)` | `util/TrafficUtils.kt` | `node-ref/index.js: pickRecommended` | 推荐：耗时优先、其次更顺畅 |
-| `TrafficUtils.buildNotificationContent(dir, list, timeLabel)` | `util/TrafficUtils.kt`（纯文案） | `node-ref/index.js: buildNotificationContent` | 生成通知四槽位文案（title/subText/contentText/bigText） |
+| `TrafficUtils.pickRecommended(list)` | `util/TrafficUtils.kt` | `node-ref/index.js: pickRecommended` | 最快那条：耗时优先、其次更顺畅（排序后第一条即隐式推荐） |
+| `TrafficUtils.buildNotificationContent(dir, list, timeLabel, routeLines)` | `util/TrafficUtils.kt`（纯文案） | `node-ref/index.js: buildNotificationContent` | 生成通知四槽位文案（title/subText/contentText/bigText）；`subText` 已停用恒空串 |
 | `TrafficUtils.maskKey(key)` | `util/TrafficUtils.kt`（纯文本） | `node-ref/index.js: maskKey` | Key 掩码：前 4 + 固定 4 个 `*` + 后 4；长度 ≤ 8 全掩码 |
 
 > 关键：上述纯函数在安卓与 Node 中**算法与输出契约完全一致**（见 `node-ref/contract.md`），因此 Node 跑通即代表安卓纯逻辑正确，安卓专属部分（闹钟/通知/UI）才需真机验证。
@@ -284,21 +284,31 @@ sequenceDiagram
    - `durationMin = clamp(round(baseSec*congestion/60), 20, 60)`，`durationSec = durationMin*60`。
    - 状态阈值：`congestion<1.15`→畅通，`1.15≤congestion<1.45`→缓行，`≥1.45`→拥堵。
    - 分段：段数 `nSeg = 2 + (seed mod 3)`（2–4）；至少一段取整体状态（保证 `worstStatus` 一致），另选一段降一级显真实；`拥堵/严重拥堵` 段计入 `congestedRoads`（路名取自固定池按 `(seed+index)` 取模，同名路段的米数累加）。
-10. **通知四槽位文案**（`TrafficUtils.buildNotificationContent(direction, results, timeLabel): NotificationContent`，纯函数，与 `node-ref/index.js: buildNotificationContent` 逐字对应；完整规则见 `docs/notification-redesign.md` §9 与 `node-ref/contract.md` §7 / §13）：
-    - `title`：`{E} {durationMin}分 · {short(推荐名)}`（降级时由展示层前缀 `⚠️`）。
-    - `subText`：`{上班/下班}路况 · {HH:mm}`。
-    - `contentText`（折叠态）：`{状态词}`＋（有拥堵）` · 堵{km}`＋（有拥堵且路名非空）` · 最堵{worst}`；全部失败 → `路况没取到，点开重试`。
-      只讲「多难受、堵在哪」，**不再重复** `title` 里的耗时与路线名。
-    - `bigText`（展开态）：**每条路线 2 行**（按 `sortByDuration` 升序，最多 3 条）——
-      推荐行 `👉 {全名} {durationMin}分 {状态词}`＋（有拥堵）` 堵{km}`＋（有拥堵且未降级）` 最堵{worst}`，
-      随后是它自己的色带行；备选行 `{E} {全名} {durationMin}分 {状态词}`＋（有拥堵）` 堵{km}` + 色带行；
-      失败行 `⚪ {名} 没取到` 排最后、不画色带；超过 3 条只显示前 3 条 + `另有 N 条更慢`（降级时该行被裁掉）。
-      色带 **14 格**、独占一行、方块之间不加空格（`bandCells` + `bandEmoji`），左端=出发地、右端=目的地。
-    - 记法：`{E}`=状态圆点；`{short(name)}`=超 12 字截断为前 11 字 + `…`；`{km}`=`formatMeters`（≥1000m→`3.2公里`，<1000m→`800米`）；
+10. **通知四槽位文案**（`TrafficUtils.buildNotificationContent(direction, results, timeLabel, routeLines = NOTIF_ROUTE_LINES): NotificationContent`，纯函数，与 `node-ref/index.js: buildNotificationContent` 逐字对应；完整规则见 `docs/notification-redesign.md` §9 与 `node-ref/contract.md` §7 / §13）：
+    - `title`：`{E} {全名(最快那条)} {durationMin}分` —— **路线名优先**（降级时由展示层前缀 `⚠️`）。
+      旧格式 `{E} {durationMin}分 · {名}` 在 Android 12+ 折叠态被截成 `🔴 23分 · ...`，路线名最先丢，
+      现在被截断时丢的是末尾「N分」。路线名用**全名、不主动截断**（`shortName` 已不参与通知）。
+    - `subText`：**恒空串，槽位停用** —— `NotificationHelper` 不再调 `setSubText`。
+      Android 12+ 会把 subText 与 title 挤在同一行，停用后整条宽度归 title；
+      代价是通知头部不再显示「上班路况 · 08:05」（有意取舍）。
+    - `contentText`（折叠态）：`{状态词}`＋（有拥堵）` · 堵{km}`＋（有拥堵且路名非空）` · 最堵{worst}`；
+      无拥堵 → `{状态词} · 全程{km}`；全部失败 → `路况没取到，点开重试`。
+      只讲「多难受、堵在哪」，**不重复** `title` 里的耗时与路线名。
+    - `bigText`（展开态）：**每条路线 3 行**（按 `sortByDuration` 升序，最多 3 条 = 9 行，`NOTIF_ROUTE_LINES`）——
+      ① `{全名}  最堵{worst}`（**两个空格**；无拥堵/无路名 → 只有 `{全名}`；**不放状态 emoji**；
+         路名超 18 宽 → 前 6 字 + `…`，避免折行吃掉行数预算）；
+      ② `{durationMin}分 · {状态词} · 堵{km}`（无拥堵 → `{durationMin}分 · {状态词}`）；
+      ③ 色带 14 格、独占一行、方块之间不加空格（`bandCells` + `bandEmoji`），左端=出发地、右端=目的地。
+      失败行 `⚪ {名} 没取到` 排最后、**只占 1 行**、不画色带；超过 3 条只显示前 3 条 + `另有 N 条更慢`（降级时该行被裁掉）。
+    - **「推荐」标识已取消**：排序后第一条就是最快的，排序本身即推荐，不再给某一条加箭头前缀。
+    - 记法：`{E}`=状态圆点；`{km}`=`formatMeters`（≥1000m→`3.2公里`，<1000m→`800米`）；
       `{worst}`=`worstCongestedRoad(congestedRoads)`（按 `meters` 取最大，空列表返回 `null`）。
-    - **硬约束**：`contentText` 与 `bigText` 的推荐行都取 `pickRecommended()` 结果，**非**列表第 0 条；两者都基于 `sortByDuration(results)` 之后的结果。
-    - **降级**：`results.any { it.degraded }` 为 true 时推荐行不带路名（省掉折行、把行数让给末行提示），
-      路名只留在 `contentText`（锁屏可见）；判定口径与 `NotificationHelper` 追加提示的条件一致。
+    - **硬约束**：`title` / `contentText` / `bigText` 第一条都取 `pickRecommended()` 结果，**非**列表第 0 条；
+      都基于 `sortByDuration(results)` 之后的结果。
+    - **降级**：`results.any { it.degraded }` 为 true 时**不删任何内容**（第 1 行的路线名/路名是核心信息），
+      只裁掉「另有 N 条更慢」给末行提示腾位置；判定口径与 `NotificationHelper` 追加提示的条件一致。
+    - **行数风险**：3 条 = 9 行 + title = 10 行，超展开态常见预算，真机可能被系统截断。
+      若截断：先把 `MAX_NOTIFICATION_ROUTES` 改 2，再把 `NOTIF_ROUTE_LINES` 改 2（退回说明行 + 色带）。
 11. **推荐规则**（`pickRecommended`）：先过滤 `error==null`，再 `minBy(durationSec, 然后 worstStatus 等级)`，等级 畅通0<缓行1<拥堵2<严重拥堵3<未知4。
 
 ---

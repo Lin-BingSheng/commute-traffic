@@ -110,25 +110,33 @@ class TrafficUtilsTest {
     }
 
     // ------------------------------------------------------------------
-    // 通知四槽位（2026-10 改版：每条路线 2 行 + 14 格独立色带）
+    // 通知四槽位（2026-10 三行改版：title 路线名优先 / subText 停用 / 每条路线 3 行）
     // ------------------------------------------------------------------
 
     @Test
     fun buildNotificationContent_twoRoutes_fourSlots() {
         val a = rt("a", "上班走环线", 2760, "缓行", 21200, 0)     // 46 分，无拥堵
-        val b = rt("b", "上班走四环", 3300, "拥堵", 18000, 8000)   // 55 分，堵 8 公里
+        val b = rt(
+            "b", "上班走四环", 3300, "拥堵", 18000, 8000,
+            listOf(CongestedRoad("东四环", 8000))
+        )                                                          // 55 分，堵 8 公里
         val c = TrafficUtils.buildNotificationContent(0, listOf(a, b), "8:05")
-        assertEquals("🟡 46分 · 上班走环线", c.title)
-        assertEquals("上班路况 · 8:05", c.subText)
+        // title 路线名优先：被系统截断时先丢末尾「N分」，路线名留在最前
+        assertEquals("🟡 上班走环线 46分", c.title)
+        // subText 槽位停用（NotificationHelper 不再调 setSubText），恒空串
+        assertEquals("", c.subText)
         // 折叠态只讲「多难受、堵在哪」，不重复 title 的耗时/路线名
         assertEquals("缓行 · 全程21.2公里", c.contentText)
         val expectedBigText = """
-            👉 上班走环线 46分 缓行
+            上班走环线
+            46分 · 缓行
             🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨
-            🔴 上班走四环 55分 拥堵 堵8公里
+            上班走四环  最堵东四环
+            55分 · 拥堵 · 堵8公里
             🟨🟨🟨🟨🟨🟨🟨🟨🟥🟥🟥🟥🟥🟥
         """.trimIndent()
         assertEquals(expectedBigText, c.bigText)
+        assertEquals("2 条 × 3 行 = 6", 6, c.bigText.split("\n").size)
     }
 
     @Test
@@ -156,8 +164,8 @@ class TrafficUtilsTest {
     }
 
     @Test
-    fun buildNotificationContent_threeRoutes_bandOnOwnLine() {
-        // 推荐那条带「最堵{路名}」（取 meters 最大者），每条路线各自一行色带
+    fun buildNotificationContent_threeRoutes_threeLinesEach() {
+        // 每条 3 行：路线名 + 最堵路名 / 耗时 + 状态 + 拥堵 / 14 格色带
         val a = rt(
             "a", "银河SOHO线", 1320, "拥堵", 22000, 3200,
             listOf(CongestedRoad("阜成路", 800), CongestedRoad("西直门北大街", 3000))
@@ -166,77 +174,147 @@ class TrafficUtilsTest {
         val c = rt("c", "望京线", 3240, "拥堵", 20000, 4500, listOf(CongestedRoad("京密路", 4500)))
         val n = TrafficUtils.buildNotificationContent(0, listOf(a, b, c), "08:05")
 
-        assertEquals("🔴 22分 · 银河SOHO线", n.title)
+        assertEquals("🔴 银河SOHO线 22分", n.title)
+        assertEquals("", n.subText)
         assertEquals("拥堵 · 堵3.2公里 · 最堵西直门北大街", n.contentText)
         val expected = """
-            👉 银河SOHO线 22分 拥堵 堵3.2公里 最堵西直门北大街
+            银河SOHO线  最堵西直门北大街
+            22分 · 拥堵 · 堵3.2公里
             🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟥🟥
-            🔴 中关村线 49分 拥堵 堵8.5公里
+            中关村线  最堵中关村大街
+            49分 · 拥堵 · 堵8.5公里
             🟨🟨🟨🟨🟨🟨🟨🟥🟥🟥🟥🟥🟥🟥
-            🔴 望京线 54分 拥堵 堵4.5公里
+            望京线  最堵京密路
+            54分 · 拥堵 · 堵4.5公里
             🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟥🟥🟥
         """.trimIndent()
         assertEquals(expected, n.bigText)
 
         val lines = n.bigText.split("\n")
-        assertEquals("3 条路线 = 6 行", 6, lines.size)
+        assertEquals("3 条路线 = 9 行", 9, lines.size)
+        // 第 1 行不再有状态 emoji（状态由第 2 行文字 + 第 3 行色带表达）
+        assertFalse("第 1 行不应以状态圆点开头", lines[0].startsWith("🔴"))
+        assertTrue("第 1 行用两个空格分隔路线名与「最堵」", lines[0].contains("  "))
+        assertFalse("第 2 行不应重复「最堵」", lines[1].contains("最堵"))
         // 色带行独立、14 格、格子之间无空格（emoji 是代理对，按码点计数）
-        for (i in listOf(1, 3, 5)) {
+        for (i in listOf(2, 5, 8)) {
             val cells = lines[i].codePointCount(0, lines[i].length)
             assertEquals("第 ${i + 1} 行应为 14 格色带", TrafficUtils.NOTIF_BAND_CELLS, cells)
             assertFalse("色带行内不得有空格", lines[i].contains(" "))
         }
         // 色带左端=出发地、右端=目的地：该路线拥堵在末段 -> 红色集中在右端
-        assertTrue("拥堵在末段时色带右端应为红", lines[1].endsWith("🟥🟥"))
+        assertTrue("拥堵在末段时色带右端应为红", lines[2].endsWith("🟥🟥"))
+        assertTrue("色带左端应为出发地侧（缓行=黄）", lines[2].startsWith("🟨"))
     }
 
     @Test
-    fun buildNotificationContent_degraded_omitsWorstRoad() {
-        // 降级时 NotificationHelper 要多占一行提示，故推荐行不带路名（路名只留在 contentText）
+    fun buildNotificationContent_degraded_keepsWorstRoad() {
+        // 降级不再删内容：第 1 行的路线名/路名是核心信息（原来「推荐行去掉路名」的规则已废弃）
         val a = rt(
             "a", "银河SOHO线", 1320, "拥堵", 22000, 3200,
             listOf(CongestedRoad("西直门北大街", 3000))
         ).copy(degraded = true)
         val n = TrafficUtils.buildNotificationContent(0, listOf(a), "08:05")
-        assertEquals("👉 银河SOHO线 22分 拥堵 堵3.2公里", n.bigText.split("\n")[0])
-        assertFalse("降级时 bigText 不应出现路名", n.bigText.contains("最堵"))
-        // 路名信息此时只在折叠态正文（锁屏可见）
+        assertEquals("银河SOHO线  最堵西直门北大街", n.bigText.split("\n")[0])
+        assertTrue("降级时第 1 行仍带路名", n.bigText.contains("最堵"))
+        // 降级提示由 NotificationHelper 追加，纯函数内不出现
+        assertFalse("纯函数不应内嵌降级提示", n.bigText.contains("模拟数据"))
+        // 路名同时留在折叠态正文（锁屏可见）
         assertEquals("拥堵 · 堵3.2公里 · 最堵西直门北大街", n.contentText)
     }
 
     @Test
-    fun buildNotificationContent_singleRoute_twoLines() {
+    fun buildNotificationContent_singleRoute_threeLines() {
         val a = rt("a", "上班走环线", 2760, "缓行", 22000, 0)
         val c = TrafficUtils.buildNotificationContent(0, listOf(a), "8:05")
-        assertEquals("🟡 46分 · 上班走环线", c.title)
+        assertEquals("🟡 上班走环线 46分", c.title)
+        assertEquals("", c.subText)
         assertEquals("缓行 · 全程22公里", c.contentText)
         val expectedBigText = """
-            👉 上班走环线 46分 缓行
+            上班走环线
+            46分 · 缓行
             🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨
         """.trimIndent()
-        assertEquals(expectedBigText, c.bigText)
-        assertEquals("1 条路线 = 说明 + 色带", 2, c.bigText.split("\n").size)
+        assertEquals("无拥堵：第 1 行只有路线名、第 2 行无「堵」", expectedBigText, c.bigText)
+        assertEquals("1 条路线 = 3 行", 3, c.bigText.split("\n").size)
+        assertFalse("无拥堵不应出现「最堵」", c.bigText.contains("最堵"))
     }
 
     @Test
     fun buildNotificationContent_rowBudget() {
-        // 2 条 -> 4 行；4 条 -> 前 3 条各 2 行 + 「另有 1 条更慢」= 7 行
+        // 1/2/3 条 = 3/6/9 行；4 条 = 3×3 + 「另有 1 条更慢」= 10 行（已超展开态预算）
         fun mk(i: Int) = rt("r$i", "路线$i", 1800 + i * 60, "畅通", 20000, 0)
-        val two = TrafficUtils.buildNotificationContent(0, listOf(mk(0), mk(1)), "8:05")
-        assertEquals("2 条 = 4 行", 4, two.bigText.split("\n").size)
+        fun count(n: Int) =
+            TrafficUtils.buildNotificationContent(0, (0 until n).map { mk(it) }, "8:05")
+                .bigText.split("\n").size
+        assertEquals("1 条 = 3 行", 3, count(1))
+        assertEquals("2 条 = 6 行", 6, count(2))
+        assertEquals("3 条 = 9 行", 9, count(3))
 
-        val four = TrafficUtils.buildNotificationContent(0, listOf(mk(0), mk(1), mk(2), mk(3)), "8:05")
+        val four = TrafficUtils.buildNotificationContent(0, (0 until 4).map { mk(it) }, "8:05")
         val fourLines = four.bigText.split("\n")
-        assertEquals("4 条 = 3×2 + 1", 7, fourLines.size)
+        assertEquals("4 条 = 3×3 + 1", 10, fourLines.size)
         assertEquals("另有 1 条更慢", fourLines.last())
         assertFalse("第 4 条不应出现", four.bigText.contains("路线3"))
 
-        // 降级：先裁掉「另有 N 条更慢」
+        // 降级：先裁掉「另有 N 条更慢」（唯一保留的降级裁剪），把行数让给末行提示
         val fourDeg = TrafficUtils.buildNotificationContent(
             0, (0 until 4).map { mk(it).copy(degraded = true) }, "8:05"
         )
-        assertEquals("降级时裁掉截断提示行", 6, fourDeg.bigText.split("\n").size)
+        assertEquals("降级时裁掉截断提示行", 9, fourDeg.bigText.split("\n").size)
         assertFalse("降级时不应出现「另有」", fourDeg.bigText.contains("另有"))
+    }
+
+    @Test
+    fun buildNotificationContent_twoLineMode_switch() {
+        // NOTIF_ROUTE_LINES 改 2 时的退版行为（本测直接传 routeLines=2 验证）
+        val a = rt("a", "上班走环线", 2760, "缓行", 21200, 0)
+        val b = rt(
+            "b", "上班走四环", 3300, "拥堵", 18000, 8000,
+            listOf(CongestedRoad("东四环", 8000))
+        )
+        val c = TrafficUtils.buildNotificationContent(0, listOf(a, b), "8:05", routeLines = 2)
+        val expected = """
+            🟡 上班走环线 46分 缓行
+            🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨
+            🔴 上班走四环 55分 拥堵 堵8公里 最堵东四环
+            🟨🟨🟨🟨🟨🟨🟨🟨🟥🟥🟥🟥🟥🟥
+        """.trimIndent()
+        assertEquals(expected, c.bigText)
+        assertEquals("2 条 × 2 行 = 4", 4, c.bigText.split("\n").size)
+        // 默认仍是每条 3 行
+        assertEquals(3, TrafficUtils.NOTIF_ROUTE_LINES)
+    }
+
+    @Test
+    fun buildNotificationContent_longRoadName_truncatedToSixChars() {
+        // 银河SOHO线(5 宽) + 1 + 最堵(2) + 13 字路名 = 21 > 18 -> 路名截前 6 字 + …
+        val long = rt(
+            "a", "银河SOHO线", 1380, "严重拥堵", 22000, 8000,
+            listOf(CongestedRoad("京通快速路辅路建国门内大街", 8000))
+        )
+        assertEquals(
+            "超宽应截断（避免折行吃掉行数预算）",
+            "银河SOHO线  最堵京通快速路辅…",
+            TrafficUtils.buildNotificationContent(0, listOf(long), "08:05").bigText.split("\n")[0]
+        )
+        // 14 宽（5 + 1 + 2 + 6）= 未超预算 -> 路名完整
+        val ok = rt(
+            "b", "银河SOHO线", 1380, "严重拥堵", 22000, 8000,
+            listOf(CongestedRoad("建国门内大街", 8000))
+        )
+        assertEquals(
+            "未超预算不得截断",
+            "银河SOHO线  最堵建国门内大街",
+            TrafficUtils.buildNotificationContent(0, listOf(ok), "08:05").bigText.split("\n")[0]
+        )
+        // 路线名本身超长时不主动截断（只截路名）
+        val longName = rt("c", "一二三四五六七八九十壹贰叁", 1380, "严重拥堵", 22000, 0)
+        assertEquals(
+            "路线名全名保留（不主动截断）",
+            "一二三四五六七八九十壹贰叁",
+            TrafficUtils.buildNotificationContent(0, listOf(longName), "08:05").bigText.split("\n")[0]
+        )
     }
 
     @Test
@@ -244,7 +322,7 @@ class TrafficUtilsTest {
         val err = RouteTraffic(route = route("e", "走环线"), error = "获取失败")
         val c = TrafficUtils.buildNotificationContent(0, listOf(err), "8:05")
         assertEquals("⚪ 上班路况", c.title)
-        assertEquals("8:05", c.subText)
+        assertEquals("subText 槽位已停用，恒空串", "", c.subText)
         assertEquals("路况没取到，点开重试", c.contentText)
         assertEquals("⚪ 路况没取到，点开重试", c.bigText)
     }
@@ -256,26 +334,30 @@ class TrafficUtilsTest {
         val c = TrafficUtils.buildNotificationContent(0, listOf(ok, bad), "8:05")
         assertEquals("缓行 · 全程21.2公里", c.contentText)
         val expectedBigText = """
-            👉 上班走环线 46分 缓行
+            上班走环线
+            46分 · 缓行
             🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨
             ⚪ 上班走四环 没取到
         """.trimIndent()
         assertEquals(expectedBigText, c.bigText)
-        // 失败行不画色带（画一条空白带会被误读成"全程未知"）
+        // 失败行只占 1 行、不画色带（画一条空白带会被误读成"全程未知"）
+        assertEquals("成功 3 行 + 失败 1 行 = 4", 4, c.bigText.split("\n").size)
         assertFalse("失败行不应画色带", c.bigText.split("\n").last().contains("⬜"))
     }
 
     @Test
-    fun buildNotificationContent_sortsByDuration_soRecommendedIsFirst() {
-        // 录入顺序：最慢的排第一；展开态应把推荐放第 1 行、路线按耗时升序
+    fun buildNotificationContent_sortsByDuration_soFastestIsFirst() {
+        // 录入顺序：最慢的排第一；展开态应按耗时升序、「最快那条」自然落在最前（无推荐箭头标识）
         val slow = rt("slow", "上班走五环", 3600, "严重拥堵", 20000, 12500)
         val fast = rt("fast", "上班走环线", 2760, "缓行", 21200, 0)
         val c = TrafficUtils.buildNotificationContent(0, listOf(slow, fast), "8:05")
-        assertEquals("🟡 46分 · 上班走环线", c.title)
+        assertEquals("🟡 上班走环线 46分", c.title)
         val lines = c.bigText.split("\n")
-        assertEquals(4, lines.size)
-        assertTrue(lines[0].startsWith("👉 上班走环线 46分"))
-        assertTrue(lines[2].startsWith("🔴 上班走五环 60分"))
+        assertEquals(6, lines.size)
+        assertEquals("上班走环线", lines[0])
+        assertEquals("46分 · 缓行", lines[1])
+        assertEquals("上班走五环", lines[3])
+        assertEquals("60分 · 严重拥堵 · 堵12.5公里", lines[4])
     }
 
     @Test
@@ -285,18 +367,25 @@ class TrafficUtilsTest {
         }
         val c = TrafficUtils.buildNotificationContent(0, routes, "8:05")
         val lines = c.bigText.split("\n")
-        // 3 条路线 × 2 行 + 1 行「另有 N 条更慢」
-        assertEquals(7, lines.size)
-        assertEquals("另有 4 条更慢", lines[6])
-        assertTrue(lines[4].contains("路线2"))
+        // 3 条路线 × 3 行 + 1 行「另有 N 条更慢」
+        assertEquals(10, lines.size)
+        assertEquals("另有 4 条更慢", lines[9])
+        assertEquals("路线2", lines[6])
         assertFalse(c.bigText.contains("路线3"))
     }
 
     @Test
     fun buildNotificationContent_homeDirection_label() {
+        // 方向只影响「全部失败」时的 title；正常情况下 title 是路线名优先
         val a = rt("a", "下班走环线", 2760, "缓行", 21200, 0)
         val c = TrafficUtils.buildNotificationContent(1, listOf(a), "18:30")
-        assertEquals("下班路况 · 18:30", c.subText)
+        assertEquals("🟡 下班走环线 46分", c.title)
+        assertEquals("subText 不再显示方向/时间", "", c.subText)
+        val err = RouteTraffic(route = route("e", "下班走环线"), error = "获取失败")
+        assertEquals(
+            "⚪ 下班路况",
+            TrafficUtils.buildNotificationContent(1, listOf(err), "18:30").title
+        )
     }
 
     @Test

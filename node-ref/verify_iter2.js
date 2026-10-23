@@ -91,34 +91,42 @@ check('C1', '推荐不在第 0 位（最短耗时排在第 2 位）→ contentTe
   eq(rec.route.name, '上班走环线', 'pickRecommended 应选耗时最短的第 2 位');
 
   const c = buildNotificationContent(DIR_WORK, list, '8:05');
-  eq(c.title, '🟡 46分 · 上班走环线', 'title');
+  eq(c.title, '🟡 上班走环线 46分', 'title（路线名优先）');
+  eq(c.subText, '', 'subText 槽位停用（恒空串）');
   eq(c.contentText, '缓行 · 堵3.2公里 · 最堵西三环', 'contentText 应取推荐那条，且不重复 title');
   const lines = c.bigText.split('\n');
-  eq(lines.length, 6, 'bigText 行数（3 条 × (说明 + 色带)）');
-  eq(lines[0], '👉 上班走环线 46分 缓行 堵3.2公里 最堵西三环', '第1行=推荐行（👉 代替状态圆点）');
-  eq(lines[1], '🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨', '第2行=推荐那条的色带');
-  eq(lines[2], '🔴 上班走四环 55分 拥堵 堵8公里', '第3行=55分那条');
-  eq(lines[3], '🟨🟨🟨🟨🟨🟨🟨🟨🟥🟥🟥🟥🟥🟥', '第4行=55分那条的色带');
-  eq(lines[4], '🔴 上班走五环 60分 严重拥堵 堵12.5公里', '第5行=最慢那条');
-  eq(lines[5], '🟨🟨🟨🟨🟨🟥🟥🟥🟥🟥🟥🟥🟥🟥', '第6行=最慢那条的色带');
-  // 排序不变量：说明行的耗时严格升序
-  const durs = [lines[0], lines[2], lines[4]].map((l) => parseInt(l.split(' ')[2], 10));
+  eq(lines.length, 9, 'bigText 行数（3 条 × 3 行）');
+  eq(lines[0], '上班走环线  最堵西三环', '第1行=路线名 + 两个空格 + 最堵路名');
+  eq(lines[1], '46分 · 缓行 · 堵3.2公里', '第2行=耗时 + 状态 + 拥堵里程');
+  eq(lines[2], '🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨', '第3行=推荐那条的色带');
+  eq(lines[3], '上班走四环  最堵东四环', '第4行=55分那条');
+  eq(lines[4], '55分 · 拥堵 · 堵8公里', '第5行=55分那条耗时行');
+  eq(lines[5], '🟨🟨🟨🟨🟨🟨🟨🟨🟥🟥🟥🟥🟥🟥', '第6行=55分那条的色带');
+  eq(lines[6], '上班走五环  最堵北五环', '第7行=最慢那条');
+  eq(lines[7], '60分 · 严重拥堵 · 堵12.5公里', '第8行=最慢那条耗时行');
+  eq(lines[8], '🟨🟨🟨🟨🟨🟥🟥🟥🟥🟥🟥🟥🟥🟥', '第9行=最慢那条的色带');
+  // 排序不变量：耗时行的耗时严格升序
+  const durs = [lines[1], lines[4], lines[7]].map((l) => parseInt(l.split('分')[0], 10));
   eq(durs.join(','), '46,55,60', '路线行耗时升序');
-  // 路线名在展开态里只出现一次（旧的「结论行 + 路线行」重复已消除）
+  // 路线名在展开态里只出现一次（第 1 行；旧的「结论行 + 路线行」重复已消除）
   eq(c.bigText.split('上班走环线').length - 1, 1, '推荐路线名在 bigText 中只应出现 1 次');
-  return '6 行、耗时升序、推荐置顶';
+  // 「推荐」标识已取消：整段不得出现 👉
+  assert(!c.bigText.includes('👉'), 'bigText 不应再有 👉 推荐标识');
+  return '9 行、耗时升序、推荐（第一条）无特殊标识';
 });
 
 check('C2', '推荐在第 0 位（对照组）→ 同格式', () => {
   const a = T('上班走环线', 2760, '缓行', 21200, 3200, '西三环');
   const b = T('上班走四环', 3300, '拥堵', 18000, 8000, '东四环');
   const c = buildNotificationContent(DIR_WORK, [a, b], '8:05');
-  eq(c.title, '🟡 46分 · 上班走环线', 'title');
+  eq(c.title, '🟡 上班走环线 46分', 'title');
   eq(c.contentText, '缓行 · 堵3.2公里 · 最堵西三环', 'contentText');
   eq(c.bigText,
-    '👉 上班走环线 46分 缓行 堵3.2公里 最堵西三环\n' +
+    '上班走环线  最堵西三环\n' +
+    '46分 · 缓行 · 堵3.2公里\n' +
     '🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨\n' +
-    '🔴 上班走四环 55分 拥堵 堵8公里\n' +
+    '上班走四环  最堵东四环\n' +
+    '55分 · 拥堵 · 堵8公里\n' +
     '🟨🟨🟨🟨🟨🟨🟨🟨🟥🟥🟥🟥🟥🟥', 'bigText');
   return '与 C1 结论一致';
 });
@@ -238,21 +246,22 @@ console.log('\n── 三、通知四槽位（V1/V2/V5/降级/超长名）──
 check('C10', '全部路线 error → 四槽位 = V5 逐字串', () => {
   const c = buildNotificationContent(DIR_WORK, [ERR('走环线'), ERR('走四环')], '8:05');
   eq(c.title, '⚪ 上班路况', 'V5 title');
-  eq(c.subText, '8:05', 'V5 subText');
+  eq(c.subText, '', 'V5 subText（槽位停用，恒空串）');
   eq(c.contentText, '路况没取到，点开重试', 'V5 contentText');
   eq(c.bigText, '⚪ 路况没取到，点开重试', 'V5 bigText');
   return '四槽位逐字一致';
 });
 
-check('C11', '单条路线 → 说明 + 色带 2 行（V2）', () => {
+check('C11', '单条路线 → 名 / 耗时 / 色带 3 行（V2）', () => {
   const a = T('上班走环线', 2760, '缓行', 22000, 0);
   const c = buildNotificationContent(DIR_WORK, [a], '8:05');
-  eq(c.title, '🟡 46分 · 上班走环线', 'V2 title');
+  eq(c.title, '🟡 上班走环线 46分', 'V2 title');
   eq(c.contentText, '缓行 · 全程22公里', 'V2 contentText（无拥堵 -> 状态词 + 全程里程）');
   eq(c.bigText,
-    '👉 上班走环线 46分 缓行\n' +
-    '🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨', 'V2 bigText');
-  eq(c.bigText.split('\n').length, 2, '单条路线 = 2 行');
+    '上班走环线\n' +
+    '46分 · 缓行\n' +
+    '🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨', 'V2 bigText（无拥堵：第1行只有路线名、第2行无「堵」）');
+  eq(c.bigText.split('\n').length, 3, '单条路线 = 3 行');
   return '四槽位逐字一致';
 });
 
@@ -262,9 +271,10 @@ check('C12', 'congestedMeters=0（全畅通）→ 全文不出现「堵」字', 
   assert(!c.bigText.includes('堵'), 'bigText 不应含“堵”：' + c.bigText);
   assert(!c.contentText.includes('堵'), 'contentText 不应含“堵”');
   eq(c.contentText, '顺畅 · 全程22公里', '无拥堵 contentText=状态词+全程里程');
-  eq(c.bigText.split('\n')[0], '👉 上班走环线 46分 顺畅', '畅通 -> label 顺畅');
+  eq(c.bigText.split('\n')[0], '上班走环线', '无拥堵时第 1 行只有路线名（不拼「最堵」）');
+  eq(c.bigText.split('\n')[1], '46分 · 顺畅', '畅通 -> label 顺畅');
   // 色带仍然要画（可能是全绿）
-  eq(c.bigText.split('\n')[1], '🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩', '无拥堵也要画色带');
+  eq(c.bigText.split('\n')[2], '🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩', '无拥堵也要画色带');
   return '无「堵」字，色带仍画';
 });
 
@@ -274,23 +284,28 @@ check('C13', '失败路线排最后、不画色带；contentText 只反映推荐
   const c1 = buildNotificationContent(DIR_WORK, [ok1, bad], '8:05');
   eq(c1.contentText, '缓行 · 堵3.2公里 · 最堵西直门北大街', '折叠态只讲推荐那条');
   eq(c1.bigText,
-    '👉 上班走环线 46分 缓行 堵3.2公里 最堵西直门北大街\n' +
+    '上班走环线  最堵西直门北大街\n' +
+    '46分 · 缓行 · 堵3.2公里\n' +
     '🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨\n' +
     '⚪ 上班走四环 没取到', 'bigText 失败行在最后');
   const lines = c1.bigText.split('\n');
-  assert(!/🟥|🟨|🟩|⬜/.test(lines[2]), '失败行不应画色带：' + lines[2]);
-  return '失败行置底、无 emoji 色带';
+  eq(lines.length, 4, '成功那条 3 行 + 失败那条 1 行');
+  assert(!/🟥|🟨|🟩|⬜/.test(lines[3]), '失败行不应画色带：' + lines[3]);
+  return '失败行置底、只占 1 行、无 emoji 色带';
 });
 
-check('C14', '超长路线名（13 字）→ shortName 截断；title 长度', () => {
+check('C14', '超长路线名（13 字）→ title 用**全名**（不主动截断）；bigText 也不截', () => {
   const s13 = '一二三四五六七八九十壹贰叁'; // 13 字
-  eq(shortName(s13), '一二三四五六七八九十壹…', '13 字应截为前 11 字 + …');
+  eq(shortName(s13), '一二三四五六七八九十壹…', 'shortName 自身规则不变');
   const a = T(s13, 2760, '缓行', 22000, 0);
   const c = buildNotificationContent(DIR_WORK, [a], '8:05');
-  eq(c.title, '🟡 46分 · ' + shortName(s13), 'title 截断');
-  // contentText 不再含路线名，故不受名字长度影响
+  eq(c.title, '🟡 ' + s13 + ' 46分', 'title 用全名（路线名优先，被系统截断的是末尾耗时）');
+  assert(c.title.includes(s13), 'title 不应主动截断路线名');
+  assert(!c.title.includes('…'), 'title 不应出现省略号');
+  eq(c.bigText.split('\n')[0], s13, 'bigText 第 1 行也是全名');
+  // contentText 不含路线名，故不受名字长度影响
   assert(!c.contentText.includes(s13), 'contentText 不应再出现路线名');
-  return `shortName='${shortName(s13)}'（${shortName(s13).length} 码元）；title='${c.title}'（${c.title.length} 码元）`;
+  return `title='${c.title}'（${[...c.title].length} 码点），路线名全名保留`;
 });
 
 // ===========================================================================
@@ -337,16 +352,19 @@ check('C17', 'V1/V3 逐字对照 contract §7.2（并直接读文档，抓文档
   const v3 = buildNotificationContent(DIR_WORK, [ring, fourRing, fiveRing], '08:05');
 
   const DOC = {
-    'V1.title': ['🟡 46分 · 上班走环线', v1.title],
-    'V1.subText': ['上班路况 · 08:05', v1.subText],
+    'V1.title': ['🟡 上班走环线 46分', v1.title],
+    'V1.subText': ['', v1.subText],
     'V1.contentText': ['缓行 · 堵3.2公里 · 最堵西三环', v1.contentText],
-    'V1.bigText.line1': ['👉 上班走环线 46分 缓行 堵3.2公里 最堵西三环', v1.bigText.split('\n')[0]],
-    'V1.bigText.line2': ['🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨', v1.bigText.split('\n')[1]],
-    'V1.bigText.line3': ['🔴 上班走四环 55分 拥堵 堵8公里', v1.bigText.split('\n')[2]],
-    'V1.bigText.line4': ['🟨🟨🟨🟨🟨🟨🟨🟨🟥🟥🟥🟥🟥🟥', v1.bigText.split('\n')[3]],
+    'V1.bigText.line1': ['上班走环线  最堵西三环', v1.bigText.split('\n')[0]],
+    'V1.bigText.line2': ['46分 · 缓行 · 堵3.2公里', v1.bigText.split('\n')[1]],
+    'V1.bigText.line3': ['🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨', v1.bigText.split('\n')[2]],
+    'V1.bigText.line4': ['上班走四环  最堵东四环', v1.bigText.split('\n')[3]],
+    'V1.bigText.line5': ['55分 · 拥堵 · 堵8公里', v1.bigText.split('\n')[4]],
+    'V1.bigText.line6': ['🟨🟨🟨🟨🟨🟨🟨🟨🟥🟥🟥🟥🟥🟥', v1.bigText.split('\n')[5]],
     'V3.contentText': ['缓行 · 堵3.2公里 · 最堵西三环', v3.contentText],
-    'V3.bigText.line5': ['🔴 上班走五环 60分 严重拥堵 堵12.5公里', v3.bigText.split('\n')[4]],
-    'V3.bigText.line6': ['🟨🟨🟨🟨🟨🟥🟥🟥🟥🟥🟥🟥🟥🟥', v3.bigText.split('\n')[5]],
+    'V3.bigText.line7': ['上班走五环  最堵北五环', v3.bigText.split('\n')[6]],
+    'V3.bigText.line8': ['60分 · 严重拥堵 · 堵12.5公里', v3.bigText.split('\n')[7]],
+    'V3.bigText.line9': ['🟨🟨🟨🟨🟨🟥🟥🟥🟥🟥🟥🟥🟥🟥', v3.bigText.split('\n')[8]],
   };
   const diffs = [];
   for (const k of Object.keys(DOC)) {
@@ -361,11 +379,14 @@ check('C17', 'V1/V3 逐字对照 contract §7.2（并直接读文档，抓文档
   const ct = read('./contract.md');
   const doc = read('../docs/notification-redesign.md');
   const wantLines = [
-    '👉 上班走环线 46分 缓行 堵3.2公里 最堵西三环',
+    '上班走环线  最堵西三环',
+    '46分 · 缓行 · 堵3.2公里',
     '🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨',
-    '🔴 上班走四环 55分 拥堵 堵8公里',
+    '上班走四环  最堵东四环',
+    '55分 · 拥堵 · 堵8公里',
     '🟨🟨🟨🟨🟨🟨🟨🟨🟥🟥🟥🟥🟥🟥',
-    '🔴 上班走五环 60分 严重拥堵 堵12.5公里',
+    '上班走五环  最堵北五环',
+    '60分 · 严重拥堵 · 堵12.5公里',
     '🟨🟨🟨🟨🟨🟥🟥🟥🟥🟥🟥🟥🟥🟥',
   ];
   const docProblems = [];
@@ -380,6 +401,9 @@ check('C17', 'V1/V3 逐字对照 contract §7.2（并直接读文档，抓文档
     if (s.includes('› 备选【')) docProblems.push(`${n} 仍有旧格式「› 备选【」行`);
     // (b) 格数说明必须已更新为 14 格
     if (!s.includes('14 格')) docProblems.push(`${n} 未说明 14 格色带`);
+    // (c) 三行改版的口径必须写进文档（路线名优先 + 每条 3 行）
+    if (!s.includes('路线名优先')) docProblems.push(`${n} 未说明「路线名优先」`);
+    if (!s.includes('每条路线 3 行') && !s.includes('每条 3 行')) docProblems.push(`${n} 未说明「每条路线 3 行」`);
   }
   if (!ct.includes('worstCongestedRoad')) docProblems.push('contract 未记录 worstCongestedRoad');
   if (docProblems.length) throw new Error('文档漂移:\n - ' + docProblems.join('\n - '));
@@ -391,39 +415,42 @@ check('C18', 'V2/V5/V8 逐字对照（contract §7.2 / 设计稿 §9）', () => 
   const v5 = buildNotificationContent(DIR_WORK, [ERR('走环线')], '08:05');
   const longName = '上班走京通快速转东四环避开国贸';
   const v8 = buildNotificationContent(DIR_WORK, [T(longName, 2760, '缓行', 22000, 0)], '08:05');
-  eq(v2.title, '🟡 46分 · 上班走环线', 'V2.title');
-  eq(v2.subText, '上班路况 · 08:05', 'V2.subText');
+  eq(v2.title, '🟡 上班走环线 46分', 'V2.title');
+  eq(v2.subText, '', 'V2.subText（槽位停用）');
   eq(v2.contentText, '缓行 · 全程22公里', 'V2.contentText');
   eq(v2.bigText,
-    '👉 上班走环线 46分 缓行\n' +
+    '上班走环线\n' +
+    '46分 · 缓行\n' +
     '🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨', 'V2.bigText');
   eq(v5.title, '⚪ 上班路况', 'V5.title');
-  eq(v5.subText, '08:05', 'V5.subText');
+  eq(v5.subText, '', 'V5.subText（槽位停用）');
   eq(v5.contentText, '路况没取到，点开重试', 'V5.contentText');
   eq(v5.bigText, '⚪ 路况没取到，点开重试', 'V5.bigText');
-  eq(v8.title, '🟡 46分 · 上班走京通快速转东四环…', 'V8.title（取前 11 字 + …）');
-  assert(v8.bigText.split('\n')[0].includes(longName), 'V8 bigText 应用全名（不截断）');
-  eq(v8.contentText, '缓行 · 全程22公里', 'V8.contentText（不再含路线名）');
-  // 设计稿里的 V8 两行必须与实现一致
+  eq(v8.title, '🟡 ' + longName + ' 46分', 'V8.title（路线名全名，不主动截断）');
+  assert(v8.bigText.split('\n')[0].includes(longName), 'V8 bigText 用全名（不截断）');
+  eq(v8.contentText, '缓行 · 全程22公里', 'V8.contentText（不含路线名）');
+  // 设计稿里的 V8 三行必须与实现一致
   const doc = read('../docs/notification-redesign.md');
   for (const line of v8.bigText.split('\n')) {
     assert(doc.split('\n').includes(line), '设计稿 V8 缺行：' + JSON.stringify(line));
   }
-  return 'V2/V5/V8 一致（title 截断、bigText 全名）';
+  return 'V2/V5/V8 一致（title 用全名、bigText 三行）';
 });
 
-check('C28', 'V4（某条失败）逐字对照', () => {
+check('C28', 'V4（某条失败）逐字对照：失败行只占 1 行', () => {
   const ring = T('上班走环线', 2760, '缓行', 21200, 3200, '西三环');
   const v4 = buildNotificationContent(DIR_WORK, [ring, ERR('上班走四环')], '08:05');
   eq(v4.contentText, '缓行 · 堵3.2公里 · 最堵西三环', 'V4.contentText（只说推荐那条）');
   eq(v4.bigText,
-    '👉 上班走环线 46分 缓行 堵3.2公里 最堵西三环\n' +
+    '上班走环线  最堵西三环\n' +
+    '46分 · 缓行 · 堵3.2公里\n' +
     '🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨\n' +
     '⚪ 上班走四环 没取到', 'V4.bigText');
+  eq(v4.bigText.split('\n').length, 4, '成功 3 行 + 失败 1 行 = 4');
   return '一致';
 });
 
-check('C29', 'V6（降级）四槽位：标题前缀 ⚠️ + 推荐行去掉路名 + bigText 末行追加 degraded_hint', () => {
+check('C29', 'V6（降级）：标题前缀 ⚠️ + 第 1 行路名保留 + 末行追加 degraded_hint', () => {
   const strings = read('../app/src/main/res/values/strings.xml');
   const m = strings.match(/<string name="degraded_hint">([^<]+)<\/string>/);
   assert(m, '未找到 R.string.degraded_hint');
@@ -442,24 +469,27 @@ check('C29', 'V6（降级）四槽位：标题前缀 ⚠️ + 推荐行去掉路
   // 按 NotificationHelper.kt 源码语义模拟展示层加工（Kotlin 本机无法运行）
   const title = '⚠️' + base.title;
   const bigText = base.bigText + '\n' + hint;
-  eq(title, '⚠️🟡 46分 · 上班走环线', 'V6.title');
+  eq(title, '⚠️🟡 上班走环线 46分', 'V6.title');
   const lines = bigText.split('\n');
-  eq(lines[0], '👉 上班走环线 46分 缓行 堵3.2公里', 'V6 推荐行（降级时去掉路名）');
-  assert(!lines[0].includes('最堵'), 'V6 降级时推荐行不得带路名');
+  // 降级不再删任何内容：第 1 行的路线名/路名是核心信息
+  eq(lines[0], '上班走环线  最堵西三环', 'V6 第 1 行（降级也保留路名）');
+  assert(lines[0].includes('最堵'), 'V6 降级时第 1 行仍要带路名');
   eq(lines[lines.length - 1], hint, 'V6 末行 = degraded_hint（与 strings.xml 逐字一致）');
-  // 路名只留在 contentText（锁屏仍可见）
+  eq(lines.length, 6 + 1, '2 条 × 3 行 + 1 行降级提示');
+  // 路名同时留在 contentText（锁屏仍可见）
   eq(base.contentText, '缓行 · 堵3.2公里 · 最堵西三环', 'V6 contentText 仍带路名');
-  return '标题前缀 ⚠️、推荐行无路名、末行降级；hint=' + JSON.stringify(hint);
+  return '标题前缀 ⚠️、路名保留、末行降级；hint=' + JSON.stringify(hint);
 });
 
 check('C30', 'V7（状态未知）逐字对照', () => {
   const unknown = T('上班走环线', 2760, '未知', 21200, 0);
   const v7 = buildNotificationContent(DIR_WORK, [unknown, T('上班走四环', 3300, '拥堵', 18000, 8000, '东四环')], '08:05');
-  eq(v7.title, '⚪ 46分 · 上班走环线', 'V7.title');
+  eq(v7.title, '⚪ 上班走环线 46分', 'V7.title');
   eq(v7.contentText, '未知 · 全程21.2公里', 'V7.contentText');
-  eq(v7.bigText.split('\n')[0], '👉 上班走环线 46分 未知', 'V7 bigText 首行');
-  eq(v7.bigText.split('\n')[1], '⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜', 'V7 未知 -> 整条灰带');
-  assert(!v7.bigText.split('\n')[0].includes('堵'), 'V7 未知条不应显示“堵”');
+  eq(v7.bigText.split('\n')[0], '上班走环线', 'V7 bigText 首行（无拥堵 -> 只有路线名）');
+  eq(v7.bigText.split('\n')[1], '46分 · 未知', 'V7 bigText 第 2 行');
+  eq(v7.bigText.split('\n')[2], '⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜', 'V7 未知 -> 整条灰带');
+  assert(!v7.bigText.split('\n')[1].includes('堵'), 'V7 未知条不应显示“堵”');
   return '一致';
 });
 
@@ -487,7 +517,7 @@ const KT_AMAP = '../app/src/main/java/com/example/commutetraffic/net/AmapClient.
 const KT_MODELS = '../app/src/main/java/com/example/commutetraffic/model/Models.kt';
 const KT_RD = '../app/src/main/java/com/example/commutetraffic/RouteDetailActivity.kt';
 
-check('C19', 'Kotlin 单测期望 bigText = JS 镜像输出（逐字）；推荐行 👉 起头；色带行独立且 14 格', () => {
+check('C19', 'Kotlin 单测期望 bigText = JS 镜像输出（逐字）；第 1 行「名 + 两空格 + 最堵路名」；色带独立 14 格', () => {
   const ktTest = read('../app/src/test/java/com/example/commutetraffic/util/TrafficUtilsTest.kt');
   const fnIdx = ktTest.indexOf('fun buildNotificationContent_twoRoutes_fourSlots');
   assert(fnIdx > 0, '未找到 buildNotificationContent_twoRoutes_fourSlots 单测');
@@ -501,91 +531,110 @@ check('C19', 'Kotlin 单测期望 bigText = JS 镜像输出（逐字）；推荐
   const indent = Math.min(...indents);
   const ktExpected = rawLines.map((l) => l.slice(indent)).join('\n');
 
-  // 与 Kotlin 单测同夹具：推荐 46分 缓行 无拥堵；备选 55分 拥堵 堵8公里
+  // 与 Kotlin 单测同夹具：46分 缓行 无拥堵；备选 55分 拥堵 堵8公里
   const actual = buildNotificationContent(DIR_WORK, [
     T('上班走环线', 2760, '缓行', 21200, 0),
     T('上班走四环', 3300, '拥堵', 18000, 8000, '东四环'),
   ], '8:05').bigText;
   eq(ktExpected, actual, 'Kotlin 单测期望 bigText ≠ JS 镜像实现输出（两侧有一侧过时）');
 
-  // 推荐行以 👉 起头（并代替状态圆点）
   const lines = actual.split('\n');
-  assert(lines[0].startsWith('👉 '), 'bigText 首行应以「👉 」开头，实际=' + JSON.stringify(lines[0]));
-  assert(!/^👉 [🟢🟡🔴⚪]/u.test(lines[0]), '推荐行不应在 👉 后再放状态圆点（行首两个 emoji 挤宽度）');
+  eq(lines.length, 6, '2 条 × 3 行');
+  // 第 1 行：无拥堵时只有路线名（不带任何前缀 / 状态 emoji）
+  eq(lines[0], '上班走环线', '第 1 行（无拥堵）= 只有路线名');
+  assert(!/^[🟢🟡🔴⚪]/u.test(lines[0]), '第 1 行不应以状态圆点开头');
+  // 有拥堵那条：路线名 + 两个空格 + 最堵路名
+  assert(lines[3].includes('  最堵'), '第 4 行应为「名 + 两个空格 + 最堵路名」，实际=' + JSON.stringify(lines[3]));
+  assert(!/^[🟢🟡🔴⚪]/u.test(lines[3]), '第 4 行不应以状态圆点开头');
+  // 第 2 行：耗时 · 状态 · 拥堵；不再有「最堵」
+  assert(lines[1].includes('分 · '), '第 2 行应为「N分 · 状态」：' + JSON.stringify(lines[1]));
+  assert(!lines[1].includes('最堵'), '第 2 行不应重复「最堵」');
   // 色带独立成行：方块之间不得有空格；必须 14 格
-  const bandLine = lines[1];
+  const bandLine = lines[2];
   assert(/^[🟩🟨🟥⬜]+$/u.test(bandLine), '色带行必须是连续方块、不含空格：' + JSON.stringify(bandLine));
   eq([...bandLine].length, 14, '通知色带格数');
   eq([...bandLine].length, I.NOTIF_BAND_CELLS, '色带格数应等于 NOTIF_BAND_CELLS');
 
   // 四边一致：Kotlin / JS 镜像 / contract / 设计稿 都要出现同一新格式
   const quad = [
-    ['Kotlin TrafficUtils.kt', read(KT).includes('👉 ')],
-    ['JS index.js', read('./index.js').includes("'👉 '")],
-    ['contract.md', read('./contract.md').includes('👉 {全名} {durationMin}分')],
-    ['docs/notification-redesign.md', read('../docs/notification-redesign.md').includes('👉 上班走环线 46分')],
+    ['Kotlin TrafficUtils.kt', read(KT).includes('  最堵')],
+    ['JS index.js', read('./index.js').includes('  最堵')],
+    ['contract.md', read('./contract.md').includes('上班走环线  最堵西三环')],
+    ['docs/notification-redesign.md', read('../docs/notification-redesign.md').includes('上班走环线  最堵西三环')],
   ];
   const missing = quad.filter(([, okFlag]) => !okFlag).map(([n]) => n);
   eq(missing.length, 0, '以下文件未同步为新格式：' + missing.join(' / '));
   assert(!ktTest.includes('\u3000'), 'Kotlin 单测中不应残留 U+3000');
-  return 'Kotlin/JS 期望逐字一致；👉 推荐行；14 格独立色带；四边一致';
+  // 「推荐」标识必须绝迹（三个源文件）
+  for (const [n, src] of [['Kotlin', read(KT)], ['JS', read('./index.js')], ['Kotlin 单测', ktTest]]) {
+    assert(!src.includes('👉'), `${n} 仍残留 👉 推荐标识`);
+  }
+  return 'Kotlin/JS 期望逐字一致；名+最堵首行；14 格独立色带；四边一致；👉 绝迹';
 });
 
-check('C20', '每条路线 2 行（说明 + 14 格色带）；错误行无色带；全文无 U+3000', () => {
+check('C20', '每条路线 3 行（名 / 耗时 / 14 格色带）；错误行只 1 行；全文无 U+3000', () => {
   const a = T('上班走环线', 2760, '缓行', 21200, 3200, '西三环');
   const b = T('上班走四环', 3300, '拥堵', 18000, 8000, '东四环');
   const c = T('上班走六环', 3000, '拥堵', 30000, 5000, '南六环');
   const r = buildNotificationContent(DIR_WORK, [a, b, c], '8:05');
   const lines = r.bigText.split('\n');
-  eq(lines.length, 6, 'bigText 行数（3 条 × (说明 + 色带)）');
+  eq(lines.length, 9, 'bigText 行数（3 条 × 3 行）');
 
-  // 1) 说明行：推荐行 👉 起头，其余状态圆点起头；不得有行首空白
-  for (let i = 0; i < lines.length; i += 2) {
+  // 1) 名行：不得以空白/emoji 开头，必须含路线名
+  for (let i = 0; i < lines.length; i += 3) {
     const ln = lines[i];
     const no = i + 1;
     assert(!/^\s/u.test(ln), `第 ${no} 行不得以空白开头`);
-    if (i === 0) {
-      assert(ln.startsWith('👉 '), `第 ${no} 行应为推荐行（👉 起头）：${JSON.stringify(ln)}`);
-    } else {
-      assert(['🟢', '🟡', '🔴', '⚪'].includes(ln.slice(0, 2)), `第 ${no} 行应以状态圆点开头：${JSON.stringify(ln)}`);
-    }
-    assert(ln.includes('分'), `第 ${no} 行应含耗时：${JSON.stringify(ln)}`);
+    assert(!/^[🟢🟡🔴⚪👉]/u.test(ln), `第 ${no} 行不应以状态 emoji 开头：${JSON.stringify(ln)}`);
+    assert(ln.includes('  最堵'), `第 ${no} 行应为「名  最堵路名」：${JSON.stringify(ln)}`);
   }
-  // 2) 色带行：紧跟说明行、14 格、连续无空格
-  for (let i = 1; i < lines.length; i += 2) {
+  // 2) 耗时行：含「分 · 」，且不重复「最堵」
+  for (let i = 1; i < lines.length; i += 3) {
+    assert(lines[i].includes('分 · '), `第 ${i + 1} 行应含「N分 · 状态」：${JSON.stringify(lines[i])}`);
+    assert(!lines[i].includes('最堵'), `第 ${i + 1} 行不应重复「最堵」：${JSON.stringify(lines[i])}`);
+  }
+  // 3) 色带行：14 格、连续无空格
+  for (let i = 2; i < lines.length; i += 3) {
     const band = lines[i];
     assert(/^[🟩🟨🟥⬜]+$/u.test(band), `第 ${i + 1} 行应为纯色带：${JSON.stringify(band)}`);
     eq([...band].length, 14, `第 ${i + 1} 行色带格数`);
   }
 
-  // 3) 折叠态 contentText 是独立槽位，不带色带
+  // 4) 折叠态 contentText 是独立槽位，不带色带
   assert(!/[🟩🟨🟥⬜]/u.test(r.contentText), 'contentText 不应含色带方块：' + r.contentText);
 
-  // 4) 失败行是「⚪ 名 没取到」，不画色带、不带【】
+  // 5) 失败行是「⚪ 名 没取到」，只占 1 行、不画色带、不带【】
   const rf = buildNotificationContent(DIR_WORK, [a, ERR('上班走四环')], '8:05');
-  const failLine = rf.bigText.split('\n').pop();
+  const rlines = rf.bigText.split('\n');
+  eq(rlines.length, 4, '成功 3 行 + 失败 1 行');
+  const failLine = rlines.pop();
   eq(failLine, '⚪ 上班走四环 没取到', '失败行');
   assert(!/[🟩🟨🟥⬜]/u.test(failLine), '失败行不应画色带');
 
-  // 5) 整个载荷不允许出现 U+3000，也不允许出现旧的 › 前缀 / 【】查询失败
+  // 6) 整个载荷不允许出现 U+3000，也不允许出现旧的 › 前缀 / 【】查询失败
   const blob = [r.title, r.subText, r.contentText, r.bigText, rf.bigText].join('\u0000');
   assert(!blob.includes('\u3000'), '通知载荷中不应出现 U+3000 全角空格');
   assert(!blob.includes('›'), '通知载荷中不应再出现旧的 › 层级标记');
   assert(!blob.includes('查询失败'), '旧文案「查询失败」已废弃');
-  return '6 行（3 说明 + 3 色带）；contentText/失败行无色带；无 U+3000 / ›';
+  return '9 行（3×3）；contentText/失败行无色带；无 U+3000 / ›';
 });
 
-check('C21', '核心符号一致性：· / 👉 / emoji / 色带方块 / ⚠️ 位置；旧格式已绝迹', () => {
+check('C21', '核心符号一致性：· / 两个空格 / emoji / 色带方块 / ⚠️ 位置；旧格式与「推荐」标识已绝迹', () => {
   const src = read(KT);
   const nh = read(KT_NH);
   assert(src.includes('分 · '), 'Kotlin 应使用 “分 · ”（带空格）');
-  assert(src.includes('👉 '), 'Kotlin 应使用 👉 作为推荐行前缀');
+  assert(src.includes('  最堵'), 'Kotlin 第 1 行应用**两个空格**分隔路线名与「最堵{路名}」');
   assert(src.includes('最堵'), 'Kotlin 应支持「最堵{路名}」');
+  // 「推荐」标识已取消：源码里不得再出现 👉
+  assert(!src.includes('👉'), 'Kotlin 仍残留 👉（推荐标识已取消）');
+  assert(!read('./index.js').includes('👉'), 'index.js 仍残留 👉（推荐标识已取消）');
   ['🔴', '🟡', '🟢', '⚪'].forEach((e) => assert(src.includes(e), 'Kotlin 缺少 emoji ' + e));
   // 色带方块（设备 NotoColorEmoji.ttf 已确认存在）
   ['🟩', '🟨', '🟥', '⬜'].forEach((e) => assert(src.includes(e), 'Kotlin 缺少色带 emoji ' + e));
   assert(nh.includes('"⚠️${content.title}"'), 'NotificationHelper 应在 title 前缀 ⚠️');
   assert(nh.includes('content.bigText + "\\n"'), 'NotificationHelper 应在 bigText 末行追加');
+  // subText 槽位停用：展示层必须**不再调** setSubText（否则 title 宽度又被挤掉）
+  assert(!/setSubText\s*\(/.test(nh), 'NotificationHelper 不应再调 setSubText（把宽度让给 title）');
   // 降级提示在 strings.xml 末行追加；文案须同时覆盖「未配 Key」与「调用失败」两种原因
   const strings = read('../app/src/main/res/values/strings.xml');
   assert(strings.includes('⚠️'), 'strings.xml degraded_hint 应以 ⚠️ 开头');
@@ -644,6 +693,10 @@ check('C22', '共享常量/函数名三边一致（含 bandCells / sortByDuratio
   assert(js.includes('DETAIL_BAND_CELLS = 20;'), 'JS DETAIL_BAND_CELLS=20');
   assert(read(KT).includes('MAX_NOTIFICATION_ROUTES = 3'), 'Kotlin MAX_NOTIFICATION_ROUTES=3');
   assert(js.includes('MAX_NOTIFICATION_ROUTES = 3;'), 'JS MAX_NOTIFICATION_ROUTES=3');
+  // 「每条几行」开关：两侧必须同为 3（改策略时一起改，避免 Kotlin 9 行 / JS 6 行）
+  assert(read(KT).includes('NOTIF_ROUTE_LINES = 3'), 'Kotlin NOTIF_ROUTE_LINES=3');
+  assert(js.includes('NOTIF_ROUTE_LINES = 3;'), 'JS NOTIF_ROUTE_LINES=3');
+  assert(typeof I.NOTIF_ROUTE_LINES === 'number', 'index.js 未导出 NOTIF_ROUTE_LINES');
   // 新增纯函数：两侧同名、contract 有记录、node 侧可 require
   assert(read(KT).includes('fun worstCongestedRoad'), 'Kotlin worstCongestedRoad');
   assert(js.includes('function worstCongestedRoad'), 'JS worstCongestedRoad');
@@ -754,14 +807,42 @@ check('C32', '真实响应（196 段）压成 14 格 / 20 格：不崩、不越�
   return `${b14.map(I.bandEmoji).join('')}（worstStatus=${rt.worstStatus}）`;
 });
 
-check('C26', '时间标签来源：NotificationHelper 用 SimpleDateFormat("HH:mm") → 真机为 24 小时补零', () => {
+check('C26', '时间标签：NotificationHelper 仍用 SimpleDateFormat("HH:mm")（子槽位停用后仅作签名保留）', () => {
   const nh = read(KT_NH);
   assert(nh.includes('SimpleDateFormat("HH:mm"'), 'NotificationHelper 应用 HH:mm');
   const t = new Date(2025, 4, 12, 8, 5);
   const pad = (n) => String(n).padStart(2, '0');
   const onDevice = pad(t.getHours()) + ':' + pad(t.getMinutes());
-  console.log(`        真机 08:05 时 timeLabel='${onDevice}'；设计稿 §9 各样例 subText 均为补零 '08:05'（已与实现对齐）`);
-  return `8:05 → 真机渲染 '${onDevice}'`;
+  console.log(`        真机 08:05 时 timeLabel='${onDevice}'；subText 槽位已停用（不再展示方向/时间）`);
+  return `8:05 → '${onDevice}'（已不进通知）`;
+});
+
+check('C33', '行数预算 1/2/3/4 条 + 第 1 行超宽截断 + NOTIF_ROUTE_LINES=2 退版', () => {
+  const mk = (i) => T('路线' + i, 1800 + i * 60, '畅通', 20000, 0);
+  const count = (n) => buildNotificationContent(DIR_WORK, Array.from({ length: n }, (_, i) => mk(i)), '8:05')
+    .bigText.split('\n').length;
+  eq(count(1), 1 * 3, '1 条 = 3 行');
+  eq(count(2), 2 * 3, '2 条 = 6 行');
+  eq(count(3), 3 * 3, '3 条 = 9 行');
+  eq(count(4), 3 * 3 + 1, '4 条 = 9 + 另有 1 条更慢 = 10 行');
+
+  // 第 1 行超宽：银河SOHO线(5) + 1 + 最堵(2) + 13 字路名 = 21 > 18 -> 路名截前 6 字 + …
+  const long = T('银河SOHO线', 1380, '严重拥堵', 22000, 8000, '京通快速路辅路建国门内大街');
+  eq(buildNotificationContent(DIR_WORK, [long], '08:05').bigText.split('\n')[0],
+    '银河SOHO线  最堵京通快速路辅…', '超宽路名应截断（不折行）');
+  // 未超预算不截
+  const ok = T('银河SOHO线', 1380, '严重拥堵', 22000, 8000, '建国门内大街');
+  eq(buildNotificationContent(DIR_WORK, [ok], '08:05').bigText.split('\n')[0],
+    '银河SOHO线  最堵建国门内大街', '未超预算不得截断');
+
+  // 开关：routeLines = 2 → 退回「说明行 + 色带」
+  const a = T('上班走环线', 2760, '缓行', 21200, 3200, '西三环');
+  const b = T('上班走四环', 3300, '拥堵', 18000, 8000, '东四环');
+  const two = buildNotificationContent(DIR_WORK, [a, b], '8:05', 2);
+  eq(two.bigText.split('\n').length, 4, '2 行模式：2 条 = 4 行');
+  eq(two.bigText.split('\n')[0], '🟡 上班走环线 46分 缓行 堵3.2公里 最堵西三环', '2 行模式说明行');
+  assert(I.NOTIF_ROUTE_LINES === 3, '默认仍为每条 3 行');
+  return '3/6/9/10 行；超宽截 6 字；开关可退 2 行';
 });
 
 console.log(`\n══════════════════════════════════════════════════`);
