@@ -13,13 +13,38 @@
     <string name="btn_cancel">取消</string>
     <string name="btn_add_route">+ 添加候选路线</string>
     <string name="btn_look_now">看一眼</string>
-    <string name="btn_settings">通勤时间</string>
+    <string name="btn_settings">设置</string>
 
     <string name="dir_work">上班</string>
     <string name="dir_home">下班</string>
 
     <string name="empty_routes">还没有候选路线，点下方按钮添加</string>
-    <string name="no_key">未配置高德 Key，请在 local.properties 填入 AMAP_WEB_KEY 后重装</string>
+
+    <!-- 未配置 Key 时主页的醒目提示（运行时语义，不再提 local.properties / 重装） -->
+    <string name="no_key">⚠️ 未配置高德 Key，当前显示的是模拟数据（点「设置 → 高德 Key」填入真实 Key）</string>
+    <!-- 已配置 Key 时主页的低调提示（掩码后的 Key 由代码填入） -->
+    <string name="key_status_configured">已配置高德 Key：%1$s</string>
+
+    <!-- 设置入口 -->
+    <string name="settings_title">设置</string>
+    <string name="settings_work_time">设置上班时间（当前 %1$s）</string>
+    <string name="settings_home_time">设置下班时间（当前 %1$s）</string>
+    <string name="settings_amap_key">高德 Key</string>
+    <string name="settings_close">关闭</string>
+
+    <!-- 高德 Key 输入弹窗 -->
+    <string name="amap_key_title">高德 Key</string>
+    <string name="amap_key_current">当前已配置：%1$s</string>
+    <string name="amap_key_current_injected">当前已配置：%1$s（来自编译期注入，清空后仍会使用它）</string>
+    <string name="amap_key_current_none">当前未配置，正在使用模拟数据</string>
+    <string name="amap_key_hint">粘贴 Web 服务 Key（留空则不改动）</string>
+    <string name="amap_key_help">在 lbs.amap.com → 控制台 → 应用管理 创建 Key，服务平台必须选「Web服务」。个人认证 5000 次/日免费。</string>
+    <string name="amap_key_save">保存</string>
+    <string name="amap_key_clear">清空</string>
+    <string name="amap_key_saved">已保存：%1$s</string>
+    <string name="amap_key_cleared">已清空 Key，改为使用模拟数据</string>
+    <string name="amap_key_cleared_fallback">已清空 App 内 Key，继续使用编译期注入的 Key：%1$s</string>
+    <string name="amap_key_unchanged">未填写新 Key，配置未改动</string>
 
     <string name="notif_channel_name">通勤路况</string>
     <string name="notif_channel_desc">到点推送各候选路线的实时拥堵情况</string>
@@ -31,7 +56,8 @@
     <string name="status_heavy">严重拥堵</string>
     <string name="status_unknown">未知</string>
 
-    <string name="degraded_hint">⚠️ 数据可能不准（真实路况获取失败，已用模拟数据）</string>
+    <!-- 非真实路况提示：同时覆盖两种原因（未配 Key 走 mock / 真实调用失败回退 mock），故不写具体原因 -->
+    <string name="degraded_hint">⚠️ 当前为模拟数据，非真实路况</string>
 
     <string name="exact_alarm_dialog_title">开启「闹钟和提醒」</string>
     <string name="exact_alarm_dialog_message">为了准点推送通勤路况，需要打开「闹钟和提醒」权限。否则到点提醒可能延迟最多 1 小时，错过出门时间。\n\n请在接下来的系统设置里允许本应用使用「闹钟和提醒」。</string>

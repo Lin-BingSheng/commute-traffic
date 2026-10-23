@@ -10,7 +10,11 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
+import android.view.View
+import android.widget.EditText
+import android.widget.TextView
 import android.widget.TimePicker
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -21,8 +25,10 @@ import com.example.commutetraffic.databinding.ItemRouteBinding
 import com.example.commutetraffic.model.DIR_HOME
 import com.example.commutetraffic.model.DIR_WORK
 import com.example.commutetraffic.model.Route
+import com.example.commutetraffic.net.AmapClient
 import com.example.commutetraffic.util.Prefs
 import com.example.commutetraffic.util.ScheduleUtils
+import com.example.commutetraffic.util.TrafficUtils
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
@@ -33,6 +39,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         binding.btnSettings.setOnClickListener { openSettings() }
+        binding.tvKeyStatus.setOnClickListener { openAmapKeyDialog() }
         binding.addWork.setOnClickListener { openEdit(DIR_WORK) }
         binding.addHome.setOnClickListener { openEdit(DIR_HOME) }
         binding.lookWork.setOnClickListener { RouteDetailActivity.start(this, DIR_WORK) }
@@ -53,9 +60,27 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshLists() {
+        refreshKeyStatus()
         val routes = RouteStore.load(this)
         fillContainer(binding.workContainer, routes.filter { it.direction == DIR_WORK })
         fillContainer(binding.homeContainer, routes.filter { it.direction == DIR_HOME })
+    }
+
+    /**
+     * 主页 Key 状态：
+     * - 未配置 -> 醒目红色提示「当前显示的是模拟数据」，点击可直接进入填写
+     * - 已配置 -> 低调灰色显示掩码后的 Key（前 4 后 4，绝不显示完整 Key）
+     */
+    private fun refreshKeyStatus() {
+        val key = AmapClient.resolveKey(this)
+        binding.tvKeyStatus.visibility = View.VISIBLE
+        if (key.isBlank()) {
+            binding.tvKeyStatus.text = getString(R.string.no_key)
+            binding.tvKeyStatus.setTextColor(ContextCompat.getColor(this, R.color.status_jam))
+        } else {
+            binding.tvKeyStatus.text = getString(R.string.key_status_configured, TrafficUtils.maskKey(key))
+            binding.tvKeyStatus.setTextColor(ContextCompat.getColor(this, R.color.status_unknown))
+        }
     }
 
     private fun fillContainer(container: android.widget.LinearLayout, list: List<Route>) {
@@ -102,27 +127,90 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * 设置入口。AlertDialog 最多只有 正/负/中 三个按钮，而这里需要 4 个入口
+     * （上班时间 / 下班时间 / 高德 Key / 关闭），故改用列表选择（setItems）+「关闭」负按钮。
+     */
     private fun openSettings() {
         val (wh, wm) = Prefs.getWorkTime(this)
         val (hh, hm) = Prefs.getHomeTime(this)
+        val items = arrayOf(
+            getString(R.string.settings_work_time, fmt(wh, wm)),
+            getString(R.string.settings_home_time, fmt(hh, hm)),
+            getString(R.string.settings_amap_key)
+        )
         AlertDialog.Builder(this)
-            .setTitle("通勤时间")
-            .setMessage("上班：${fmt(wh, wm)}\n下班：${fmt(hh, hm)}\n\n分别点下面的按钮设置时间")
-            .setPositiveButton("设置上班") { _, _ ->
-                pickTime(wh, wm) { h, m ->
-                    Prefs.setWorkTime(this, h, m)
-                    ScheduleUtils.reschedule(this, DIR_WORK)
-                    openSettings()
+            .setTitle(R.string.settings_title)
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> pickTime(wh, wm) { h, m ->
+                        Prefs.setWorkTime(this, h, m)
+                        ScheduleUtils.reschedule(this, DIR_WORK)
+                        openSettings()
+                    }
+                    1 -> pickTime(hh, hm) { h, m ->
+                        Prefs.setHomeTime(this, h, m)
+                        ScheduleUtils.reschedule(this, DIR_HOME)
+                        openSettings()
+                    }
+                    2 -> openAmapKeyDialog()
                 }
             }
-            .setNegativeButton("设置下班") { _, _ ->
-                pickTime(hh, hm) { h, m ->
-                    Prefs.setHomeTime(this, h, m)
-                    ScheduleUtils.reschedule(this, DIR_HOME)
-                    openSettings()
+            .setNegativeButton(R.string.settings_close, null)
+            .show()
+    }
+
+    /**
+     * 高德 Key 填写弹窗：
+     * - 「当前」显示的是**生效值**（`AmapClient.resolveKey`：App 内填的优先，否则用编译期注入的），
+     *   与主页状态条口径一致；两者不同源时会显式标注「来自编译期注入，清空后仍会使用它」，
+     *   避免用户清空后主页仍显示已配置而产生困惑。
+     * - 输入框留空保存 = 不改动；「清空」只清 App 内那份，回到编译期注入值或模拟数据。
+     */
+    private fun openAmapKeyDialog() {
+        val view = layoutInflater.inflate(R.layout.dialog_amap_key, null)
+        val tvCurrent = view.findViewById<TextView>(R.id.tvCurrentKey)
+        val etKey = view.findViewById<EditText>(R.id.etKey)
+
+        val appKey = Prefs.getAmapKey(this)
+        val effectiveKey = AmapClient.resolveKey(this)
+        tvCurrent.text = when {
+            appKey.isNotBlank() ->
+                getString(R.string.amap_key_current, TrafficUtils.maskKey(appKey))
+            effectiveKey.isNotBlank() ->
+                getString(R.string.amap_key_current_injected, TrafficUtils.maskKey(effectiveKey))
+            else -> getString(R.string.amap_key_current_none)
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle(R.string.amap_key_title)
+            .setView(view)
+            .setPositiveButton(R.string.amap_key_save) { _, _ ->
+                val typed = etKey.text.toString().trim()
+                if (typed.isEmpty()) {
+                    Toast.makeText(this, R.string.amap_key_unchanged, Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
                 }
+                Prefs.setAmapKey(this, typed)
+                Toast.makeText(
+                    this,
+                    getString(R.string.amap_key_saved, TrafficUtils.maskKey(typed)),
+                    Toast.LENGTH_LONG
+                ).show()
+                refreshKeyStatus()
             }
-            .setNeutralButton("关闭", null)
+            .setNeutralButton(R.string.amap_key_clear) { _, _ ->
+                Prefs.setAmapKey(this, "")
+                // 清空后仍然生效的 Key 可能来自编译期注入，此时不能说「已改为模拟数据」
+                val remaining = AmapClient.resolveKey(this)
+                val msg = if (remaining.isNotBlank())
+                    getString(R.string.amap_key_cleared_fallback, TrafficUtils.maskKey(remaining))
+                else
+                    getString(R.string.amap_key_cleared)
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                refreshKeyStatus()
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
             .show()
     }
 

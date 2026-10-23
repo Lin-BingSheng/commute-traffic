@@ -6,7 +6,8 @@
  * 覆盖 PRD mock 验收标准：
  *   1) 三态可区分   2) 耗时合理(20–60)  3) 稳定可复现
  *   4) 字段完整     5) 推荐有效         6) 样例(parseAmapV5)解析
- *   7) 通知四槽位   8) 里程/名字工具    9) v5 字段名守卫 + 两层 tmcs 兜底
+ *   7) 通知四槽位   8) 里程/名字工具    9) v5 字段名守卫 + tmcs 单一层级（step.tmcs）
+ *  10) 真实响应交叉验证（sample/amap_v5_real.json）  11) Key 掩码 maskKey
  * 运行：node test.js
  */
 
@@ -20,6 +21,7 @@ const {
   buildNotificationContent,
   formatMeters,
   shortName,
+  maskKey,
 } = require('./index');
 
 const DATE = '2025-05-12';
@@ -331,8 +333,11 @@ check('扩展·仅 1 条（V2 全程里程）', () => {
   assert.strictEqual(c.bigText, '🟡 建议走【上班走环线】46分 · 缓行 · 全程22公里', `bigText=${c.bigText}`);
 });
 
-// B-13) v5 字段名守卫 + 两层 tmcs 兜底（cost.tmcs）
-check('扩展·v5 字段名 + cost.tmcs 兜底', () => {
+// B-13) v5 字段名守卫 + tmcs 单一层级（只读 step.tmcs）
+// 真实响应已确证：tmcs 挂在 step 下、与 cost 同级；step.cost 内没有 tmcs。
+// 历史上兼容第三方 Apifox schema 的「回退 step.cost.tmcs」已删除，这里同时做正向与反向守卫。
+check('扩展·v5 字段名 + step.tmcs 单一层级（cost.tmcs 不再兜底）', () => {
+  // 正向：真实结构（cost 与 tmcs 同级）
   const json = {
     status: '1',
     route: {
@@ -340,7 +345,8 @@ check('扩展·v5 字段名 + cost.tmcs 兜底', () => {
         distance: '10000',
         cost: { duration: '600' },
         steps: [
-          { road_name: '某快速路', cost: { tmcs: [{ tmc_status: '拥堵', tmc_distance: '2000' }] } },
+          { road_name: '某快速路', step_distance: '10000', cost: { duration: '600', traffic_lights: '2' },
+            tmcs: [{ tmc_status: '拥堵', tmc_distance: '2000' }] },
         ],
       }],
     },
@@ -350,6 +356,65 @@ check('扩展·v5 字段名 + cost.tmcs 兜底', () => {
   assert.strictEqual(rt.segments[0].distance, 2000, `分段距离=${rt.segments[0].distance} 期望 2000`);
   assert.strictEqual(rt.congestedMeters, 2000, `congestedMeters=${rt.congestedMeters} 期望 2000`);
   assert.ok(rt.congestedRoads.includes('某快速路'), `congestedRoads=${JSON.stringify(rt.congestedRoads)}`);
+
+  // 反向：tmcs 只挂在 cost 下（历史 Apifox schema）不应再被读取
+  const legacy = {
+    status: '1',
+    route: {
+      paths: [{
+        distance: '10000',
+        cost: { duration: '600' },
+        steps: [{ road_name: '某快速路', cost: { tmcs: [{ tmc_status: '拥堵', tmc_distance: '2000' }] } }],
+      }],
+    },
+  };
+  const rt2 = parseAmapV5(legacy, { id: 'x', name: 'x', direction: 0 });
+  assert.strictEqual(rt2.segments.length, 0, `step.cost.tmcs 不应再被读取，实际 segments=${rt2.segments.length}`);
+  assert.strictEqual(rt2.congestedMeters, 0, 'step.cost.tmcs 不应计入拥堵里程');
+  console.log('     正向 step.tmcs 解析 1 段；反向 cost.tmcs 解析 0 段');
+});
+
+// B-15) 真实响应交叉验证：196 个 tmc 分段 / 5 种状态分布 / 18 个 step
+// 数据来源：望京 → 天安门 的真实 v5 响应（真实 Key 实测，已脱敏保存，不含 Key）
+check('扩展·真实响应交叉验证（amap_v5_real.json：19595m / 4833s / 196 tmc）', () => {
+  const json = JSON.parse(fs.readFileSync(path.join(__dirname, 'sample', 'amap_v5_real.json'), 'utf8'));
+  const rt = parseAmapV5(json, { id: 'real', name: '望京→天安门', direction: 0 });
+  assert.strictEqual(rt.distanceMeters, 19595, `distanceMeters=${rt.distanceMeters} 期望 19595`);
+  assert.strictEqual(rt.durationSec, 4833, `durationSec=${rt.durationSec} 期望 4833`);
+  assert.strictEqual(rt.error, null, `真实响应不应有 error，实际 ${rt.error}`);
+  assert.strictEqual(rt.segments.length, 196, `segments=${rt.segments.length} 期望 196（18 个 step 的全部 tmc）`);
+
+  const dist = {};
+  for (const s of rt.segments) dist[s.status] = (dist[s.status] || 0) + 1;
+  assert.strictEqual(dist['未知'], 33, `未知=${dist['未知']} 期望 33`);
+  assert.strictEqual(dist['畅通'], 86, `畅通=${dist['畅通']} 期望 86`);
+  assert.strictEqual(dist['缓行'], 23, `缓行=${dist['缓行']} 期望 23`);
+  assert.strictEqual(dist['拥堵'], 38, `拥堵=${dist['拥堵']} 期望 38`);
+  assert.strictEqual(dist['严重拥堵'], 16, `严重拥堵=${dist['严重拥堵']} 期望 16`);
+  assert.strictEqual(Object.keys(dist).length, 5, `状态种类=${Object.keys(dist).length} 期望 5（契约枚举全覆盖）`);
+
+  // 真实响应里 cost 内不含 tmcs —— 这就是可以收敛为单一层级的确证
+  const steps = json.route.paths[0].steps;
+  assert.strictEqual(steps.length, 18, `steps=${steps.length} 期望 18`);
+  const costTmcs = steps.filter((s) => s.cost && s.cost.tmcs).length;
+  assert.strictEqual(costTmcs, 0, `真实响应中 cost.tmcs 出现 ${costTmcs} 次，期望 0`);
+  const stepTmcs = steps.filter((s) => Array.isArray(s.tmcs)).length;
+  assert.strictEqual(stepTmcs, 18, `step.tmcs 出现在 ${stepTmcs} 个 step，期望 18（全覆盖）`);
+
+  console.log(`     状态分布 未知33/畅通86/缓行23/拥堵38/严重拥堵16；worstStatus=${rt.worstStatus}；congestedMeters=${rt.congestedMeters}`);
+});
+
+// B-16) Key 掩码 maskKey（与 Kotlin TrafficUtils.maskKey 逐字一致）
+check('扩展·maskKey（前4 + 固定4个* + 后4；短 Key 全掩码）', () => {
+  assert.strictEqual(maskKey(''), '', '空串 -> 空串');
+  assert.strictEqual(maskKey('   '), '', '全空白 -> 空串');
+  assert.strictEqual(maskKey('1234'), '****', '长度 4 -> 全掩码');
+  assert.strictEqual(maskKey('12345678'), '****', '长度 8 -> 全掩码（前4后4会拼出完整 Key）');
+  assert.strictEqual(maskKey('123456789'), '1234****6789', '长度 9');
+  assert.strictEqual(maskKey('  abcdefghijklmnop  '), 'abcd****mnop', '首尾空白先 trim');
+  const real = '0123456789abcdef0123456789abcdef';
+  assert.strictEqual(maskKey(real), '0123****cdef', '32 位 Key');
+  assert.ok(!maskKey(real).includes(real), '掩码结果不得包含完整 Key');
 });
 
 // B-14) Kotlin 字符串模板守卫（纯文本扫描，不编译）

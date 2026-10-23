@@ -151,7 +151,7 @@
 | **状态未知** | `⚪ 走环线 46分 · 未知` | 标题用 `⚪` | `⚪ 走环线 46分` |
 | **数据降级（回退模拟）** | 标题前缀 `⚠️` + 展开末行提示 | 标题前缀 `⚠️` + 展开末行提示 | 同 B |
 
-**降级提示（已实现）**：标题前缀一个小 `⚠️`（如 `⚠️🟡 46分 · 上班走环线`），**并且**在展开态**最后一行**追加 `⚠️ 数据可能不准（真实路况获取失败，已用模拟数据）`。**不再塞进展开态第一行**，结论永远在第一行。
+**降级提示**：标题前缀一个小 `⚠️`（如 `⚠️🟡 46分 · 上班走环线`），并在展开态**最后一行**追加 `⚠️ 当前为模拟数据，非真实路况`（`R.string.degraded_hint`，同时覆盖「未配 Key」与「调用失败」两种成因）。结论永远在展开态第一行，降级提示只占末行。
 
 ---
 
@@ -178,7 +178,7 @@
 
 ## 8. 与实现对齐的提示
 
-- 文案由 `TrafficUtils.buildNotificationContent(direction, results, timeLabel): NotificationContent` 生成（返回四槽位 data class：`title` / `subText` / `contentText` / `bigText`），且有 **node-ref 镜像**：改文案要**同步** `node-ref/index.js`（同名函数 `buildNotificationContent`）、`node-ref/contract.md` 第 7 节、以及 `node-ref/test.js` / `qa_ext_check.js`，否则一致性测试会挂。（原函数名 `buildNotificationText()` 已删除。）
+- 文案由 `TrafficUtils.buildNotificationContent(direction, results, timeLabel): NotificationContent` 生成（返回四槽位 data class：`title` / `subText` / `contentText` / `bigText`），且有 **node-ref 镜像**：改文案要**同步** `node-ref/index.js`（同名函数 `buildNotificationContent`）、`node-ref/contract.md` 第 7 节、以及 `node-ref/test.js` / `qa_ext_check.js`，否则一致性测试会挂。
 - 折叠态正文受 `contentText` 单行约 40 字限制；`BigTextStyle` 展开约 4～6 行。
 - `extraMin` 已确认删除（连 `RouteTraffic.extraMin` 字段一并移除）；`pickRecommended` 的排序键是 `durationSec` 优先、`worstStatus` 次之，**与 extraMin 无关**；展示层改用 `congestedMeters`。
 
@@ -272,7 +272,7 @@ val contentText = if (firstLine.isNotBlank()) firstLine else big
 ```
 🟡 建议走【上班走环线】46分 · 缓行 · 堵3.2公里
 › 备选【上班走四环】55分 · 拥堵 · 堵8公里
-⚠️ 数据可能不准（真实路况获取失败，已用模拟数据）
+⚠️ 当前为模拟数据，非真实路况
 ```
 
 **V7｜状态未知**（推荐那条 worstStatus = 未知）

@@ -32,6 +32,16 @@
                 android:layout_height="wrap_content" />
         </LinearLayout>
 
+        <!-- 高德 Key 状态：未配置时醒目提示「当前为模拟数据」，已配置时低调显示掩码 Key -->
+        <TextView
+            android:id="@+id/tvKeyStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:text="@string/no_key"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
         <!-- 上班 -->
         <LinearLayout
             android:orientation="vertical"

@@ -41,6 +41,20 @@ object TrafficUtils {
         else -> R.color.status_unknown
     }
 
+    /**
+     * Key 掩码：只显示前 4 位与后 4 位，中间固定用 4 个 `*` 代替（定长，不泄露真实长度）。
+     * - 空串 / 全空白 -> `""`（调用方据此判断"未配置"）
+     * - 长度 <= 8 -> `"****"`（前后 4 位会拼成完整 Key，一律全掩码）
+     *
+     * 纯函数，无 android.* 依赖，与 node-ref/index.js: maskKey 逐字对应。
+     */
+    fun maskKey(key: String): String {
+        val k = key.trim()
+        if (k.isEmpty()) return ""
+        if (k.length <= 8) return "****"
+        return k.take(4) + "****" + k.takeLast(4)
+    }
+
     // 选推荐路线：优先耗时最短；耗时相近时优先更顺畅
     fun pickRecommended(list: List<RouteTraffic>): RouteTraffic? {
         val ok = list.filter { it.error == null }

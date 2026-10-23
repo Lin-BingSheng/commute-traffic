@@ -31,22 +31,34 @@
 
 ## 运行模式（数据源开关）
 
-本 App 以 **`BuildConfig.AMAP_WEB_KEY`（来自 `local.properties` 的 `AMAP_WEB_KEY`）是否为空** 作为唯一数据源开关，**不提供显式"模拟 / 真实"切换 UI**：
+Key 的取值优先级是硬性的（见 `node-ref/contract.md` §9）：
 
-- **未填 Key（默认，开箱即用）**：自动走 **mock 模拟数据**，把"录入 → 到点推送 → 看详情"全链路跑通，可演示、可自测，无需任何外部依赖或网络。
-- **填入 Key**：自动切换到 **高德地图 Web 服务 v5 驾车路径规划**真实路况；若真实调用失败（配额用完 / 网络异常 / 状态非 1），自动回退 mock 并在通知与详情标注"⚠️ 数据可能不准"。
+```
+App 内「设置 → 高德 Key」填写的 Key（SharedPreferences 持久化）
+   ↓ 为空时
+BuildConfig.AMAP_WEB_KEY（编译期兜底：local.properties / CI Secret 注入）
+   ↓ 仍为空
+走 MockClient 模拟数据（并置 degraded = true，UI 与通知都会提示「当前为模拟数据」）
+```
+
+- **未填 Key（默认，开箱即用）**：自动走 **mock 模拟数据**，把「录入 → 到点推送 → 看详情」全链路跑通，可演示、可自测，无需任何外部依赖或网络。主页会有一条醒目提示告诉你在看模拟数据。
+- **填入 Key**：自动切换到 **高德地图 Web 服务 v5 驾车路径规划**真实路况；若真实调用失败（配额用完 / 网络异常 / 状态非 1），自动回退 mock 并把 `degraded` 置 `true`，通知与详情都会标注 `⚠️ 当前为模拟数据，非真实路况`。
+
+> 两种「假的」情况（没配 Key、调用失败）共用同一个 `degraded` 标识与同一句提示，
+> 因为用户需要知道的只有一件事：**这不是真实路况**。
 
 展示、推送、推荐逻辑在两种模式下完全一致，区别只在数据来源。
 
 ### 本环境验证核心算法（node-ref）
 
-核心纯逻辑（确定性 mock、高德 v5 解析、推荐、通知文案）另有一份 **Node 参考实现** 放在仓库根的 `node-ref/` 目录，与安卓侧算法、常量、输出契约完全一致（单一真相源见 `node-ref/contract.md`）。本机有 Node 18 / 22 即可验证，无需 Android SDK：
+核心纯逻辑（确定性 mock、高德 v5 解析、推荐、通知文案、Key 掩码）另有一份 **Node 参考实现** 放在仓库根的 `node-ref/` 目录，与安卓侧算法、常量、输出契约完全一致（单一真相源见 `node-ref/contract.md`）。本机有 Node 18 / 22 即可验证，无需 Android SDK：
 
 ```bash
 cd node-ref
-node index.js sample/amap_v5_sample.json        # 解析真实样例并输出摘要 + 通知文案
+node index.js sample/amap_v5_real.json          # 解析真实响应（196 个 tmc 分段）并输出摘要 + 通知文案
+node index.js sample/amap_v5_sample.json        # 解析构造样例
 node index.js --mock --id r1 --name 走环线 --dir 0 --date 2026-05-12 --hour 8   # 输出 mock 摘要 + 文案
-node test.js                                    # 断言：三态可区分 / 20–60 分 / 稳定可复现 / 推荐有效
+node test.js                                    # 断言：三态可区分 / 20–60 分 / 稳定复现 / tmcs 单一层级 / 真实响应交叉验证
 ```
 
 ---
@@ -55,8 +67,9 @@ node test.js                                    # 断言：三态可区分 / 20�
 
 1. 打开 [高德开放平台](https://lbs.amap.com/) 注册并**实名认证（个人）**
 2. 进入「控制台 → 应用管理 → 我的应用 → 创建应用」
-3. 在应用下「添加 Key」，服务平台选 **Web 服务**
-4. 复制拿到的 Key
+3. 在应用下「添加 Key」，**服务平台必须选「Web服务」**
+   - ⚠️ 选成「Android 平台」或「iOS 平台」的 Key 调 Web 服务接口会返回 `INVALID_USER_SCODE`，不是额度问题，是 Key 类型不对
+4. 复制拿到的 Key（一串 32 位字符）
 
 > 个人认证开发者：驾车路径规划 **5000 次/日** 免费，地理编码同样 5000 次/日。每天 2 次通勤 × 几条路线，调用量个位数，完全够用。
 
@@ -64,16 +77,36 @@ node test.js                                    # 断言：三态可区分 / 20�
 
 ## 配置与运行
 
-1. 在项目根目录新建 `local.properties`（已加入 `.gitignore`，不会进版本库），写入：
+Key 有两条录入路径，**推荐第 1 条**（不需要编译环境）。
+
+### 路径 1（推荐）：装好 APK 后在 App 内填写
+
+1. 推送代码触发 CI（`.github/workflows/android-ci.yml`），在 Actions 里下载 `reports` 和 `app-debug.apk` 产物
+2. `adb install -r app-debug.apk` 装到手机（或直接把 APK 传到手机点安装）
+3. 打开 App：主页顶部会有一条醒目提示「⚠️ 未配置高德 Key，当前显示的是模拟数据」
+4. 点「设置 → 高德 Key」，把 Key 粘贴进去 → 保存
+   - 已配置时只显示掩码（前 4 后 4，如 `0123****cdef`），不会明文回显
+   - 若 Key 来自编译期注入（`local.properties` / CI Secret），弹窗会标注「来自编译期注入，清空后仍会使用它」，与主页状态条口径一致
+   - 「清空」可随时回到模拟数据；保存后主页提示立即更新，**不需要重装**
+5. 首次打开还会请求**通知权限**和**精准闹钟权限**，都允许
+6. 在「设置」里设上班 / 下班时间，添加候选路线（至少一条），到点就会收到真实路况推送
+
+> Key 存在 `SharedPreferences`（`commute_prefs/amap_web_key`），所以后台闹钟唤醒时（进程可能是全新的）也能读到。
+
+### 路径 2（可选）：编译期注入兜底
+
+**仅当你本地具备 Android SDK 与 JDK 17**（也就是能跑 Gradle）时才走这条路；App 内填写的 Key 优先级更高，会覆盖它。
+
+1. 在项目根目录新建 `local.properties`（已被 `.gitignore` 覆盖，不会进版本库），写入：
    ```
    AMAP_WEB_KEY=你刚拿到的Key
    ```
-   也可以参考 `local.properties.example`。
-2. 用 **Android Studio** 打开本目录（File → Open），等待 Gradle 同步
-3. 手机开启「USB 调试」连电脑，点 Run 装到手机上
-4. 首次打开会请求**通知权限**和**精准闹钟权限**，都允许
-5. 在「通勤时间」里设置上班 / 下班时间
-6. 添加候选路线（至少加一条），到点就会收到推送
+   模板见 `local.properties.example`（该文件可以进版本库，里面 Key 留空）
+2. 用 Android Studio 打开本目录（File → Open），等待 Gradle 同步，或命令行 `gradle assembleDebug`
+3. 装到手机上，其余步骤同路径 1 的第 5～6 步
+
+> 注意：本仓库本次改动**未在本机执行 Gradle 编译 / 单元测试**（本机无 Android SDK、无 gradle/gradlew、JDK 只有 8）。
+> 编译与 JVM 单测由 CI 的 `testDebugUnitTest` + `assembleDebug` 负责。
 
 ---
 

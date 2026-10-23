@@ -20,11 +20,9 @@
           {
             "road_name": "国贸桥",
             "step_distance": "4000",
-            "cost": {
-              "tmcs": [
-                { "tmc_status": "缓行", "tmc_distance": "4000" }
-              ]
-            }
+            "tmcs": [
+              { "tmc_status": "缓行", "tmc_distance": "4000" }
+            ]
           },
           {
             "road_name": "西大望路",

@@ -124,18 +124,29 @@ check('C3', '耗时相同 → 并列规则（先 durationSec，再 statusRank）
 // ===========================================================================
 // 二、parseAmapV5 字段与兜底
 // ===========================================================================
-console.log('\n── 二、parseAmapV5 字段名 / 两层 tmcs 兜底 ──');
+console.log('\n── 二、parseAmapV5 字段名 / tmcs 单一层级（step.tmcs）──');
 
-check('C4', 'tmcs=[] 且 cost.tmcs 有值 → 回退 cost.tmcs 生效', () => {
-  const json = { route: { paths: [{ distance: '10000', cost: { duration: '600' }, steps: [
+check('C4', 'tmcs 只读 step.tmcs；仅挂在 cost.tmcs（历史 Apifox schema）不再被读取', () => {
+  // 反向守卫：真实响应已确证 tmcs 与 cost 同级、cost 内没有 tmcs，兜底分支已删除
+  const legacy = { route: { paths: [{ distance: '10000', cost: { duration: '600' }, steps: [
     { road_name: '某快速路', tmcs: [], cost: { tmcs: [{ tmc_status: '拥堵', tmc_distance: '2000' }] } },
   ] }] } };
-  const rt = parseAmapV5(json, { id: 'x', name: 'x', direction: 0 });
-  eq(rt.segments.length, 1, 'segments 数');
-  eq(rt.segments[0].distance, 2000, '分段距离（来自 cost.tmcs）');
+  const rtLegacy = parseAmapV5(legacy, { id: 'x', name: 'x', direction: 0 });
+  eq(rtLegacy.segments.length, 0, 'cost.tmcs 不应再被读取（segments 数）');
+  eq(rtLegacy.congestedMeters, 0, 'congestedMeters 应为 0');
+  eq(rtLegacy.congestedRoads.length, 0, 'congestedRoads 应为空');
+
+  // 正向：真实结构（tmcs 与 cost 同级）
+  const real = { route: { paths: [{ distance: '10000', cost: { duration: '600' }, steps: [
+    { road_name: '某快速路', step_distance: '10000', cost: { duration: '600' },
+      tmcs: [{ tmc_status: '拥堵', tmc_distance: '2000' }] },
+  ] }] } };
+  const rt = parseAmapV5(real, { id: 'x', name: 'x', direction: 0 });
+  eq(rt.segments.length, 1, 'step.tmcs segments 数');
+  eq(rt.segments[0].distance, 2000, '分段距离（来自 step.tmcs）');
   eq(rt.congestedMeters, 2000, 'congestedMeters');
   eq(rt.congestedRoads.join(','), '某快速路', 'congestedRoads');
-  return 'step.tmcs 空 → 用 cost.tmcs';
+  return 'step.tmcs 读取 1 段；cost.tmcs 读取 0 段（单一层级）';
 });
 
 check('C5', 'tmcs 与 cost.tmcs 都存在且非空 → 取 step.tmcs（与 Kotlin tmcsOf 一致）', () => {
@@ -370,11 +381,16 @@ check('C28', 'V4（某条失败）逐字对照（当前文档 L249-255）', () =
   return '一致';
 });
 
-check('C29', 'V6（降级）四槽位：标题前缀 ⚠️ + bigText 末行追加 degraded_hint（当前文档 L263-272）', () => {
+check('C29', 'V6（降级）四槽位：标题前缀 ⚠️ + bigText 末行追加 degraded_hint（与 strings.xml 逐字一致）', () => {
   const strings = read('../app/src/main/res/values/strings.xml');
   const m = strings.match(/<string name="degraded_hint">([^<]+)<\/string>/);
   assert(m, '未找到 R.string.degraded_hint');
   const hint = m[1];
+  // 文案语义守卫：必须覆盖「未配 Key 走 mock」与「真实调用失败回退 mock」两种原因，
+  // 故不得把原因写死成某一种（旧文案「真实路况获取失败」已不成立）。
+  assert(hint.startsWith('⚠️'), 'degraded_hint 应以 ⚠️ 开头，实际=' + JSON.stringify(hint));
+  assert(hint.includes('模拟数据'), 'degraded_hint 应说明是模拟数据，实际=' + JSON.stringify(hint));
+  assert(!hint.includes('获取失败'), 'degraded_hint 不应写死「获取失败」（未配 Key 时并未发起请求）');
   const ring = T('上班走环线', 2760, '缓行', 21200, 3200);
   const base = buildNotificationContent(DIR_WORK, [ring, T('上班走四环', 3300, '拥堵', 18000, 8000)], '08:05');
   // 按 NotificationHelper.kt 源码语义模拟展示层加工（Kotlin 本机无法运行）
@@ -383,8 +399,8 @@ check('C29', 'V6（降级）四槽位：标题前缀 ⚠️ + bigText 末行追�
   eq(title, '⚠️🟡 46分 · 上班走环线', 'V6.title');
   const lines = bigText.split('\n');
   eq(lines[0], '🟡 建议走【上班走环线】46分 · 缓行 · 堵3.2公里', 'V6 首行仍为结论');
-  eq(lines[lines.length - 1], '⚠️ 数据可能不准（真实路况获取失败，已用模拟数据）', 'V6 末行 = degraded_hint');
-  return '标题前缀 ⚠️、末行降级、首行结论';
+  eq(lines[lines.length - 1], hint, 'V6 末行 = degraded_hint（与 strings.xml 逐字一致）');
+  return '标题前缀 ⚠️、末行降级、首行结论；hint=' + JSON.stringify(hint);
 });
 
 check('C30', 'V7（状态未知）逐字对照（当前文档 L274-283）', () => {
@@ -521,9 +537,10 @@ check('C21', '核心符号一致性：· / 【】 / emoji / ⚠️ 位置', () =
   ['🔴', '🟡', '🟢', '⚪'].forEach((e) => assert(src.includes(e), 'Kotlin 缺少 emoji ' + e));
   assert(nh.includes('"⚠️${content.title}"'), 'NotificationHelper 应在 title 前缀 ⚠️');
   assert(nh.includes('content.bigText + "\\n"'), 'NotificationHelper 应在 bigText 末行追加');
-  // 降级提示在 strings.xml 末行追加
+  // 降级提示在 strings.xml 末行追加；文案须同时覆盖「未配 Key」与「调用失败」两种原因
   const strings = read('../app/src/main/res/values/strings.xml');
-  assert(strings.includes('⚠️ 数据可能不准'), 'strings.xml degraded_hint 应含“⚠️ 数据可能不准”');
+  assert(strings.includes('⚠️'), 'strings.xml degraded_hint 应以 ⚠️ 开头');
+  assert(strings.includes('模拟数据'), 'strings.xml degraded_hint 应说明是模拟数据（覆盖未配 Key / 调用失败两种原因）');
   return '符号/emoji/⚠️ 位置一致';
 });
 
@@ -544,6 +561,9 @@ check('C22', '共享常量/函数名三边一致', () => {
   }
   assert(read(KT).includes('fun formatMeters'), 'Kotlin formatMeters');
   assert(read(KT).includes('fun shortName'), 'Kotlin shortName');
+  assert(read(KT).includes('fun maskKey'), 'Kotlin maskKey');
+  assert(js.includes('function maskKey'), 'JS maskKey');
+  assert(ct.includes('maskKey'), 'contract 未提及 maskKey');
   assert(read(KT).includes('fun buildNotificationContent'), 'Kotlin buildNotificationContent');
   assert(read(KT_AMAP).includes('fun parseAmapV5'), 'Kotlin parseAmapV5');
   assert(read(KT_AMAP).includes('fun tmcsOf'), 'Kotlin tmcsOf');

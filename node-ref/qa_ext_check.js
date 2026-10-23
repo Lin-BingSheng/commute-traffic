@@ -85,16 +85,16 @@ check('B-5 推荐有效（耗时优先，并列取更顺畅）', () => {
   assert.strictEqual(recRank, bestRank, '耗时并列时未选更顺畅者');
 });
 
-// B-6) 降级文案约定：Node 纯函数不内嵌前缀（契约 §7：由调用方拼接）；安卓侧使用含「⚠️ 数据可能不准」的资源
+// B-6) 降级文案约定：Node 纯函数不内嵌前缀（契约 §7：由调用方拼接）；安卓侧使用含「⚠️ …模拟数据」的资源
 check('B-6 降级文案：Node 纯函数不内嵌降级前缀/提示', () => {
   const rt = mockDriving(R('deg', 'deg'), DATE, 8);
-  rt.degraded = true; // 镜像：真实失败回退 mock
+  rt.degraded = true; // 镜像：未配 Key 走 mock / 真实失败回退 mock
   const c = buildNotificationContent(0, [rt], '08:00');
   assert.ok(!c.title.startsWith('⚠️'),
     'Node 纯函数标题不应内嵌降级前缀（契约 §7：由 NotificationHelper 拼接）');
-  assert.ok(!c.bigText.includes('数据可能不准'),
+  assert.ok(!c.bigText.includes('数据可能不准') && !c.bigText.includes('模拟数据'),
     'Node 纯函数正文不应内嵌降级提示（契约 §7：由 NotificationHelper 在末行拼接）');
-  console.log('       约定一致：降级前缀/提示由调用方拼接；安卓 R.string.degraded_hint 含「⚠️ 数据可能不准」');
+  console.log('       约定一致：降级前缀/提示由调用方拼接；安卓 R.string.degraded_hint =「⚠️ 当前为模拟数据，非真实路况」');
 });
 
 // B-7) 样例解析：durationSec / distanceMeters / 至少一条拥堵路段 / congestedMeters 求和

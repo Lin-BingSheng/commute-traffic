@@ -13,12 +13,13 @@ import org.junit.Test
  * 依赖 build.gradle.kts 里的 testImplementation("org.json:json:...") 覆盖 android.jar 的 org.json stub。
  *
  * 关键：fixture 使用 **高德 v5 字段名**（road_name / step_distance / tmc_distance / tmc_status），
- * 并覆盖 tmcs 两层兜底（step.tmcs 与 step.cost.tmcs）。
- * 若有人把解析器字段名改回 v3（road / distance），这些断言会立刻失败 —— 即"字段名守卫"。
+ * 且 `tmcs` 只挂在 `step.tmcs`（与 cost 同级）—— 已用真实响应确证（node-ref/sample/amap_v5_real.json：
+ * 18 个 step 的 `tmcs` 全部在 step 下，`step.cost` 内只有 duration/tolls/toll_distance/toll_road/traffic_lights）。
+ * 若有人把解析器字段名改回 v3（road / distance），或把 tmcs 改读 step.cost.tmcs，这些断言会立刻失败。
  */
 class AmapClientParseTest {
 
-    // v5 字段名 fixture；第 2 个 step 的 tmcs 故意挂在 step.cost.tmcs 之下（两层兜底）
+    // v5 字段名 fixture；所有 step 的 tmcs 均在 step 下（与真实响应一致）
     private val sampleV5 = """
         {
           "status": "1",
@@ -30,7 +31,7 @@ class AmapClientParseTest {
                 { "road_name": "东三环", "step_distance": "8000",
                   "tmcs": [ {"tmc_status":"畅通","tmc_distance":"5000"}, {"tmc_status":"拥堵","tmc_distance":"3000"} ] },
                 { "road_name": "国贸桥", "step_distance": "4000",
-                  "cost": { "tmcs": [ {"tmc_status":"缓行","tmc_distance":"4000"} ] } },
+                  "tmcs": [ {"tmc_status":"缓行","tmc_distance":"4000"} ] },
                 { "road_name": "西大望路", "step_distance": "9000",
                   "tmcs": [ {"tmc_status":"严重拥堵","tmc_distance":"6000"} ] }
               ]
@@ -46,7 +47,7 @@ class AmapClientParseTest {
         assertNull(rt.error)
         assertEquals(1800L, rt.durationSec.toLong())
         assertEquals(21000L, rt.distanceMeters.toLong())
-        assertEquals(4, rt.segments.size) // 畅通 + 拥堵（东三环）+ 缓行（cost.tmcs 兜底）+ 严重拥堵（西大望路）
+        assertEquals(4, rt.segments.size) // 畅通 + 拥堵（东三环）+ 缓行（国贸桥）+ 严重拥堵（西大望路）
         assertTrue("应解析出东三环（v5 road_name）: ${rt.congestedRoads}", rt.congestedRoads.contains("东三环"))
         assertTrue("应解析出西大望路: ${rt.congestedRoads}", rt.congestedRoads.contains("西大望路"))
         assertFalse("国贸桥仅缓行，不应计入拥堵", rt.congestedRoads.contains("国贸桥"))
@@ -54,7 +55,7 @@ class AmapClientParseTest {
         assertFalse(rt.degraded)
         // 分段距离取自 tmc_distance（v5 字段名守卫）：若改回 v3 的 distance，这里会变 0
         assertEquals(3000L, rt.segments[1].distance.toLong())
-        assertEquals(4000L, rt.segments[2].distance.toLong()) // 来自 step.cost.tmcs 兜底
+        assertEquals(4000L, rt.segments[2].distance.toLong())
         assertEquals(6000L, rt.segments[3].distance.toLong())
         // 拥堵里程求和：3000（东三环）+ 6000（西大望路）= 9000
         assertEquals(9000L, rt.congestedMeters.toLong())
@@ -76,18 +77,50 @@ class AmapClientParseTest {
     }
 
     @Test
-    fun parseAmapV5_costTmcsFallback() {
-        // tmcs 挂在 step.cost.tmcs 之下（Apifox v5 schema 写法）也能解析
+    fun parseAmapV5_costTmcsIsNotRead_afterConvergence() {
+        // tmcs 只认 step.tmcs（真实响应已确证单一层级）。
+        // 历史上兼容第三方 Apifox schema 的 step.cost.tmcs 兜底已删除 -> 这种输入应解析出 0 段。
         val route = Route("r1", "走环线", 0, "家", "公司")
         val json = """
             {"status":"1","route":{"paths":[{"distance":"10000","cost":{"duration":"600"},
               "steps":[{"road_name":"某快速路","cost":{"tmcs":[{"tmc_status":"拥堵","tmc_distance":"2000"}]}}]}]}}
         """.trimIndent()
         val rt = AmapClient.parseAmapV5(JSONObject(json), route)
+        assertEquals("step.cost.tmcs 不应再被读取", 0, rt.segments.size)
+        assertEquals(0L, rt.congestedMeters.toLong())
+        assertTrue(rt.congestedRoads.isEmpty())
+        // 但时长/距离仍能解析出来（它们来自 path/cost，与 tmcs 层级无关）
+        assertEquals(600L, rt.durationSec.toLong())
+        assertEquals(10000L, rt.distanceMeters.toLong())
+    }
+
+    @Test
+    fun parseAmapV5_realStepShape_parsed() {
+        // 真实响应的 step 形状：instruction / orientation / step_distance / cost / tmcs
+        // （取自 node-ref/sample/amap_v5_real.json 的第 1 个 step，含「未知」状态）
+        val route = Route("r1", "望京→天安门", 0, "望京", "天安门")
+        val json = """
+            {"status":"1","info":"OK","infocode":"10000","count":"1","route":{"paths":[{
+              "distance":"19595",
+              "restriction":"0",
+              "cost":{"duration":"4833","tolls":"0","toll_distance":"0","traffic_lights":"16"},
+              "steps":[{
+                "instruction":"向西北行驶39米左转",
+                "orientation":"西北",
+                "step_distance":"39",
+                "cost":{"duration":"10","tolls":"0","toll_distance":"0","toll_road":[],"traffic_lights":"1"},
+                "tmcs":[{"tmc_status":"未知","tmc_distance":"39","tmc_polyline":"116.47,39.99;116.46,39.99"}]
+              }]
+            }]}}
+        """.trimIndent()
+        val rt = AmapClient.parseAmapV5(JSONObject(json), route)
+        assertNull(rt.error)
+        assertEquals(4833L, rt.durationSec.toLong())
+        assertEquals(19595L, rt.distanceMeters.toLong())
         assertEquals(1, rt.segments.size)
-        assertEquals(2000L, rt.segments[0].distance.toLong())
-        assertEquals(2000L, rt.congestedMeters.toLong())
-        assertTrue(rt.congestedRoads.contains("某快速路"))
+        assertEquals("未知", rt.segments[0].status)
+        assertEquals(39L, rt.segments[0].distance.toLong())
+        assertEquals(0L, rt.congestedMeters.toLong())
     }
 
     @Test

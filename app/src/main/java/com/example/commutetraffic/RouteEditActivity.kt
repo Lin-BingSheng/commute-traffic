@@ -51,12 +51,16 @@ class RouteEditActivity : AppCompatActivity() {
         val id = editingId ?: RouteStore.nextId()
         val route = Route(id, name, dir, origin, dest, waypointsText = wp)
 
-        // 后台地理编码，把地址变成坐标缓存起来；失败也不影响保存
+        // 后台地理编码，把地址变成坐标缓存起来。geocode 返回 null（未配 Key / 请求失败 / 无匹配）
+        // 时该字段留空，路线仍会保存 —— 但真正的问题不是"失败"：v3/geocode/geo 对「中关村」
+        // 「建国路88号」这类输入会返回 status=1 却解析到外省市，只加失败提示救不了。
+        // TODO(待办)：地址录入将改为 v3/place/text POI 搜索 + 下拉选择（设计定稿后另派），
+        //            本段逻辑届时整体替换，现在不再投入改造。
         Thread {
-            val oc = AmapClient.geocode(origin) ?: ""
-            val dc = AmapClient.geocode(dest) ?: ""
+            val oc = AmapClient.geocode(this, origin) ?: ""
+            val dc = AmapClient.geocode(this, dest) ?: ""
             val wc = if (wp.isNotBlank())
-                wp.split(";").mapNotNull { AmapClient.geocode(it.trim()) }.joinToString(";")
+                wp.split(";").mapNotNull { AmapClient.geocode(this, it.trim()) }.joinToString(";")
             else ""
             val finalRoute = route.copy(originCoord = oc, destCoord = dc, waypointsCoord = wc)
             runOnUiThread {

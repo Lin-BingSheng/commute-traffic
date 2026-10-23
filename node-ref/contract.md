@@ -122,7 +122,7 @@ degraded 默认 false
         { "road_name": "东三环", "step_distance": "8000",
           "tmcs": [ { "tmc_status": "拥堵", "tmc_distance": "3000" } ] },
         { "road_name": "国贸桥",
-          "cost": { "tmcs": [ { "tmc_status": "缓行", "tmc_distance": "4000" } ] } }
+          "tmcs": [ { "tmc_status": "缓行", "tmc_distance": "4000" } ] }
       ]
     }]
   }
@@ -134,10 +134,14 @@ degraded 默认 false
 - 道路名：优先 `step.road_name`；为空时回退旧字段 `step.road`（防御式）。
 - tmc 分段距离：优先 `tmc.tmc_distance`；为空时回退旧字段 `tmc.distance`（防御式）。
 - tmc 状态：`tmc.tmc_status`，为空时回退 `tmc.status`。
-- `tmcs` 挂载层级（**两层都试**以兼容两种来源）：高德官方文档写的是 `step.tmcs`（与 `cost` 同级）；`step.cost.tmcs` 出自第三方 Apifox 的 v5 schema。
-  1. 先取 `step.tmcs`；
-  2. 若为 `null` 或长度 0，再取 `step.cost.tmcs`；
-  3. 都无则视为空数组。
+- `tmcs` 挂载层级（**单一层级**）：只读 `step.tmcs`（与 `cost` 同级）。
+  1. 取 `step.tmcs`；缺失或非数组 -> 视为空数组；
+  2. **不再**回退 `step.cost.tmcs`。
+
+  > **已用真实响应确证**：`node-ref/sample/amap_v5_real.json`（望京→天安门，19595 米 / 4833 秒 /
+  > 18 个 step / 196 个 tmc 分段 / 5 种状态）中，`tmcs` 全部挂在 step 下，`step.cost` 内只有
+  > `duration / tolls / toll_distance / toll_road / traffic_lights`，**没有 `tmcs`**。
+  > 历史上的「两层都试」源自第三方 Apifox 画的 v5 schema，该兜底已按其原注释的约定收敛为单一层级。
 
 **输出 RouteTraffic**：
 
@@ -183,7 +187,10 @@ degraded 默认 false
 
 **降级提示**（由 `NotificationHelper` 负责，**不在本函数内**）：
 若任一结果 `degraded == true` → `title` 前缀 `⚠️`（如 `⚠️🟡 46分 · 上班走环线`），
-并在 `bigText` **末行**追加 `"⚠️ 数据可能不准…"`（`R.string.degraded_hint`），**不挡结论**。
+并在 `bigText` **末行**追加 `R.string.degraded_hint`（当前文案：`⚠️ 当前为模拟数据，非真实路况`），**不挡结论**。
+
+> `degraded` 有两种触发原因（见 §9），文案必须对两者都成立，故**不得写死**成因
+> （旧文案「真实路况获取失败，已用模拟数据」在「未配 Key」时不成立，已废弃）。
 
 **变体逐字样例**（示例数据：路线1「上班走环线」46分 缓行 堵3.2km；路线2「上班走四环」55分 拥堵 堵8.0km；
 注：示例数据仅供格式参考，真实数据中 `congestedMeters>0` 的路线 `worstStatus` 必然∈{拥堵,严重拥堵}）：
@@ -197,7 +204,7 @@ degraded 默认 false
   - contentText：`全程22公里 · 一路缓行`
   - bigText：`🟡 建议走【上班走环线】46分 · 缓行 · 全程22公里`
 - V5｜全部失败：title `⚪ 上班路况`；subText `8:05`；contentText `路况没取到，点开重试`；bigText `⚪ 路况没取到，点开重试`。
-- V6｜降级：title `⚠️🟡 46分 · 上班走环线`；bigText 末行追加 `⚠️ 数据可能不准（真实路况获取失败，已用模拟数据）`。
+- V6｜降级：title `⚠️🟡 46分 · 上班走环线`；bigText 末行追加 `⚠️ 当前为模拟数据，非真实路况`。
 
 ## 8. 推荐规则（pickRecommended）
 
@@ -207,14 +214,35 @@ degraded 默认 false
 
 ## 9. 数据源开关与降级约定
 
-- 唯一开关：`BuildConfig.AMAP_WEB_KEY` 是否为空 → 空走 mock，非空走真实。不新增显式开关。
-- `degraded == true`：真实调用失败（配额/网络/状态非 1）回退 mock 时置位，表示"数据可能不准"。
+**Key 解析优先级（`AmapClient.resolveKey(ctx)`，硬性）**：
+
+```
+1. App 内运行时填写并持久化在 SharedPreferences（commute_prefs/amap_web_key）的 Key
+     ↓ 为空时
+2. BuildConfig.AMAP_WEB_KEY（编译期兜底：local.properties 的 AMAP_WEB_KEY / CI Secret 注入）
+     ↓ 仍为空
+3. "" -> 走 MockClient（并置 degraded = true）
+```
+
+- 必须读**持久化**存储，不能只放内存单例：`AlarmReceiver` 被闹钟唤醒时进程可能是全新的。
+- `driving()` / `geocode()` 的内层实现**纯 Key 驱动**（`driving(route, key)` / `geocode(address, city, key)`），
+  不读 `Context`/`Prefs`，以便在只有 `junit` + `org.json` 的 JVM 单测环境里直接测试；
+  `Context` 只在最外层 `evaluate(ctx, routes)` / `geocode(ctx, address, city)` 出现一次。
+
+**`degraded == true` 的两种原因（都表示「非真实路况」）**：
+
+1. **未配 Key**（Key 为空）→ 直接走 mock；
+2. **真实调用失败**（地理编码失败 / `status != "1"` / 配额用完 / 网络异常）→ 回退 mock。
+
+> 旧实现里「未配 Key 走 mock」返回 `degraded = false`，导致 UI 与通知完全没有任何提示、
+> 用户把假数据当真数据 —— 这是已修复的缺陷。现在两条路径**都**置 `degraded = true`。
 
 ## 10. IO 契约（本环境可验证）
 
 | 路径 | 输入 | 输出 |
 |---|---|---|
-| 真实 | `sample/amap_v5_sample.json`（高德 v5 响应树） | `RouteTraffic`（durationSec/distanceMeters/segments/congestedRoads/worstStatus/congestedMeters/durationMin）+ 通知四槽位 |
+| 真实（构造样例） | `sample/amap_v5_sample.json`（高德 v5 响应树，step.tmcs 单一层级） | `RouteTraffic`（durationSec/distanceMeters/segments/congestedRoads/worstStatus/congestedMeters/durationMin）+ 通知四槽位 |
+| 真实（实测响应） | `sample/amap_v5_real.json`（望京→天安门，真实 Key 实测，不含 Key） | 同上（19595m / 4833s / 196 段 / 5 种状态） |
 | mock | `route(id,name,direction)` + `date("YYYY-MM-DD")` + `hour(0-23)` | 同结构 `RouteTraffic`（`degraded=false`） |
 
 校验断言（见 `test.js`，须全过）：
@@ -226,4 +254,23 @@ degraded 默认 false
    `congestedMeters`（= 拥堵分段距离之和）与人工预期一致。
 6. **字段名守卫**：样例使用 v5 字段名（`road_name` / `tmc_distance`）；若被改回 v3（`road` / `distance`），
    `congestedRoads` 会为空、分段距离会为 0，断言立即失败。
-7. **两层 tmcs 兜底**：样例第 2 个 step 的 `tmcs` 挂在 `step.cost.tmcs`，仍能被解析。
+7. **tmcs 单一层级**：`parseAmapV5` 只读 `step.tmcs`；`sample/amap_v5_sample.json` 的全部 step 均为
+   `step.tmcs` 挂载。反向守卫：只把 `tmcs` 挂在 `step.cost.tmcs` 的输入必须解析出 **0** 个分段。
+8. **真实响应交叉验证**：`sample/amap_v5_real.json`（望京→天安门，真实 Key 实测、已确认不含 Key）
+   解析出 `distanceMeters=19595`、`durationSec=4833`、`segments=196`（18 个 step），
+   状态分布 `未知33 / 畅通86 / 缓行23 / 拥堵38 / 严重拥堵16`（5 种状态全覆盖）。
+
+## 11. Key 掩码（maskKey）
+
+`TrafficUtils.maskKey` / `node-ref/index.js: maskKey`（纯函数，两侧逐字一致）：
+
+| 输入 | 输出 | 说明 |
+|---|---|---|
+| `""` / 全空白 | `""` | 调用方据此判断「未配置」 |
+| 长度 ≤ 8 | `"****"` | 前后 4 位会拼出完整 Key，一律全掩码 |
+| 长度 > 8 | 前 4 位 + `"****"`（固定 4 个星）+ 后 4 位 | 例：32 位 Key `0123…cdef` → `0123****cdef` |
+
+- 掩码前先 `trim()`，与 `Prefs.setAmapKey` 的 trim 一致。
+- 中间星号**定长 4 个**，不随 Key 长度变化（不泄露真实长度）。
+- **日志约束**：任何 `Log.*` 输出都不得包含完整 Key 或含 Key 的请求 URL；
+  高德返回非 `status:"1"` 时只打 `info` / `infocode`。

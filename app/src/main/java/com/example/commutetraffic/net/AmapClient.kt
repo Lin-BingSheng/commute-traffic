@@ -1,10 +1,12 @@
 package com.example.commutetraffic.net
 
+import android.content.Context
 import android.util.Log
 import com.example.commutetraffic.BuildConfig
 import com.example.commutetraffic.model.Route
 import com.example.commutetraffic.model.RouteTraffic
 import com.example.commutetraffic.model.TrafficSegment
+import com.example.commutetraffic.util.Prefs
 import com.example.commutetraffic.util.TrafficUtils
 import org.json.JSONArray
 import org.json.JSONObject
@@ -21,16 +23,31 @@ object AmapClient {
     private const val GEO_URL = "https://restapi.amap.com/v3/geocode/geo"
     private const val DRIVE_URL = "https://restapi.amap.com/v5/direction/driving"
 
-    // 地址 -> "lon,lat"。失败返回 null。
-    fun geocode(address: String, city: String = ""): String? {
-        val key = BuildConfig.AMAP_WEB_KEY
+    /**
+     * 解析本次调用实际使用的 Key，优先级（硬性约定）：
+     *   1. 用户在 App 内填写并持久化在 SharedPreferences 里的 Key（`Prefs.getAmapKey`）；
+     *   2. 为空时用 `BuildConfig.AMAP_WEB_KEY`（编译期兜底：local.properties 或 CI Secret 注入，将来仍生效）；
+     *   3. 仍为空返回空串 —— 由调用方降级到 [MockClient] 并把 `degraded` 置 true。
+     *
+     * 必须读 SharedPreferences（而非内存单例）：闹钟唤醒时进程可能是全新的，内存态拿不到。
+     */
+    fun resolveKey(ctx: Context): String =
+        Prefs.getAmapKey(ctx).trim().ifBlank { BuildConfig.AMAP_WEB_KEY.trim() }
+
+    /**
+     * 地址 -> "lon,lat"。失败返回 null。
+     * 纯 Key 驱动（不碰 Context），JVM 单测可直接调用。
+     */
+    fun geocode(address: String, city: String, key: String): String? {
         if (key.isBlank() || address.isBlank()) return null
         return try {
             val sb = StringBuilder("$GEO_URL?key=$key&address=${enc(address)}")
             if (city.isNotBlank()) sb.append("&city=${enc(city)}")
             val json = get(sb.toString())
             if (json.optString("status") != "1") {
-                Log.w(TAG, "geocode fail: ${json.optString("info")}")
+                // 只打 info / infocode，绝不打 URL（URL 里含 Key）
+                Log.w(TAG, "geocode fail: info=" + json.optString("info") +
+                    " infocode=" + json.optString("infocode"))
                 return null
             }
             val geocodes = json.optJSONArray("geocodes") ?: return null
@@ -42,25 +59,30 @@ object AmapClient {
         }
     }
 
-    // 单条路线：未配置 Key 走 mock；有 Key 走真实 v5，失败/配额用完/异常回退 mock 并置 degraded=true。
-    fun driving(route: Route): RouteTraffic {
-        val key = BuildConfig.AMAP_WEB_KEY
-        if (key.isBlank()) {
-            return MockClient.driving(route, todayStr(), currentHour())
-        }
+    /** 地址 -> "lon,lat"；Key 由 [resolveKey] 从 SharedPreferences / BuildConfig 解析。 */
+    fun geocode(ctx: Context, address: String, city: String = ""): String? =
+        geocode(address, city, resolveKey(ctx))
 
-        // 有 Key：先地理编码（无缓存坐标时），再真实调用；任何失败回退 mock 并降级
+    /**
+     * 单条路线评估（纯 Key 驱动，JVM 可测）。
+     *
+     * - `key` 为空：走 mock，且 **`degraded = true`** —— 数据是假的，必须让 UI/通知能提示，
+     *   不能再像旧实现那样返回 `degraded = false` 让用户把假数据当真数据。
+     * - `key` 非空：真实 v5 调用；地理编码失败 / 状态非 1 / 配额用完 / 异常 -> 回退 mock 并置
+     *   `degraded = true`。
+     */
+    fun driving(route: Route, key: String): RouteTraffic {
+        if (key.isBlank()) return mockDegraded(route)
+
         return try {
             val origin = if (route.originCoord.isNotBlank()) route.originCoord
-            else geocode(route.originText)
-                ?: return MockClient.driving(route, todayStr(), currentHour()).copy(degraded = true)
+            else geocode(route.originText, "", key) ?: return mockDegraded(route)
             val dest = if (route.destCoord.isNotBlank()) route.destCoord
-            else geocode(route.destText)
-                ?: return MockClient.driving(route, todayStr(), currentHour()).copy(degraded = true)
+            else geocode(route.destText, "", key) ?: return mockDegraded(route)
 
             val wp = if (route.waypointsCoord.isNotBlank()) route.waypointsCoord
             else if (route.waypointsText.isNotBlank())
-                route.waypointsText.split(";").mapNotNull { geocode(it.trim()) }.joinToString(";")
+                route.waypointsText.split(";").mapNotNull { geocode(it.trim(), "", key) }.joinToString(";")
             else ""
 
             val sb = StringBuilder(
@@ -68,14 +90,27 @@ object AmapClient {
             )
             if (wp.isNotBlank()) sb.append("&waypoints=$wp")
             val json = get(sb.toString())
-            if (json.optString("status") != "1")
-                return MockClient.driving(route, todayStr(), currentHour()).copy(degraded = true)
+            if (json.optString("status") != "1") {
+                // 只打 info / infocode，绝不打 URL（URL 里含 Key）
+                Log.w(TAG, "driving fail: info=" + json.optString("info") +
+                    " infocode=" + json.optString("infocode"))
+                return mockDegraded(route)
+            }
 
             parseAmapV5(json, route)
         } catch (e: Exception) {
             Log.e(TAG, "driving ex", e)
-            MockClient.driving(route, todayStr(), currentHour()).copy(degraded = true)
+            mockDegraded(route)
         }
+    }
+
+    /**
+     * 批量评估一组路线（用于某方向的全部候选路线做对比）。
+     * Key 只解析一次，整批共用（避免 N 次读 SharedPreferences）。
+     */
+    fun evaluate(ctx: Context, routes: List<Route>): List<RouteTraffic> {
+        val key = resolveKey(ctx)
+        return routes.map { driving(it, key) }
     }
 
     /**
@@ -123,21 +158,21 @@ object AmapClient {
     }
 
     /**
-     * 取某个 step 的 tmc 数组。
+     * 取某个 step 的 tmc 数组：**只读 `step.tmcs` 单一层级**。
      *
-     * 高德官方文档中 v5 的 tmcs 挂在 step 下（与 cost 同级）；第三方 Apifox 的 v5 schema 画在 step.cost.tmcs 之下。
-     * 我们目前没有可验证的 Key，无法用真实响应定夺，因此**两层都试**（兼容这两种来源）：
-     * 优先取 step.tmcs；为空（null 或长度 0）时回退到 step.cost.tmcs；两者都无则返回空数组。
-     * 该兜底随真实响应到位后可收敛为单一层级。
+     * 已用真实响应确证（`node-ref/sample/amap_v5_real.json`，望京→天安门，19595 米 / 4833 秒 /
+     * 18 个 step / 196 个 tmc 分段 / 5 种路况状态）：v5 的 `tmcs` 挂在 step 下、与 `cost` 同级，
+     * 而 `step.cost` 内部只有 `duration / tolls / toll_distance / toll_road / traffic_lights`，
+     * **没有 `tmcs`**。
+     *
+     * 历史上的「回退 `step.cost.tmcs`」分支源自第三方 Apifox 画的 v5 schema，真实响应里不存在，
+     * 已按原注释的约定（「该兜底随真实响应到位后可收敛为单一层级」）删除。
      */
-    private fun tmcsOf(step: JSONObject): JSONArray {
-        val direct = step.optJSONArray("tmcs")
-        if (direct != null && direct.length() > 0) return direct
-        return step.optJSONObject("cost")?.optJSONArray("tmcs") ?: JSONArray()
-    }
+    private fun tmcsOf(step: JSONObject): JSONArray = step.optJSONArray("tmcs") ?: JSONArray()
 
-    // 批量评估一组路线（用于某方向的全部候选路线做对比）
-    fun evaluate(routes: List<Route>): List<RouteTraffic> = routes.map { driving(it) }
+    /** mock 兜底结果，统一打上 `degraded = true`（语义：数据可能不准 / 非真实路况）。 */
+    private fun mockDegraded(route: Route): RouteTraffic =
+        MockClient.driving(route, todayStr(), currentHour()).copy(degraded = true)
 
     private fun get(urlStr: String): JSONObject {
         val conn = URL(urlStr).openConnection() as HttpURLConnection

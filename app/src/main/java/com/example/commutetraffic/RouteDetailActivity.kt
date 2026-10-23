@@ -38,7 +38,7 @@ class RouteDetailActivity : AppCompatActivity() {
         binding.detailContainer.removeAllViews()
         Thread {
             val routes = RouteStore.load(this).filter { it.direction == direction }
-            val results = if (routes.isEmpty()) emptyList() else AmapClient.evaluate(routes)
+            val results = if (routes.isEmpty()) emptyList() else AmapClient.evaluate(this, routes)
             Handler(Looper.getMainLooper()).post { render(results) }
         }.start()
     }

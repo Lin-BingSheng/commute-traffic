@@ -17,7 +17,7 @@ class AlarmReceiver : BroadcastReceiver() {
         // 网络请求必须放子线程，结果回来再发通知
         Thread {
             val routes = RouteStore.load(context).filter { it.direction == direction }
-            val results = if (routes.isEmpty()) emptyList() else AmapClient.evaluate(routes)
+            val results = if (routes.isEmpty()) emptyList() else AmapClient.evaluate(context, routes)
             Handler(Looper.getMainLooper()).post {
                 NotificationHelper.notifyDirection(context, direction, results)
             }

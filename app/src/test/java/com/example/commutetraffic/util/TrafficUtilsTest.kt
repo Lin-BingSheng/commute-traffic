@@ -129,12 +129,34 @@ class TrafficUtilsTest {
 
     @Test
     fun buildNotificationContent_doesNotEmbedDegradedHint() {
-        // 降级前缀/提示由 NotificationHelper 负责，纯函数内不内嵌
+        // 降级前缀/提示由 NotificationHelper 负责，纯函数内不内嵌（degraded 现在是「未配 Key 或调用失败」两种原因）
         val a = rt("a", "上班走环线", 2760, "缓行", 21200, 0).copy(degraded = true)
         val c = TrafficUtils.buildNotificationContent(0, listOf(a), "8:05")
         assertFalse("纯函数标题不应内嵌降级前缀", c.title.startsWith("⚠️"))
         assertFalse("纯函数正文不应内嵌降级提示", c.contentText.contains("数据可能不准"))
         assertFalse("纯函数正文不应内嵌降级提示", c.bigText.contains("数据可能不准"))
+        // degraded_hint 现在的文案是「⚠️ 当前为模拟数据，非真实路况」——纯函数里也不得出现
+        assertFalse("纯函数正文不应内嵌模拟数据提示", c.contentText.contains("模拟数据"))
+        assertFalse("纯函数正文不应内嵌模拟数据提示", c.bigText.contains("模拟数据"))
+    }
+
+    @Test
+    fun maskKey_front4_back4_shortKeysFullyMasked() {
+        // 空 / 全空白 -> 空串（调用方据此判断"未配置"）
+        assertEquals("", TrafficUtils.maskKey(""))
+        assertEquals("", TrafficUtils.maskKey("   "))
+        // 长度 <= 8：前后 4 位会拼出完整 Key，一律全掩码
+        assertEquals("****", TrafficUtils.maskKey("1234"))
+        assertEquals("****", TrafficUtils.maskKey("12345678"))
+        // 长度 9+：前 4 + 固定 4 个 * + 后 4
+        assertEquals("1234****6789", TrafficUtils.maskKey("123456789"))
+        assertEquals("abcd****mnop", TrafficUtils.maskKey("abcdefghijklmnop"))
+        // 首尾空白先 trim 再掩码（与 Prefs.setAmapKey 的 trim 一致）
+        assertEquals("abcd****mnop", TrafficUtils.maskKey("  abcdefghijklmnop  "))
+        // 真实长度 32 的高德 Key：只露前 4 后 4，中间不外泄
+        val real = "0123456789abcdef0123456789abcdef"
+        assertEquals("0123****cdef", TrafficUtils.maskKey(real))
+        assertFalse("掩码结果不得包含完整 Key", TrafficUtils.maskKey(real).contains(real))
     }
 
     @Test

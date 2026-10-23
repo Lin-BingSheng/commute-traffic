@@ -7,10 +7,12 @@
  * 以 node-ref/contract.md 为单一真相源，两侧必须逐字一致。
  *
  * 零第三方依赖，仅用 Node 内置模块（fs / path）。
- * 导出 5 个纯函数：mockDriving / parseAmapV5 / pickRecommended / buildNotificationContent
- * 另含 2 个文案工具：formatMeters / shortName，以及 FNV-1a32。
+ * 导出 7 个纯函数：mockDriving / parseAmapV5 / pickRecommended / buildNotificationContent
+ *                + 文案工具 formatMeters / shortName / maskKey
+ * 另含 FNV-1a32。
  * CLI：
- *   node index.js sample/amap_v5_sample.json            # 解析真实 v5 样例
+ *   node index.js sample/amap_v5_sample.json            # 解析 v5 样例（step.tmcs 单一层级）
+ *   node index.js sample/amap_v5_real.json               # 解析真实响应（196 个 tmc 分段）
  *   node index.js --mock --id r1 --name 走环线 --dir 0 --date 2025-05-12 --hour 8
  */
 
@@ -175,12 +177,12 @@ function mockDriving(route, date, hour) {
 // ---------------------------------------------------------------------------
 // 2) parseAmapV5 —— 镜像 AmapClient.parseAmapV5（高德 v5 JSON -> RouteTraffic）
 // ---------------------------------------------------------------------------
-// 取某个 step 的 tmc 数组：高德官方文档写的是 step.tmcs（与 cost 同级）；step.cost.tmcs 出自第三方 Apifox 的 v5 schema。
-// 两层都试（兼容这两种来源）：优先 step.tmcs，为空时回退 step.cost.tmcs（镜像 Kotlin tmcsOf）。
+// 取某个 step 的 tmc 数组：**只读 step.tmcs 单一层级**（镜像 Kotlin AmapClient.tmcsOf）。
+// 已用真实响应确证（sample/amap_v5_real.json：望京→天安门，19595 米 / 4833 秒 / 18 step / 196 tmc / 5 种状态）：
+// v5 的 tmcs 挂在 step 下、与 cost 同级；step.cost 内只有 duration/tolls/toll_distance/toll_road/traffic_lights。
+// 历史上兼容第三方 Apifox schema 的「回退 step.cost.tmcs」分支已删除。
 function tmcsOf(step) {
-  if (step && Array.isArray(step.tmcs) && step.tmcs.length > 0) return step.tmcs;
-  if (step && step.cost && Array.isArray(step.cost.tmcs)) return step.cost.tmcs;
-  return [];
+  return step && Array.isArray(step.tmcs) ? step.tmcs : [];
 }
 
 function parseAmapV5(jsonTree, route) {
@@ -274,7 +276,19 @@ function shortName(name) {
 }
 
 // ---------------------------------------------------------------------------
-// 4c) buildNotificationContent —— 镜像 TrafficUtils.buildNotificationContent
+// 4c) maskKey —— 镜像 TrafficUtils.maskKey（Key 掩码：前 4 + 固定 4 个 * + 后 4）
+// 空串 -> ''；长度 <= 8 -> '****'（前后 4 位会拼出完整 Key）；否则前 4 + '****' + 后 4。
+// 掩码前先 trim，与 Prefs.setAmapKey 的 trim 一致。
+// ---------------------------------------------------------------------------
+function maskKey(key) {
+  const k = (key == null ? '' : String(key)).trim();
+  if (k.length === 0) return '';
+  if (k.length <= 8) return '****';
+  return k.slice(0, 4) + '****' + k.slice(-4);
+}
+
+// ---------------------------------------------------------------------------
+// 4d) buildNotificationContent —— 镜像 TrafficUtils.buildNotificationContent
 // 返回四槽位：{ title, subText, contentText, bigText }
 // 降级提示不在本函数内（由 NotificationHelper 追加），与契约 §7 一致。
 // ---------------------------------------------------------------------------
@@ -376,6 +390,7 @@ module.exports = {
   pickRecommended,
   formatMeters,
   shortName,
+  maskKey,
   buildNotificationContent,
 };
 

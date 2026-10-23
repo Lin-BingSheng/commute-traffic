@@ -14,3 +14,6 @@ local.properties
 
 # 高德 Key 不要进版本库
 app/src/main/res/values/secrets.xml
+
+# 本机真机验证时下载的 CI 产物（APK + 测试报告，不入库）
+/ci-artifacts/
