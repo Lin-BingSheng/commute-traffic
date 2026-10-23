@@ -287,10 +287,18 @@ sequenceDiagram
 10. **通知四槽位文案**（`TrafficUtils.buildNotificationContent(direction, results, timeLabel): NotificationContent`，纯函数，与 `node-ref/index.js: buildNotificationContent` 逐字对应；完整规则见 `docs/notification-redesign.md` §9 与 `node-ref/contract.md` §7 / §13）：
     - `title`：`{E} {durationMin}分 · {short(推荐名)}`（降级时由展示层前缀 `⚠️`）。
     - `subText`：`{上班/下班}路况 · {HH:mm}`。
-    - `contentText`（折叠态）：`{E} {durationMin}分 · {全名}`＋（有拥堵）` · 堵{km}`；全部失败 → `路况没取到，点开重试`。
-    - `bigText`（展开态）：第 1 行结论 `👉 建议走【{推荐名}】{durationMin}分 · {label}`＋（仅 1 条）` · 全程{km}`＋（有拥堵）` · 堵{km}`；随后**每条路线一行**（含推荐那条，按 `sortByDuration` 升序）`{E} {全名}  {durationMin}分  {6 格色带}`＋（有拥堵）`  堵{km}`；失败行 `⚪ 【{名}】查询失败` 排最后、不画色带；超过 5 条只显示前 5 条 + `另有 N 条更慢`。色带方块之间不加空格（`bandCells` + `bandEmoji`）。
-    - 记法：`{E}`=状态圆点；`{short(name)}`=超 12 字截断为前 11 字 + `…`；`{km}`=`formatMeters`（≥1000m→`3.2公里`，<1000m→`800米`）。
-    - **硬约束**：`contentText` 与 `bigText` 第 1 行都取 `pickRecommended()` 结果，**非**列表第 0 条；两者都基于 `sortByDuration(results)` 之后的结果。
+    - `contentText`（折叠态）：`{状态词}`＋（有拥堵）` · 堵{km}`＋（有拥堵且路名非空）` · 最堵{worst}`；全部失败 → `路况没取到，点开重试`。
+      只讲「多难受、堵在哪」，**不再重复** `title` 里的耗时与路线名。
+    - `bigText`（展开态）：**每条路线 2 行**（按 `sortByDuration` 升序，最多 3 条）——
+      推荐行 `👉 {全名} {durationMin}分 {状态词}`＋（有拥堵）` 堵{km}`＋（有拥堵且未降级）` 最堵{worst}`，
+      随后是它自己的色带行；备选行 `{E} {全名} {durationMin}分 {状态词}`＋（有拥堵）` 堵{km}` + 色带行；
+      失败行 `⚪ {名} 没取到` 排最后、不画色带；超过 3 条只显示前 3 条 + `另有 N 条更慢`（降级时该行被裁掉）。
+      色带 **14 格**、独占一行、方块之间不加空格（`bandCells` + `bandEmoji`），左端=出发地、右端=目的地。
+    - 记法：`{E}`=状态圆点；`{short(name)}`=超 12 字截断为前 11 字 + `…`；`{km}`=`formatMeters`（≥1000m→`3.2公里`，<1000m→`800米`）；
+      `{worst}`=`worstCongestedRoad(congestedRoads)`（按 `meters` 取最大，空列表返回 `null`）。
+    - **硬约束**：`contentText` 与 `bigText` 的推荐行都取 `pickRecommended()` 结果，**非**列表第 0 条；两者都基于 `sortByDuration(results)` 之后的结果。
+    - **降级**：`results.any { it.degraded }` 为 true 时推荐行不带路名（省掉折行、把行数让给末行提示），
+      路名只留在 `contentText`（锁屏可见）；判定口径与 `NotificationHelper` 追加提示的条件一致。
 11. **推荐规则**（`pickRecommended`）：先过滤 `error==null`，再 `minBy(durationSec, 然后 worstStatus 等级)`，等级 畅通0<缓行1<拥堵2<严重拥堵3<未知4。
 
 ---

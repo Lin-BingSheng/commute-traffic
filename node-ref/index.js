@@ -9,6 +9,7 @@
  * 零第三方依赖，仅用 Node 内置模块（fs / path）。
  * 导出纯函数：mockDriving / parseAmapV5 / pickRecommended / sortByDuration
  *                / bandCells / bandEmoji / bandColorRes / buildNotificationContent
+ *                / worstCongestedRoad
  *                + POI 搜索链路 parsePoiSearch / poiSubtitle / cleanAmapText / isLonLat
  *                + 文案工具 formatMeters / shortName / maskKey
  * 另含 FNV-1a32。
@@ -38,11 +39,12 @@ const REC_RANK = { '畅通': 0, '缓行': 1, '拥堵': 2, '严重拥堵': 3, '�
 // worstStatus 取最拥堵：严重拥堵最高（4），未知最低（0）
 const WORST_ORDER = { '严重拥堵': 4, '拥堵': 3, '缓行': 2, '畅通': 1, '未知': 0 };
 
-// 色带格数：通知栏 6 格（横竖屏都放得下）；App 详情页 20 格（屏幕更宽，更细腻）
-const NOTIF_BAND_CELLS = 6;
+// 色带格数：通知栏 14 格（独占一行，方块之间不加空格；真机折行只改这一个数）；
+// App 详情页 20 格（屏幕更宽，更细腻）
+const NOTIF_BAND_CELLS = 14;
 const DETAIL_BAND_CELLS = 20;
-// 通知展开态最多显示几条路线（超出部分压成一行「另有 N 条更慢」）
-const MAX_NOTIFICATION_ROUTES = 5;
+// 通知展开态最多显示几条路线：每条 2 行（说明 + 色带），3 条 = 6 行，超出部分压成「另有 N 条更慢」
+const MAX_NOTIFICATION_ROUTES = 3;
 
 // 色带 emoji（需在设备 NotoColorEmoji.ttf 内：🟩 U+1F7E9 / 🟨 U+1F7E8 / 🟥 U+1F7E5 / ⬜ U+2B1C）
 const BAND_EMOJI = { '畅通': '🟩', '缓行': '🟨', '拥堵': '🟥', '严重拥堵': '🟥', '未知': '⬜' };
@@ -403,25 +405,56 @@ function maskKey(key) {
 }
 
 // ---------------------------------------------------------------------------
-// 4d) buildNotificationContent —— 镜像 TrafficUtils.buildNotificationContent
+// 4d) worstCongestedRoad —— 镜像 TrafficUtils.worstCongestedRoad
+// 按 meters 取最大；空列表（= 无拥堵）返回 null。米数并列时保留**首次出现**的那条
+// （只在严格更大时替换，与 Kotlin maxByOrNull 一致）。
+// ---------------------------------------------------------------------------
+function worstCongestedRoad(roads) {
+  let best = null;
+  for (const r of (roads || [])) {
+    if (best === null || r.meters > best.meters) best = r;
+  }
+  return best;
+}
+
+// ---------------------------------------------------------------------------
+// 4e) buildNotificationContent —— 镜像 TrafficUtils.buildNotificationContent
 // 返回四槽位：{ title, subText, contentText, bigText }
 // 降级提示不在本函数内（由 NotificationHelper 追加），与契约 §7 一致。
 //
-// bigText 结构（自 2026-10 起）：
-//   第 1 行：结论 👉 建议走【推荐名】{durationMin}分 · {label}[ · 全程{km}][ · 堵{km}]
-//   之后每行：一条路线（**按耗时排序**，含推荐那条），带 6 格 emoji 色带
-//             `{E} {名}  {durationMin}分  {band}[  堵{km}]`
-//   错误路线：`⚪ 【名】查询失败`（排最后，不画色带）
-//   超过 MAX_NOTIFICATION_ROUTES 条：只显示前 5 条 + `另有 N 条更慢`
+// 分工：title 讲「哪条、多久」，contentText 讲「多难受、堵在哪」，两者不重复。
+//
+// bigText 结构（自 2026-10 通知栏改版起）：每条路线 **2 行**
+//   推荐行 `👉 {名} {durationMin}分 {状态词}[ 堵{km}][ 最堵{路名}]`（👉 代替状态圆点）
+//   备选行 `{E} {名} {durationMin}分 {状态词}[ 堵{km}]`
+//   色带行 NOTIF_BAND_CELLS 个 emoji 方块（不加空格，左端=出发地、右端=目的地）
+//   错误路线 `⚪ {名} 没取到`（排最后，不画色带）
+//   超过 MAX_NOTIFICATION_ROUTES 条：只显示前 3 条 + `另有 N 条更慢`
+//
+// 折行取舍（有意为之）：推荐那条多了「最堵{路名}」约 5 字，行宽 ~27 > 20，会折成两行。
+// 可接受——色带已独立成行，折行只多占一行，不会吃掉色带。
+//
+// 降级取舍：degraded（任一结果）时 NotificationHelper 要追加末行提示，推荐那条**不显示路名**，
+// 把它压回一行（3 条路线 6 行 + 提示 = 7 行）；路名此时只在 contentText 里出现。
+// 降级判定用 `results.some(r => r.degraded)`，与 NotificationHelper 追加提示的条件同一口径。
 // ---------------------------------------------------------------------------
-// 单条路线行（推荐那条也会有一行 —— 色带是"一眼看路况"的主体，不能只给备选画）
-function routeLine(rt) {
-  if (rt.error != null) return `⚪ 【${rt.route.name}】查询失败`;
-  const band = bandCells(rt.segments || [], NOTIF_BAND_CELLS).map(bandEmoji).join('');
-  let s = `${emoji(rt.worstStatus)} ${rt.route.name}  ${rt.durationMin}分`;
-  if (band.length > 0) s += `  ${band}`;
-  if (rt.congestedMeters > 0) s += `  堵${formatMeters(rt.congestedMeters)}`;
+// 单条路线的说明行：推荐那条用 👉 代替状态圆点（状态词仍在，颜色兜底不丢）
+function routeLine(rt, isRecommended, showWorstRoad) {
+  let s = isRecommended ? '👉 ' : `${emoji(rt.worstStatus)} `;
+  s += `${rt.route.name} ${rt.durationMin}分 ${label(rt.worstStatus)}`;
+  if (rt.congestedMeters > 0) {
+    s += ` 堵${formatMeters(rt.congestedMeters)}`;
+    if (showWorstRoad) {
+      const worst = worstCongestedRoad(rt.congestedRoads);
+      if (worst != null) s += ` 最堵${worst.name}`;
+    }
+  }
   return s;
+}
+
+// 色带行：格子之间不加空格
+function bandLine(rt) {
+  return bandCells(rt.segments || [], NOTIF_BAND_CELLS).map(bandEmoji).join('');
 }
 
 function buildNotificationContent(direction, results, timeLabel) {
@@ -442,20 +475,36 @@ function buildNotificationContent(direction, results, timeLabel) {
   const title = `${emoji(recommended.worstStatus)} ${recommended.durationMin}分 · ${shortName(recommended.route.name)}`;
   const subText = `${dirLabel}路况 · ${timeLabel}`;
 
-  // 折叠态：只讲最快那条（一行可扫）
-  let contentText = `${emoji(recommended.worstStatus)} ${recommended.durationMin}分 · ${recommended.route.name}`;
-  if (recommended.congestedMeters > 0) contentText += ` · 堵${formatMeters(recommended.congestedMeters)}`;
+  // 折叠态（锁屏不下拉唯一能看的一行）：状态词 + 拥堵里程 + 最堵路名，不重复路线名/耗时
+  let contentText = label(recommended.worstStatus);
+  if (recommended.congestedMeters > 0) {
+    contentText += ` · 堵${formatMeters(recommended.congestedMeters)}`;
+    const worst = worstCongestedRoad(recommended.congestedRoads);
+    if (worst != null) contentText += ` · 最堵${worst.name}`;
+  } else if (recommended.distanceMeters > 0) {
+    // 全程不堵时「堵X公里」无处可说，改说全程里程（否则锁屏正文只剩「顺畅」两个字）
+    contentText += ` · 全程${formatMeters(recommended.distanceMeters)}`;
+  }
 
-  // 展开态第 1 行：结论（保留原结构，只是行首改成 👉 以示"这条是答案"）
-  let head = `👉 建议走【${recommended.route.name}】${recommended.durationMin}分 · ${label(recommended.worstStatus)}`;
-  if (sorted.length === 1) head += ` · 全程${formatMeters(recommended.distanceMeters)}`;
-  if (recommended.congestedMeters > 0) head += ` · 堵${formatMeters(recommended.congestedMeters)}`;
+  // 与 NotificationHelper 追加降级提示的条件一致（任一结果 degraded）
+  const degraded = (results || []).some((r) => r.degraded);
 
-  const lines = [head];
+  const lines = [];
   const shown = sorted.slice(0, MAX_NOTIFICATION_ROUTES);
-  for (const rt of shown) lines.push(routeLine(rt));
+  for (const rt of shown) {
+    const isRecommended = rt === recommended;
+    if (rt.error != null) {
+      lines.push(`⚪ ${rt.route.name} 没取到`);
+      continue;
+    }
+    lines.push(routeLine(rt, isRecommended, isRecommended && !degraded));
+    const band = bandLine(rt);
+    if (band.length > 0) lines.push(band);
+  }
+
   const hidden = sorted.length - shown.length;
-  if (hidden > 0) lines.push(`另有 ${hidden} 条更慢`);
+  // 降级时先裁掉「另有 N 条更慢」，把行数让给降级提示
+  if (hidden > 0 && !degraded) lines.push(`另有 ${hidden} 条更慢`);
 
   return { title, subText, contentText, bigText: lines.join('\n') };
 }
@@ -595,6 +644,7 @@ module.exports = {
   formatMeters,
   shortName,
   maskKey,
+  worstCongestedRoad,
   buildNotificationContent,
   cleanAmapText,
   isLonLat,

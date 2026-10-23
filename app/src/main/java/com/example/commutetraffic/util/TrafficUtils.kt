@@ -1,20 +1,29 @@
 package com.example.commutetraffic.util
 
 import com.example.commutetraffic.R
+import com.example.commutetraffic.model.CongestedRoad
 import com.example.commutetraffic.model.DIR_HOME
 import com.example.commutetraffic.model.RouteTraffic
 import com.example.commutetraffic.model.TrafficSegment
 
 object TrafficUtils {
 
-    /** 通知展开态色带格数：6 格（横屏/竖屏通知栏都放得下，方块之间不加空格）。 */
-    const val NOTIF_BAND_CELLS = 6
+    /**
+     * 通知展开态色带格数：14 格（色带独占一行，方块之间不加空格）。
+     * 宽度账：14 × 1.2 ≈ 16.8，按一行 20 字宽预算留 3.2 余量；16 格只在大字号/窄屏下不安全。
+     * 真机若折行，**只改这一个常量**（12 / 16 皆可），Kotlin 与 node-ref/index.js 同步改。
+     */
+    const val NOTIF_BAND_CELLS = 14
 
-    /** App 详情页色带格数：20 格（屏幕更宽，比 6 格细腻；但绝不为每个 tmc 分段生成 View）。 */
+    /** App 详情页色带格数：20 格（屏幕更宽，比通知栏细腻；但绝不为每个 tmc 分段生成 View）。 */
     const val DETAIL_BAND_CELLS = 20
 
-    /** 通知展开态最多显示几条路线（超出部分压成一行「另有 N 条更慢」）。 */
-    const val MAX_NOTIFICATION_ROUTES = 5
+    /**
+     * 通知展开态最多显示几条路线。
+     * 每条路线占 2 行（说明 + 色带），3 条 = 6 行；展开态预算 7~8 行，故上限就是 3。
+     * 超出部分压成一行「另有 N 条更慢」（降级时该行先被裁掉，见 buildNotificationContent）。
+     */
+    const val MAX_NOTIFICATION_ROUTES = 3
 
     // 高德返回的 tmc_status 是中文，统一成我们的标准状态
     fun normalizeStatus(raw: String?): String {
@@ -202,19 +211,42 @@ object TrafficUtils {
         if (name.length > 12) name.take(11) + "…" else name
 
     /**
-     * 纯函数：生成通知的四个槽位文案（设计文档「方案 B」+ 色带改版）。
+     * 最堵的那一段路：按 [CongestedRoad.meters] 取最大；列表为空返回 null（即「无拥堵」）。
+     * 米数并列时保留**首次出现**的那条（maxByOrNull 只在严格更大时替换，与 node 侧 `>` 判断一致）。
+     *
+     * 纯函数、无 android.* 依赖，与 node-ref/index.js: worstCongestedRoad 逐字对应。
+     * 调用方只在 congestedMeters > 0 时取用它（无拥堵时路名没有意义）。
+     */
+    fun worstCongestedRoad(roads: List<CongestedRoad>): CongestedRoad? =
+        roads.maxByOrNull { it.meters }
+
+    /**
+     * 纯函数：生成通知的四个槽位文案。
      * 无 android.* 依赖（中文直接硬编码，与 node-ref 保持 1:1 镜像），
      * 与 node-ref/index.js: buildNotificationContent 逐字对应。
      *
-     * bigText 结构：
-     *   第 1 行结论 `👉 建议走【推荐名】{durationMin}分 · {label}[ · 全程{km}][ · 堵{km}]`
-     *   之后每条路线一行（**按耗时排序**，含推荐那条）：
-     *     `{E} {名}  {durationMin}分  {6 格色带}[  堵{km}]`
-     *   错误路线 `⚪ 【名】查询失败` 排最后、不画色带；
-     *   超过 [MAX_NOTIFICATION_ROUTES] 条只显示前 5 条 + `另有 N 条更慢`。
+     * 分工原则：**title 讲「哪条、多久」，contentText 讲「多难受、堵在哪」**，两者不重复。
      *
-     * 降级提示不在本函数内：由展示层 NotificationHelper 负责（标题前缀 ⚠️ + 展开态末行追加资源文案），
-     * 以保证纯函数可测、可镜像。
+     * title      `{状态emoji} {分钟}分 · {short(推荐名)}`
+     * subText    `{上班|下班}路况 · {HH:mm}`
+     * contentText `{状态词} · 堵{km} · 最堵{路名}`（有拥堵才带后两段；路名缺失时只剩「堵{km}」）
+     * bigText    每条路线 **2 行**（按耗时升序，最多 [MAX_NOTIFICATION_ROUTES] 条）：
+     *              说明行 `{emoji} {名} {分钟}分 {状态词} [堵{km}]`（推荐那条行首加 `👉 `，
+     *                     并在有拥堵时追加 ` 最堵{路名}`）
+     *              色带行 14 个 emoji 方块，**不加分隔空格**，左端=出发地、右端=目的地
+     *
+     * **折行取舍（有意为之）**：推荐那条多了「最堵{路名}」约 5 字，行宽约 27 > 20，
+     * 必然折成两行。这是可接受的——色带已经独立成行，折行只会多占一行，**不会吃掉色带**；
+     * 这也是「色带独占一行」相对旧版（挤在行尾被折行挤掉）的核心收益。
+     *
+     * **降级取舍**：degraded == true 时 NotificationHelper 要在 bigText 末行追加提示，
+     * 行数预算只剩 8 行，故推荐行**不显示路名**，把推荐行压回一行（3 条路线 = 6 行 + 1 行提示 = 7 行）。
+     * 此时路名信息只保留在 contentText 里（锁屏折叠态仍可见）。
+     * 降级判定用 `results.any { it.degraded }`，与 NotificationHelper 追加提示的条件**同一口径**，
+     * 否则会出现「多了提示行却没省下路名行」的错配。
+     *
+     * 错误路线 `⚪ {名} 没取到` 排最后（sortByDuration 保证），不画色带；
+     * 超过 [MAX_NOTIFICATION_ROUTES] 条只显示前 3 条 + `另有 N 条更慢`。
      *
      * @param direction  DIR_WORK(0) / DIR_HOME(1)
      * @param results    该方向全部候选路线的评估结果（顺序为用户录入顺序，内部会按耗时重排）
@@ -245,53 +277,79 @@ object TrafficUtils {
             shortName(recommended.route.name)
         val subText = "${dirLabel}路况 · $timeLabel"
 
-        // 折叠态正文：只讲最快那条（一行可扫）
+        // 折叠态正文（锁屏不下拉唯一能看的一行）：只讲「多难受、堵在哪」，不再重复路线名与耗时。
+        // 无拥堵 -> 只有状态词；有拥堵但路名缺失 -> 只有「堵{km}」。
         val contentText = buildString {
-            append(emoji(recommended.worstStatus)).append(' ')
-            append(recommended.durationMin).append("分 · ")
-            append(recommended.route.name)
-            if (recommended.congestedMeters > 0) {
-                append(" · 堵").append(formatMeters(recommended.congestedMeters))
-            }
-        }
-
-        // 展开态第 1 行：结论（沿用原结构，行首改 👉 表示"这条就是答案"）
-        val lines = mutableListOf<String>()
-        val head = buildString {
-            append("👉 建议走【").append(recommended.route.name).append("】")
-            append(recommended.durationMin).append("分 · ")
             append(label(recommended.worstStatus))
-            if (sorted.size == 1) append(" · 全程").append(formatMeters(recommended.distanceMeters))
             if (recommended.congestedMeters > 0) {
                 append(" · 堵").append(formatMeters(recommended.congestedMeters))
+                val worst = worstCongestedRoad(recommended.congestedRoads)
+                if (worst != null) append(" · 最堵").append(worst.name)
+            } else if (recommended.distanceMeters > 0) {
+                // 全程不堵时「堵X公里」无处可说，改说全程里程。
+                // 否则锁屏正文只剩「顺畅」两个字，那一眼等于什么也没告诉用户。
+                append(" · 全程").append(formatMeters(recommended.distanceMeters))
             }
         }
-        lines.add(head)
 
-        // 每条路线一行（含推荐那条）：色带是"一眼看路况"的主体，不能只给备选画
+        // 与 NotificationHelper 追加降级提示的条件一致（任一结果 degraded）
+        val degraded = results.any { it.degraded }
+
         val shown = sorted.take(MAX_NOTIFICATION_ROUTES)
-        for (rt in shown) lines.add(routeLine(rt))
+        val lines = mutableListOf<String>()
+        for (rt in shown) {
+            val isRecommended = rt === recommended
+            if (rt.error != null) {
+                // 取数失败的路线：一行说清，不画色带（画一条空白带会被误读成"全程未知"）
+                lines.add("⚪ ${rt.route.name} 没取到")
+                continue
+            }
+            lines.add(
+                routeLine(
+                    rt,
+                    isRecommended = isRecommended,
+                    showWorstRoad = isRecommended && !degraded
+                )
+            )
+            val band = bandLine(rt)
+            if (band.isNotEmpty()) lines.add(band)
+        }
+
         val hidden = sorted.size - shown.size
-        if (hidden > 0) lines.add("另有 ${hidden} 条更慢")
+        // 降级时先裁掉「另有 N 条更慢」（它是最不值钱的一行），把行数让给降级提示
+        if (hidden > 0 && !degraded) lines.add("另有 $hidden 条更慢")
 
         return NotificationContent(title, subText, contentText, lines.joinToString("\n"))
     }
 
     /**
-     * 单条路线的展开态行（与 node-ref/index.js: routeLine 逐字对应）：
-     *   错误路线 -> `⚪ 【名】查询失败`（不画色带）
-     *   正常路线 -> `{E} {名}  {durationMin}分  {6 格色带}[  堵{km}]`
+     * 单条路线的说明行（与 node-ref/index.js: routeLine 逐字对应）：
+     *   推荐那条 `👉 {名} {durationMin}分 {状态词}[ 堵{km}][ 最堵{路名}]`
+     *   备选那条 `{E} {名} {durationMin}分 {状态词}[ 堵{km}]`
+     * 推荐那条用 `👉` **代替**状态圆点（不并列出现，避免行首两个 emoji 挤占宽度）：
+     * 颜色兜底由紧随其后的状态词（缓行/拥堵/顺畅/未知）承担，信息不丢。
+     * 分隔符统一为**一个半角空格**（色带已独立成行，说明行不再需要为对齐留两个空格）。
      */
-    private fun routeLine(rt: RouteTraffic): String {
-        if (rt.error != null) return "⚪ 【${rt.route.name}】查询失败"
-        val band = bandCells(rt.segments, NOTIF_BAND_CELLS).joinToString("") { bandEmoji(it) }
-        return buildString {
-            append(emoji(rt.worstStatus)).append(' ').append(rt.route.name)
-            append("  ").append(rt.durationMin).append("分")
-            if (band.isNotEmpty()) append("  ").append(band)
-            if (rt.congestedMeters > 0) append("  堵").append(formatMeters(rt.congestedMeters))
+    private fun routeLine(rt: RouteTraffic, isRecommended: Boolean, showWorstRoad: Boolean): String =
+        buildString {
+            if (isRecommended) append("👉 ") else append(emoji(rt.worstStatus)).append(' ')
+            append(rt.route.name)
+            append(' ').append(rt.durationMin).append("分 ").append(label(rt.worstStatus))
+            if (rt.congestedMeters > 0) {
+                append(" 堵").append(formatMeters(rt.congestedMeters))
+                if (showWorstRoad) {
+                    val worst = worstCongestedRoad(rt.congestedRoads)
+                    if (worst != null) append(" 最堵").append(worst.name)
+                }
+            }
         }
-    }
+
+    /**
+     * 色带行：通知格数个 emoji 方块连成一串（**格子之间不加空格**，连起来才像一条带子）。
+     * segments 为空（无分段 / 总距离 0）时返回空串，调用方跳过该行。
+     */
+    private fun bandLine(rt: RouteTraffic): String =
+        bandCells(rt.segments, NOTIF_BAND_CELLS).joinToString("") { bandEmoji(it) }
 
     private fun statusRank(s: String) = when (s) {
         "畅通" -> 0; "缓行" -> 1; "拥堵" -> 2; "严重拥堵" -> 3; else -> 4

@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const {
   fnv1a32, mockDriving, parseAmapV5, pickRecommended, buildNotificationContent,
-  formatMeters, shortName, REC_RANK,
+  worstCongestedRoad, formatMeters, shortName, REC_RANK,
 } = require('./index');
 
 const DATE = '2025-05-12';
@@ -121,6 +121,31 @@ check('B-8 formatMeters / shortName（边界）', () => {
   assert.strictEqual(formatMeters(3200), '3.2公里');
   const s13 = '一二三四五六七八九十壹贰叁'; // 13 字
   assert.strictEqual(shortName(s13), s13.slice(0, 11) + '…');
+});
+
+// B-9) 通知槽位分工：title 讲「哪条、多久」，contentText 讲「多难受、堵在哪」（不重复）
+check('B-9 通知槽位分工 + worstCongestedRoad（最大 / 空 / 单条）', () => {
+  // 直接读样例：东三环 3000 / 西大望路 6000 -> 最堵西大望路
+  const json = JSON.parse(fs.readFileSync(path.join(__dirname, 'sample', 'amap_v5_sample.json'), 'utf8'));
+  const rt = parseAmapV5(json, R('sample', '样例路线'));
+  const worst = worstCongestedRoad(rt.congestedRoads);
+  assert.strictEqual(worst.name, '西大望路', `最堵应为西大望路，实际 ${JSON.stringify(worst)}`);
+  assert.strictEqual(worstCongestedRoad([]), null, '空列表应为 null');
+  assert.strictEqual(worstCongestedRoad([{ name: 'X', meters: 1 }]).name, 'X', '单条应返回它自己');
+
+  const c = buildNotificationContent(0, [rt], '08:00');
+  assert.ok(c.contentText.includes('堵9公里'), `contentText 应含拥堵里程：${c.contentText}`);
+  assert.ok(c.contentText.includes('最堵西大望路'), `contentText 应含最堵路名：${c.contentText}`);
+  // 折叠态不得再重复 title 里的耗时与路线名
+  assert.ok(!c.contentText.includes('分'), `contentText 不应含耗时：${c.contentText}`);
+  assert.ok(!c.contentText.includes(rt.route.name), `contentText 不应含路线名：${c.contentText}`);
+  // 展开态：推荐行 + 14 格色带，推荐行带路名
+  const lines = c.bigText.split('\n');
+  assert.strictEqual(lines.length, 2, `单条路线应为 2 行，实际 ${lines.length}`);
+  assert.ok(lines[0].startsWith('👉 '), `推荐行应以 👉 开头：${lines[0]}`);
+  assert.ok(lines[0].includes('最堵西大望路'), `推荐行应带最堵路名：${lines[0]}`);
+  assert.strictEqual([...lines[1]].length, 14, `色带应为 14 格：${lines[1]}`);
+  console.log(`       contentText='${c.contentText}' / bigText='${JSON.stringify(c.bigText)}'`);
 });
 
 console.log(`\nQA 扩展断言：${passed} 通过 / ${failed} 失败`);
