@@ -294,6 +294,10 @@ class RouteEditActivity : AppCompatActivity() {
                 // 直接改数据源：保存时按 list 顺序拼 waypointsText / waypointsCoord（见 save）
                 Collections.swap(waypoints, from, to)
                 wpAdapter.notifyItemMoved(from, to)
+                // 序号读的是 adapter position，交换后两端都要重绑才能刷新。
+                // 放在这里而不是 onMoved()：onMoved 是 API 24+ 的回调且签名带 ViewHolder，
+                // 用它要多写一个 7 参重写；列表只有几行，直接在 onMove 里刷新更简单也够快。
+                wpAdapter.notifyItemRangeChanged(minOf(from, to), Math.abs(to - from) + 1)
                 return true
             }
 
@@ -301,21 +305,6 @@ class RouteEditActivity : AppCompatActivity() {
 
             /** 长按整行不拖，理由见 [setupWaypointList] 注释 */
             override fun isLongPressDragEnabled(): Boolean = false
-
-            /** 落位后重画序号：序号读的是 adapter position，交换后两端都要刷新 */
-            override fun onMoved(
-                recyclerView: RecyclerView,
-                viewHolder: RecyclerView.ViewHolder,
-                fromPos: Int,
-                targetPos: Int,
-                x: Int,
-                y: Int
-            ) {
-                super.onMoved(recyclerView, viewHolder, fromPos, targetPos, x, y)
-                val start = minOf(fromPos, targetPos)
-                val end = maxOf(fromPos, targetPos)
-                wpAdapter.notifyItemRangeChanged(start, end - start + 1)
-            }
         })
         wpTouchHelper.attachToRecyclerView(binding.rvWpSelected)
     }
