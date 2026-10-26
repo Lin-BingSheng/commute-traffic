@@ -148,6 +148,19 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp" />
+
+            <!-- TextButton：一键把上班路线反向复制过来。整体可见性由代码控制
+                 （上班路线为空时为 GONE，没东西可复制时显示只会让人困惑）。
+                 靠左 wrap_content，不与上面的主操作抢视觉。 -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/mirrorFromWork"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:text="@string/mirror_from_work"
+                android:minWidth="0dp"
+                android:paddingHorizontal="12dp"
+                android:visibility="gone"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
         </LinearLayout>
 
     </LinearLayout>

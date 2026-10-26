@@ -27,6 +27,7 @@ import com.example.commutetraffic.model.DIR_WORK
 import com.example.commutetraffic.model.Route
 import com.example.commutetraffic.net.AmapClient
 import com.example.commutetraffic.util.Prefs
+import com.example.commutetraffic.util.RouteMirror
 import com.example.commutetraffic.util.ScheduleUtils
 import com.example.commutetraffic.util.TrafficUtils
 
@@ -42,6 +43,7 @@ class MainActivity : AppCompatActivity() {
         binding.tvKeyStatus.setOnClickListener { openAmapKeyDialog() }
         binding.addWork.setOnClickListener { openEdit(DIR_WORK) }
         binding.addHome.setOnClickListener { openEdit(DIR_HOME) }
+        binding.mirrorFromWork.setOnClickListener { mirrorWorkToHome() }
         binding.lookWork.setOnClickListener { RouteDetailActivity.start(this, DIR_WORK) }
         binding.lookHome.setOnClickListener { RouteDetailActivity.start(this, DIR_HOME) }
 
@@ -62,8 +64,39 @@ class MainActivity : AppCompatActivity() {
     private fun refreshLists() {
         refreshKeyStatus()
         val routes = RouteStore.load(this)
-        fillContainer(binding.workContainer, routes.filter { it.direction == DIR_WORK })
+        val workRoutes = routes.filter { it.direction == DIR_WORK }
+        fillContainer(binding.workContainer, workRoutes)
         fillContainer(binding.homeContainer, routes.filter { it.direction == DIR_HOME })
+        // 上班侧一条都没有时，「反向复制」没有输入，露出来只会让人困惑
+        binding.mirrorFromWork.visibility = if (workRoutes.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    /**
+     * 从上班路线一键生成下班路线（快照复制，点一次生成一次）。
+     *
+     * 已被下班侧覆盖的会跳过：判重键是坐标（无坐标时退回文字），见 RouteMirror.mirror。
+     * 写入用一次 save 而不是循环 add —— add 每次都要重新 load + save 全量列表，
+     * 批量时既慢又多写好几遍 SharedPreferences。
+     */
+    private fun mirrorWorkToHome() {
+        val routes = RouteStore.load(this)
+        val workRoutes = routes.filter { it.direction == DIR_WORK }
+        val homeRoutes = routes.filter { it.direction == DIR_HOME }
+
+        // RouteStore.nextId() = "r_" + 毫秒，同批调用会撞出同一个 id（之后 update/remove 会命中错条目）。
+        // 这里用「时间戳 + 批内序号」，既保持可读的 r_ 前缀，又保证同批唯一。
+        val stamp = System.currentTimeMillis()
+        var seq = 0
+        val added = RouteMirror.mirror(workRoutes, homeRoutes, DIR_HOME) { "r_${stamp}_${seq++}" }
+
+        if (added.isEmpty()) {
+            Toast.makeText(this, R.string.mirror_none, Toast.LENGTH_SHORT).show()
+            return
+        }
+        // 一次性写入：routes 是 load 出来的新列表，refreshLists 之前不会再被复用
+        RouteStore.save(this, routes + added)
+        Toast.makeText(this, getString(R.string.mirror_done, added.size), Toast.LENGTH_SHORT).show()
+        refreshLists()
     }
 
     /**

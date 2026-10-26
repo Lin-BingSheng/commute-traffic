@@ -61,6 +61,11 @@
 
     <string name="empty_routes">还没有候选路线，点下方按钮添加</string>
 
+    <!-- 下班路线区块：从上班路线反向复制（快照，点一次生成一次，已存在的跳过） -->
+    <string name="mirror_from_work">从上班路线反向复制</string>
+    <string name="mirror_done">已生成 %1$d 条下班路线，可自行调整</string>
+    <string name="mirror_none">下班路线已包含全部上班路线的反向版本</string>
+
     <!-- 未配置 Key 时主页的醒目提示（运行时语义，不再提 local.properties / 重装） -->
     <string name="no_key">⚠️ 未配置高德 Key，当前显示的是模拟数据（点「设置 → 高德 Key」填入真实 Key）</string>
     <!-- 已配置 Key 时主页的低调提示（掩码后的 Key 由代码填入） -->
