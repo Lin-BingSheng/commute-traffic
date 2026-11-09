@@ -80,12 +80,28 @@ object TrafficUtils {
         else -> "未知"
     }
 
-    // 返回 colors.xml 里的颜色资源 id
-    fun colorRes(status: String): Int = when (status) {
-        "严重拥堵", "拥堵" -> R.color.status_jam
+    /**
+     * 色带 / 路线折线用的**填充色**：对齐高德的观感（更亮的绿黄红）。
+     * 只用于大面积色块，不用于文字。
+     */
+    fun bandColorRes(status: String): Int = when (status) {
+        "严重拥堵" -> R.color.status_heavy
+        "拥堵" -> R.color.status_jam
         "缓行" -> R.color.status_slow
         "畅通" -> R.color.status_smooth
         else -> R.color.status_unknown
+    }
+
+    /**
+     * 文字用的**前景色**：保持原来的深色调，保证在浅色卡片上的对比度。
+     * 保留 [colorRes] 这个名字是因为详情页的状态行已经在用它。
+     */
+    fun colorRes(status: String): Int = when (status) {
+        "严重拥堵" -> R.color.status_heavy_text
+        "拥堵" -> R.color.status_jam_text
+        "缓行" -> R.color.status_slow_text
+        "畅通" -> R.color.status_smooth_text
+        else -> R.color.status_unknown_text
     }
 
     /**
@@ -207,12 +223,6 @@ object TrafficUtils {
         "拥堵", "严重拥堵" -> "🟥"
         else -> "⬜"
     }
-
-    /**
-     * 色带单元 -> colors.xml 里的颜色资源 id。复用 colorRes 的映射。
-     * 现在只有 node 镜像 / 历史调用在用：App 详情页的 `widget/BandView` 直接调 [colorRes]（同一套映射）。
-     */
-    fun bandColorRes(status: String): Int = colorRes(status)
 
     /** 通知四槽位内容（折叠态正文 + 展开态正文 + 标题 + 副标题）。 */
     data class NotificationContent(

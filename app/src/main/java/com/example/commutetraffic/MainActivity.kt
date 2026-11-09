@@ -113,10 +113,11 @@ class MainActivity : AppCompatActivity() {
         binding.tvKeyStatus.visibility = View.VISIBLE
         if (key.isBlank()) {
             binding.tvKeyStatus.text = getString(R.string.no_key)
-            binding.tvKeyStatus.setTextColor(ContextCompat.getColor(this, R.color.status_jam))
+            // 文字用 *_text 深色，不要用 status_jam 的亮红（浅底上对比度不足）
+            binding.tvKeyStatus.setTextColor(ContextCompat.getColor(this, R.color.status_jam_text))
         } else {
             binding.tvKeyStatus.text = getString(R.string.key_status_configured, TrafficUtils.maskKey(key))
-            binding.tvKeyStatus.setTextColor(ContextCompat.getColor(this, R.color.status_unknown))
+            binding.tvKeyStatus.setTextColor(ContextCompat.getColor(this, R.color.status_unknown_text))
         }
     }
 

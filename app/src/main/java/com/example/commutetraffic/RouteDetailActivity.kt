@@ -94,6 +94,7 @@ class RouteDetailActivity : AppCompatActivity() {
                         append(" · 全程").append(TrafficUtils.formatMeters(rt.distanceMeters))
                     }
                 }
+                // 文字用深色调（colorRes），不要用色带的亮色：亮红/亮绿在浅色卡片上对比度不足。
                 ib.resStatus.setTextColor(
                     ContextCompat.getColor(this, TrafficUtils.colorRes(rt.worstStatus))
                 )
@@ -139,6 +140,9 @@ class RouteDetailActivity : AppCompatActivity() {
      * 按距离比例 drawRect（不再用 bandCells 压成 20 格 —— 20 格与通知栏 14 格只差 6 格，
      * 看不出区别；连续色带才能看出「红色具体压在哪个位置」）。
      * 无分段 / 总距离 0 时整条收起：空白带会被误读成「全程未知」。
+     *
+     * 颜色不在这里给：`BandView` 内部按段调 `TrafficUtils.bandColorRes`（填充色），
+     * 与地图折线同一套；本页的状态**文字**才用 `colorRes`（深色调）。
      */
     private fun bindBand(ib: ItemResultBinding, rt: RouteTraffic) {
         if (rt.segments.isEmpty() || rt.segments.sumOf { it.distance } <= 0) {

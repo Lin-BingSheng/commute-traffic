@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -94,6 +95,9 @@ class RouteEditActivity : AppCompatActivity() {
 
     /** 自定义圆点标记缓存（按颜色资源 id），避免每次重绘都新建 bitmap */
     private val iconCache = HashMap<Int, BitmapDescriptor>()
+
+    /** 带序号途经点图标的缓存（按 1 基序号），5 个途经点最多 5 张 bitmap */
+    private val waypointIconCache = HashMap<Int, BitmapDescriptor>()
 
     private val planLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -432,36 +436,57 @@ class RouteEditActivity : AppCompatActivity() {
             val ll = parseLonLat(point.location)
             if (ll == null) continue
             boundsPoints.add(ll)
-            val colorRes = when {
-                index == 0 -> R.color.status_smooth
-                index == clean.size - 1 -> R.color.status_jam
-                else -> R.color.status_unknown
+            val isOrigin = index == 0
+            val isDest = index == clean.size - 1
+            // 起点/终点保持原来的绿/红圆点；途经点改成「深灰圆 + 白色序号」——
+            // 全是同一个灰点时看不出哪个是第 1 个、哪个是第 2 个。
+            // 序号 = index：起点是 0，所以第一个途经点正好是 1（与行程单编辑页一致）。
+            val icon = when {
+                isOrigin -> circleIcon(R.color.status_smooth)
+                isDest -> circleIcon(R.color.status_jam)
+                else -> waypointIcon(index, dp(WAYPOINT_ICON_DP))
             }
             val title = when {
-                index == 0 -> point.name.ifBlank { getString(R.string.poi_field_origin) }
-                index == clean.size - 1 -> point.name.ifBlank { getString(R.string.poi_field_dest) }
+                isOrigin -> point.name.ifBlank { getString(R.string.poi_field_origin) }
+                isDest -> point.name.ifBlank { getString(R.string.poi_field_dest) }
                 else -> getString(R.string.route_plan_point_num, index)
             }
             map.addMarker(
                 MarkerOptions()
                     .position(ll)
-                    .icon(circleIcon(colorRes))
+                    .icon(icon)
                     .anchor(0.5f, 0.5f)
                     .title(title)
             )
         }
 
         if (result != null) {
+            // 先把每段折线解析成「经纬度 + 状态」，两遍绘制复用同一份结果（不重复解析）
+            val lines = ArrayList<Pair<List<LatLng>, String>>()
             for (seg in result.polylineSegments) {
                 if (seg.points.size < 2) continue
                 val line = seg.points.mapNotNull { parseLonLat(it) }
                 if (line.size < 2) continue
                 boundsPoints.addAll(line)
+                lines.add(line to seg.status)
+            }
+            // 第一遍：白色描边（更粗）。必须**全部画完**再画彩线 ——
+            // 混着画时后面那条白线会把它之前已画的彩线盖掉，出现「彩线断成一截一截」。
+            for ((line, _) in lines) {
+                map.addPolyline(
+                    PolylineOptions()
+                        .addAll(line)
+                        .width(OUTLINE_WIDTH_PX)
+                        .color(Color.WHITE)
+                )
+            }
+            // 第二遍：彩色线（略细），压在白线上，露出的白边就是描边
+            for ((line, status) in lines) {
                 map.addPolyline(
                     PolylineOptions()
                         .addAll(line)
                         .width(POLYLINE_WIDTH_PX)
-                        .color(ContextCompat.getColor(this, TrafficUtils.colorRes(seg.status)))
+                        .color(ContextCompat.getColor(this, TrafficUtils.bandColorRes(status)))
                 )
             }
         }
@@ -469,7 +494,25 @@ class RouteEditActivity : AppCompatActivity() {
         fitBounds(boundsPoints)
     }
 
-    /** 自动缩放：把所有点包含进视野，四周留 80px 边距。 */
+    /**
+     * 自动缩放：把所有点包含进**真正看得见**的区域。
+     *
+     * 页面是「顶部浮层卡片 + 底部面板」夹着地图，四边等距的 padding 会把整条路线居中到
+     * **含被浮层压住部分**的几何中心，结果路线整体偏下、终点被卡片边缘吃掉。
+     *
+     * 所以先实测浮层/面板压住地图的像素高，再用
+     * `CameraUpdateFactory.newLatLngBoundsRect(bounds, left, right, top, bottom)`
+     * 一次算进四边各自的留白（AMap 4.0.0 起提供，见官方 CameraUpdateFactory 文档）。
+     *
+     * 为什么不用 `AMap.setPadding` + `newLatLngBounds(bounds, 20)`：
+     * `setPadding` 在高德 Android 3D 地图的公开文档里检索不到（不确定 10.0.600 是否有这个方法，
+     * 本地无 SDK 无法编译验证），而 `newLatLngBoundsRect` 是文档明确列出的四边独立 padding 接口，
+     * 一步到位、也不依赖「上一次 setPadding 的状态」。视觉效果与需求一致。
+     *
+     * 兜底：
+     * - 布局还没完成（实测遮挡高度为 0）-> 退回四边等距 [FALLBACK_BOUNDS_PADDING_PX]；
+     * - 点的范围退化（几乎重合）/ 地图未就绪 -> 相机更新抛异常，吞掉即可，已画出的线不受影响。
+     */
     private fun fitBounds(points: List<LatLng>) {
         val map = aMap ?: return
         if (points.isEmpty()) return
@@ -477,13 +520,119 @@ class RouteEditActivity : AppCompatActivity() {
             map.animateCamera(CameraUpdateFactory.newLatLngZoom(points[0], 15f))
             return
         }
-        try {
+        val bounds = try {
             val builder = LatLngBounds.Builder()
             for (p in points) builder.include(p)
-            map.animateCamera(CameraUpdateFactory.newLatLngBounds(builder.build(), BOUNDS_PADDING_PX))
+            builder.build()
         } catch (e: Exception) {
-            // 极端情况下（点几乎重合 / 地图未就绪）newLatLngBounds 可能抛异常：不影响已画出的线
+            return
         }
+        // 遮挡高度依赖实测：onCreate 里首次 redrawMap 时控件还没测量（height = 0）。
+        // post 保证在 measure/layout 之后再算；已布局完成时也只延后一帧，肉眼无感。
+        binding.mapContainer.post { applyBounds(map, bounds) }
+    }
+
+    private fun applyBounds(map: AMap, bounds: LatLngBounds) {
+        if (destroyed) return
+        try {
+            val topPx = overlappedTopPx()
+            val bottomPx = overlappedBottomPx()
+            if (topPx <= 0) {
+                // 拿不到浮层高度（布局未完成 / 浮层不可见）：退回四边等距，绝不因为算不出边距而崩
+                map.animateCamera(
+                    CameraUpdateFactory.newLatLngBounds(bounds, FALLBACK_BOUNDS_PADDING_PX)
+                )
+                return
+            }
+            val side = dp(SIDE_GUTTER_DP)
+            val margin = dp(VERTICAL_MARGIN_DP)
+            map.animateCamera(
+                CameraUpdateFactory.newLatLngBoundsRect(
+                    bounds,
+                    side,                  // left
+                    side,                  // right
+                    topPx + margin,        // top：浮层实际压住的高度 + 余量
+                    bottomPx + margin      // bottom：面板实际压住的高度（当前布局为 0）+ 余量
+                )
+            )
+        } catch (e: Exception) {
+            // 极端情况下（点几乎重合 / 地图未就绪）相机更新可能抛异常：不影响已画出的线
+        }
+    }
+
+    /**
+     * 顶部浮层（[ActivityRouteEditBinding.overlayRoot]：返回键 + 行程单卡片 + 操作按钮）
+     * 实际压住地图的高度（像素）。按「浮层底边 - 地图顶边」实测，不做常量估算。
+     * 返回 0 表示还没布局完成（或浮层不可见），调用方据此走兜底路径。
+     */
+    private fun overlappedTopPx(): Int {
+        if (binding.overlayRoot.height <= 0 || binding.mapContainer.height <= 0) return 0
+        val mapLoc = IntArray(2)
+        val overlayLoc = IntArray(2)
+        binding.mapContainer.getLocationInWindow(mapLoc)
+        binding.overlayRoot.getLocationInWindow(overlayLoc)
+        return (overlayLoc[1] + binding.overlayRoot.height - mapLoc[1]).coerceAtLeast(0)
+    }
+
+    /**
+     * 底部面板（[ActivityRouteEditBinding.bottomPanel]）压住地图的高度（像素）。
+     *
+     * **当前布局里面板是地图区域的兄弟节点（在地图下方，不覆盖地图），所以这里通常算出 0** ——
+     * 仍然实测而不是写死 0：将来若把面板改成浮在地图上（或加了底部导航栏），这里会自动生效，
+     * 不会又出现「终点被底部面板压住」。
+     */
+    private fun overlappedBottomPx(): Int {
+        if (binding.bottomPanel.height <= 0 || binding.mapContainer.height <= 0) return 0
+        val mapLoc = IntArray(2)
+        val panelLoc = IntArray(2)
+        binding.mapContainer.getLocationInWindow(mapLoc)
+        binding.bottomPanel.getLocationInWindow(panelLoc)
+        val mapBottom = mapLoc[1] + binding.mapContainer.height
+        return (mapBottom - panelLoc[1]).coerceAtLeast(0)
+    }
+
+    /** 布局里写的 dp 值 -> 像素（地图 SDK 的宽度/边距都是像素）。 */
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    /**
+     * 生成带序号的途经点图标：深灰实心圆 + 白色数字。
+     * 途经点多的时候只看颜色无法分辨哪个在前、哪个在后，序号直接解决这个问题。
+     *
+     * @param index  途经点在整条路线里的**1 基序号**（起点是 0，第一个途经点就是 1），
+     *               与行程单编辑页的序号、`route_plan_point_num` 文案一致。
+     * @param sizePx 圆点直径（像素），调用方按 dp 换算后传入。
+     */
+    private fun waypointIcon(index: Int, sizePx: Int): BitmapDescriptor {
+        waypointIconCache[index]?.let { return it }
+        val size = sizePx.coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val center = size / 2f
+
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = WAYPOINT_FILL_COLOR
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(center, center, center, fill)
+
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = WAYPOINT_TEXT_SP * resources.displayMetrics.scaledDensity
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val label = index.toString()
+        // 水平居中：measureText 拿到这个数字的实际像素宽，左起点 = 圆心 - 半宽
+        val x = center - text.measureText(label) / 2f
+        // 垂直居中：只用 ascent/descent 的中点。
+        // 不能用 fontMetrics.top —— top 比 ascent 更靠上（含字体行距留白），
+        // 按 top 居中会把数字整体推高，视觉上数字贴在圆的上半部。
+        val fm = text.fontMetrics
+        val baseline = center - (fm.ascent + fm.descent) / 2f
+        canvas.drawText(label, x, baseline, text)
+
+        val icon = BitmapDescriptorFactory.fromBitmap(bitmap)
+        waypointIconCache[index] = icon
+        return icon
     }
 
     /** `"lon,lat"` -> LatLng；非法返回 null（高德经纬度顺序是「经度在前」）。 */
@@ -497,11 +646,11 @@ class RouteEditActivity : AppCompatActivity() {
     }
 
     /**
-     * 画一个带白边的圆点作为标记。
+     * 画一个带白边的圆点作为**起点/终点**标记（按颜色资源着色）。
      *
-     * 不用 `BitmapDescriptorFactory.defaultMarker(hue)` 是为了拿到**灰色**途经点：
-     * 高德的 hue 常量只有红/橙/黄/绿/青/蓝/紫/品红，没有灰色。自己画一个 18dp 的圆点
-     * 反而更简单，也不依赖任何图片资源。
+     * 不用 `BitmapDescriptorFactory.defaultMarker(hue)` 是因为自绘更容易和下面的
+     * [waypointIcon] 保持同一套尺寸/描边规格，也不依赖任何图片资源。
+     * 途经点不走这里 —— 它们要带序号，见 [waypointIcon]。
      */
     private fun circleIcon(colorRes: Int): BitmapDescriptor {
         iconCache[colorRes]?.let { return it }
@@ -617,11 +766,29 @@ class RouteEditActivity : AppCompatActivity() {
         /** 改动防抖：与 POI 搜索同一档 */
         private const val DEBOUNCE_MS = 400L
 
-        /** 折线宽度（像素）。地图缩放后仍清晰可辨，又不至于盖住道路。 */
-        private const val POLYLINE_WIDTH_PX = 14f
+        /** 折线彩色线宽（像素）。16px ≈ 5.3dp @3x。 */
+        private const val POLYLINE_WIDTH_PX = 16f
 
-        /** 自动缩放的四周留白（像素） */
-        private const val BOUNDS_PADDING_PX = 80
+        /** 折线白色描边宽度（像素）。比彩线宽 10px，两侧各露出约 5px 的白边。 */
+        private const val OUTLINE_WIDTH_PX = 26f
+
+        /** 拿不到浮层高度（布局未完成）时的兜底：四边等距留白（像素）。 */
+        private const val FALLBACK_BOUNDS_PADDING_PX = 120
+
+        /** 左右留白（dp）：给地图手势区留出余量。 */
+        private const val SIDE_GUTTER_DP = 20
+
+        /** 浮层/面板之外再留的上下余量（dp），避免标记紧贴 UI 边缘。 */
+        private const val VERTICAL_MARGIN_DP = 12
+
+        /** 途经点圆点直径（dp）。比起点/终点的 18dp 大，序号才看得清。 */
+        private const val WAYPOINT_ICON_DP = 40
+
+        /** 途经点序号字号（sp）。 */
+        private const val WAYPOINT_TEXT_SP = 18f
+
+        /** 途经点圆点底色（深灰）：与起点绿/终点红拉开，且能在浅色底图上站住。 */
+        private val WAYPOINT_FILL_COLOR = Color.parseColor("#616161")
 
         private val DEFAULT_CENTER = LatLng(39.909187, 116.397463)
     }

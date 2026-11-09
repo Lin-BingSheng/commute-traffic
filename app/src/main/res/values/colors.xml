@@ -1,10 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 状态色：绿/黄/红 -->
-    <color name="status_smooth">#2E7D32</color>
-    <color name="status_slow">#F9A825</color>
-    <color name="status_jam">#C62828</color>
-    <color name="status_unknown">#9E9E9E</color>
+    <!-- 填充色：路况色带的绿/黄/红是交通信息发布的行业通用语义，色值本身不受著作权保护，
+         这里对齐高德导航 App 的观感（更亮、更饱和）。只用于大面积色块与地图折线，**不要用在文字上**。 -->
+    <color name="status_smooth">#1BC34B</color>      <!-- 畅通：亮绿 -->
+    <color name="status_slow">#FF9F00</color>        <!-- 缓行：橙 -->
+    <color name="status_jam">#FF3B30</color>         <!-- 拥堵：亮红 -->
+    <color name="status_heavy">#B71C1C</color>       <!-- 严重拥堵：深红（原本与拥堵同色，现在区分开） -->
+    <color name="status_unknown">#9E9E9E</color>     <!-- 未知：灰 -->
+
+    <!-- 文字色：保持深色调，保证浅底上的对比度（亮的填充色当文字用会掉到 2~3:1）。
+         缓行原为 #F9A825（白底约 2:1，远低于 4.5:1），这里改成深琥珀 #B26A00。 -->
+    <color name="status_smooth_text">#2E7D32</color>
+    <color name="status_slow_text">#B26A00</color>
+    <color name="status_jam_text">#C62828</color>
+    <color name="status_heavy_text">#8E0000</color>
+    <color name="status_unknown_text">#757575</color>
 
     <!-- 详情页紧凑列表的条目分隔线（推荐高亮底色 card_recommended 已随「推荐」标识一起删除） -->
     <color name="divider">#E0E0E0</color>

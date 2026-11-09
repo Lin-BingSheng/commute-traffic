@@ -277,10 +277,11 @@ class RoutePlanActivity : AppCompatActivity() {
             if (!editing) b.llPointResults.visibility = View.GONE
 
             b.tvPointName.text = point.name.ifBlank { getString(R.string.route_plan_name_hint) }
+            // 占位词是文字：用 status_unknown_text（深灰），不用填充色
             b.tvPointName.setTextColor(
                 ContextCompat.getColor(
                     this@RoutePlanActivity,
-                    if (point.name.isBlank()) R.color.status_unknown else R.color.text_primary
+                    if (point.name.isBlank()) R.color.status_unknown_text else R.color.text_primary
                 )
             )
             renderPointStatus(b, point)
@@ -316,10 +317,11 @@ class RoutePlanActivity : AppCompatActivity() {
         }
         b.tvPointStatus.text = text
         b.tvPointStatus.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+        // 行内状态是文字：用 *_text 深色调，保证在浅色行底上的可读性
         b.tvPointStatus.setTextColor(
             ContextCompat.getColor(
                 this@RoutePlanActivity,
-                if (hasCoord) R.color.status_smooth else R.color.status_jam
+                if (hasCoord) R.color.status_smooth_text else R.color.status_jam_text
             )
         )
     }
@@ -363,14 +365,14 @@ class RoutePlanActivity : AppCompatActivity() {
             return
         }
         if (amapKey.isBlank()) {
-            showRowStatus(pos, getString(R.string.poi_no_key), R.color.status_jam)
+            showRowStatus(pos, getString(R.string.poi_no_key), R.color.status_jam_text)
             return
         }
         if (q == cacheQuery) {
             renderResults(pos, cacheResult)
             return
         }
-        showRowStatus(pos, getString(R.string.poi_status_searching), R.color.status_unknown)
+        showRowStatus(pos, getString(R.string.poi_status_searching), R.color.status_unknown_text)
         scheduleSearch(pos, q)
     }
 
@@ -418,7 +420,7 @@ class RoutePlanActivity : AppCompatActivity() {
         b.llPointResults.removeAllViews()
         if (list.isEmpty()) {
             b.llPointResults.visibility = View.GONE
-            showRowStatus(pos, getString(R.string.poi_status_no_result), R.color.status_jam)
+            showRowStatus(pos, getString(R.string.poi_status_no_result), R.color.status_jam_text)
             return
         }
         for (poi in list) {
@@ -432,7 +434,7 @@ class RoutePlanActivity : AppCompatActivity() {
             b.llPointResults.addView(row)
         }
         b.llPointResults.visibility = View.VISIBLE
-        showRowStatus(pos, getString(R.string.poi_status_pick_hint, list.size), R.color.status_unknown)
+        showRowStatus(pos, getString(R.string.poi_status_pick_hint, list.size), R.color.status_unknown_text)
         // 下拉可能把行撑高到屏幕外：把这一行滚进可见区域
         binding.rvPoints.post { binding.rvPoints.smoothScrollToPosition(pos) }
     }

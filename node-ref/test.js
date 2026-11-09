@@ -22,6 +22,7 @@ const {
   bandCells,
   bandEmoji,
   bandColorRes,
+  colorRes,
   buildNotificationContent,
   worstCongestedRoad,
   formatMeters,
@@ -699,7 +700,7 @@ check('扩展·bandCells（单状态 / 各半 / 极短段 / 空 / cells>米数 /
   console.log(`     显式 6 格 / 20 格调用均正确；NOTIF_BAND_CELLS=${NOTIF_BAND_CELLS}（通知），DETAIL_BAND_CELLS=${DETAIL_BAND_CELLS}（历史 20 格用例；App 详情页已改 BandView 连续色带）`);
 });
 
-check('扩展·bandEmoji / bandColorRes 映射（与 colors.xml 一致）', () => {
+check('扩展·bandEmoji / bandColorRes（填充色）/ colorRes（文字色）映射（与 colors.xml 一致）', () => {
   assert.strictEqual(bandEmoji('畅通'), '🟩');
   assert.strictEqual(bandEmoji('缓行'), '🟨');
   assert.strictEqual(bandEmoji('拥堵'), '🟥');
@@ -708,11 +709,23 @@ check('扩展·bandEmoji / bandColorRes 映射（与 colors.xml 一致）', () =
   assert.strictEqual(bandEmoji('其它'), '⬜', '未知状态兜底');
   // 单字符：一个码点
   assert.strictEqual([...bandEmoji('畅通')].length, 1, 'bandEmoji 必须返回单字符');
-  assert.strictEqual(bandColorRes('畅通'), '#2E7D32');
-  assert.strictEqual(bandColorRes('缓行'), '#F9A825');
-  assert.strictEqual(bandColorRes('拥堵'), '#C62828');
-  assert.strictEqual(bandColorRes('严重拥堵'), '#C62828');
+  // 填充色（色带 / 折线）：对齐高德观感，严重拥堵与拥堵必须分开
+  assert.strictEqual(bandColorRes('畅通'), '#1BC34B');
+  assert.strictEqual(bandColorRes('缓行'), '#FF9F00');
+  assert.strictEqual(bandColorRes('拥堵'), '#FF3B30');
+  assert.strictEqual(bandColorRes('严重拥堵'), '#B71C1C');
   assert.strictEqual(bandColorRes('未知'), '#9E9E9E');
+  assert.strictEqual(bandColorRes('其它'), '#9E9E9E', '未知状态兜底');
+  // 文字色：深色调，与填充色分开（同一状态两套色值，不能塌成一套）
+  assert.strictEqual(colorRes('畅通'), '#2E7D32');
+  assert.strictEqual(colorRes('缓行'), '#B26A00', '缓行文字不能用 #F9A825（白底约 2:1）');
+  assert.strictEqual(colorRes('拥堵'), '#C62828');
+  assert.strictEqual(colorRes('严重拥堵'), '#8E0000');
+  assert.strictEqual(colorRes('未知'), '#757575');
+  assert.strictEqual(colorRes('其它'), '#757575', '未知状态兜底');
+  ['畅通', '缓行', '拥堵', '严重拥堵', '未知'].forEach((s) => {
+    assert.notStrictEqual(bandColorRes(s), colorRes(s), `${s} 的填充色与文字色必须不同`);
+  });
 });
 
 // ---------------------------------------------------------------------------

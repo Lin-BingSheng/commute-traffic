@@ -8,7 +8,7 @@
  *
  * 零第三方依赖，仅用 Node 内置模块（fs / path）。
  * 导出纯函数：mockDriving / parseAmapV5 / pickRecommended / sortByDuration
- *                / bandCells / bandEmoji / bandColorRes / buildNotificationContent
+ *                / bandCells / bandEmoji / bandColorRes / colorRes / buildNotificationContent
  *                / worstCongestedRoad
  *                + POI 搜索链路 parsePoiSearch / poiSubtitle / cleanAmapText / isLonLat
  *                + 文案工具 formatMeters / shortName / maskKey
@@ -56,8 +56,12 @@ const NAME_LINE_ROAD_CHARS = 6;
 
 // 色带 emoji（需在设备 NotoColorEmoji.ttf 内：🟩 U+1F7E9 / 🟨 U+1F7E8 / 🟥 U+1F7E5 / ⬜ U+2B1C）
 const BAND_EMOJI = { '畅通': '🟩', '缓行': '🟨', '拥堵': '🟥', '严重拥堵': '🟥', '未知': '⬜' };
-// 色带颜色（与 app/src/main/res/values/colors.xml 的 status_* 逐字一致）
-const BAND_COLOR = { '畅通': '#2E7D32', '缓行': '#F9A825', '拥堵': '#C62828', '严重拥堵': '#C62828', '未知': '#9E9E9E' };
+// 色带 / 折线**填充色**（与 app/src/main/res/values/colors.xml 的 status_* 逐字一致）。
+// 对齐高德导航 App 的观感：更亮、更饱和。只用于大面积色块（色带 / 地图折线），不要给文字用。
+const BAND_COLOR = { '畅通': '#1BC34B', '缓行': '#FF9F00', '拥堵': '#FF3B30', '严重拥堵': '#B71C1C', '未知': '#9E9E9E' };
+// **文字前景色**（与 colors.xml 的 status_*_text 逐字一致）：保持深色调，保证浅底上的对比度。
+// 缓行原为 #F9A825（白底约 2:1），这里改成深琥珀 #B26A00。
+const TEXT_COLOR = { '畅通': '#2E7D32', '缓行': '#B26A00', '拥堵': '#C62828', '严重拥堵': '#8E0000', '未知': '#757575' };
 
 // ---------------------------------------------------------------------------
 // FNV-1a32（32 位无符号）
@@ -455,9 +459,14 @@ function bandEmoji(status) {
   return BAND_EMOJI[status] != null ? BAND_EMOJI[status] : '⬜';
 }
 
-// 色带单元 -> colors.xml 的颜色（Node 侧给 hex，与 status_* 逐字一致）
+// 色带单元 -> **填充色**（色带 / 地图折线用；Node 侧无法引用资源 id，返回与 status_* 逐字一致的 hex）
 function bandColorRes(status) {
   return BAND_COLOR[status] != null ? BAND_COLOR[status] : BAND_COLOR['未知'];
+}
+
+// 状态 -> **文字前景色**（详情页状态行用；镜像 Kotlin TrafficUtils.colorRes 的 status_*_text）
+function colorRes(status) {
+  return TEXT_COLOR[status] != null ? TEXT_COLOR[status] : TEXT_COLOR['未知'];
 }
 
 // ---------------------------------------------------------------------------
@@ -772,6 +781,7 @@ module.exports = {
   NAME_LINE_ROAD_CHARS,
   BAND_EMOJI,
   BAND_COLOR,
+  TEXT_COLOR,
   fnv1a32,
   mockDriving,
   parseAmapV5,
@@ -780,6 +790,7 @@ module.exports = {
   bandCells,
   bandEmoji,
   bandColorRes,
+  colorRes,
   formatMeters,
   shortName,
   maskKey,

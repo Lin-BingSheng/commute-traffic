@@ -30,8 +30,9 @@ import com.example.commutetraffic.util.TrafficUtils
  * 若强行给每段补 1px，总宽会超出控件宽度、右端被裁掉，色带与「左端=出发地、右端=目的地」
  * 的语义就错了。分不清个别亚像素段是物理限制，不是 bug。
  *
- * 颜色只用 `TrafficUtils.colorRes(status)` 一套映射（与通知栏 emoji、详情页状态文字同源），
- * 不在这里另开一套配色，避免「同一种拥堵在三个地方三个颜色」。
+ * 颜色只用 `TrafficUtils.bandColorRes(status)` 这一套**填充色**映射（与地图折线同源）。
+ * **不要**换成 `colorRes`：那是给文字用的深色调，画成色带会偏暗（用户实测反馈「颜色偏暗」）。
+ * 通知栏仍是 emoji 色带，与本 View 的配色互不影响。
  */
 class BandView @JvmOverloads constructor(
     context: Context,
@@ -87,7 +88,7 @@ class BandView @JvmOverloads constructor(
             traveled += seg.distance
             val right = (w * traveled / total).toFloat()
             if (right <= left) continue // 段宽舍入后为 0：跳过，不做最小 1px 补偿
-            paint.color = ContextCompat.getColor(context, TrafficUtils.colorRes(seg.status))
+            paint.color = ContextCompat.getColor(context, TrafficUtils.bandColorRes(seg.status))
             canvas.drawRect(left, 0f, right, h, paint)
         }
 

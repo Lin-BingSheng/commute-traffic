@@ -26,20 +26,24 @@ MOCK_BASE_SPEED_MPS = 12.0   // 米/秒，仅用于让 mock 输出稳定的"合�
 
 **状态取值**（5 种）：`畅通` / `缓行` / `拥堵` / `严重拥堵` / `未知`
 
-| 状态 | emoji | label（展示名） | 等级 rank（越小越顺畅） | 色带 emoji | 色带颜色（colors.xml） |
-|---|---|---|---|---|---|
-| 严重拥堵 | 🔴 | 严重拥堵 | 3 | 🟥 | `status_jam` `#C62828` |
-| 拥堵 | 🔴 | 拥堵 | 2 | 🟥 | `status_jam` `#C62828` |
-| 缓行 | 🟡 | 缓行 | 1 | 🟨 | `status_slow` `#F9A825` |
-| 畅通 | 🟢 | 顺畅 | 0 | 🟩 | `status_smooth` `#2E7D32` |
-| 未知 | ⚪ | 未知 | 4 | ⬜ | `status_unknown` `#9E9E9E` |
+| 状态 | emoji | label（展示名） | 等级 rank（越小越顺畅） | 色带 emoji | 填充色（色带 / 折线） | 文字色 |
+|---|---|---|---|---|---|---|
+| 严重拥堵 | 🔴 | 严重拥堵 | 3 | 🟥 | `status_heavy` `#B71C1C` | `status_heavy_text` `#8E0000` |
+| 拥堵 | 🔴 | 拥堵 | 2 | 🟥 | `status_jam` `#FF3B30` | `status_jam_text` `#C62828` |
+| 缓行 | 🟡 | 缓行 | 1 | 🟨 | `status_slow` `#FF9F00` | `status_slow_text` `#B26A00` |
+| 畅通 | 🟢 | 顺畅 | 0 | 🟩 | `status_smooth` `#1BC34B` | `status_smooth_text` `#2E7D32` |
+| 未知 | ⚪ | 未知 | 4 | ⬜ | `status_unknown` `#9E9E9E` | `status_unknown_text` `#757575` |
 
+- **配色分两套**（2026-11）：`bandColorRes` 给**填充色**（大面积色块 / 地图折线，对齐高德观感：更亮更饱和），
+  `colorRes` 给**文字前景色**（深色调，保证浅底上的对比度 ≥ 4.5:1）。两者**不可互相替代** ——
+  把亮色用于 14sp 状态文字会掉到 2~3:1；把深色画成色带会偏暗。
 - `emoji` 映射：`🔴`=拥堵/严重拥堵，`🟡`=缓行，`🟢`=畅通，`⚪`=未知。
 - `label` 映射：严重拥堵→严重拥堵，拥堵→拥堵，缓行→缓行，畅通→**顺畅**，未知→未知。
 - `rank`（推荐用）：畅通 0 < 缓行 1 < 拥堵 2 < 严重拥堵 3 < 未知 4。
 - `bandEmoji` 映射（色带用，见 §13）：畅通 🟩 / 缓行 🟨 / 拥堵 🟥 / 严重拥堵 🟥 / 未知 ⬜。
   这四个字符（🟩 U+1F7E9 / 🟨 U+1F7E8 / 🟥 U+1F7E5 / ⬜ U+2B1C）已确认存在于设备字体 `NotoColorEmoji.ttf`。
-- `bandColorRes` 映射（App 内真色块）：与上表「色带颜色」一致，直接复用 `colorRes`。
+  通知栏**只用 emoji 表达颜色**，与上面两套 hex 无关（改 hex 不需要动通知）。
+- `bandColorRes` / `colorRes` 的逐状态映射见 §13.4。
 
 ## 4. FNV-1a32（32 位无符号）
 
@@ -638,14 +642,19 @@ if congestedMeters > 0:
   （锁屏那一眼不能只剩「顺畅」两个字）。
 - 纯函数、无 android.* 依赖，与 `node-ref/index.js: statusLine` 逐字对应。
 
-### 13.4 `bandEmoji(status)` / `bandColorRes(status)`
+### 13.4 `bandEmoji(status)` / `bandColorRes(status)` / `colorRes(status)`
 
 - `bandEmoji`：畅通 🟩 / 缓行 🟨 / 拥堵 🟥 / 严重拥堵 🟥 / 未知 ⬜。**返回单字符**，
   多格拼接由调用方做（通知里用 `cells.map(bandEmoji).join('')`，方块之间不加空格）。
-- `bandColorRes`：返回 `colors.xml` 的 `R.color.status_*`（复用 `colorRes` 的映射）；
-  Node 侧无法引用资源 id，返回同一颜色的 hex（`#2E7D32` / `#F9A825` / `#C62828` / `#9E9E9E`）。
-  App 里 `widget/BandView` 直接调 `TrafficUtils.colorRes(status)`（同一套映射，不再经过 `bandColorRes`），
-  保证「同一种拥堵在通知 emoji / 详情页色带 / 状态文字」三处同色。
+- `bandColorRes`：**填充色**（`colors.xml` 的 `R.color.status_*`，Node 侧返回同色 hex：
+  畅通 `#1BC34B` / 缓行 `#FF9F00` / 拥堵 `#FF3B30` / 严重拥堵 `#B71C1C` / 未知 `#9E9E9E`）。
+  用于 `widget/BandView` 的色带与地图折线（`RouteEditActivity`）。
+- `colorRes`：**文字色**（`R.color.status_*_text`，Node 侧 hex：
+  畅通 `#2E7D32` / 缓行 `#B26A00` / 拥堵 `#C62828` / 严重拥堵 `#8E0000` / 未知 `#757575`）。
+  只用于状态**文字**（详情页状态行、行程单行内状态、主页 Key 提示）。
+- 两套色值**故意不同**：填充色更亮（对齐高德），文字色更深（对比度）。别把 `colorRes` 画成色带，
+  也别拿 `bandColorRes` 给 14sp 文字上色。
+- 通知栏**不读**这两套 hex：它用 `bandEmoji` 的 emoji 方块表达颜色。
 
 ### 13.5 `CongestedRoad`
 

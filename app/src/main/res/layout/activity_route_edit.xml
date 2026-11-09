@@ -224,6 +224,7 @@
 
         <!-- ============ 底部面板 ============ -->
         <LinearLayout
+            android:id="@+id/bottomPanel"
             android:orientation="vertical"
             android:background="?attr/colorSurface"
             android:elevation="8dp"
