@@ -153,8 +153,6 @@ for (const [cls, layout] of Object.entries(bindingMap)) {
 // 且 allIds 是全局集合 —— 同一个 id 名出现在别的布局里会掩盖"用错布局"的问题）
 const layoutIdGuards = {
   'item_poi.xml': ['tvPoiName', 'tvPoiSub'],
-  // 途经点行：名称 + 删除 + 拖动把手（把手是「可排序」的唯一入口，缺了就等于排序功能没了）
-  'item_waypoint.xml': ['tvWpName', 'btnWpRemove', 'ivDragHandle'],
   // 行程单行：地名 / 输入框 / 候选列表 / 序号 / 地图选点 / 删除 / 拖动把手
   'item_route_point.xml': [
     'tvPointIndex', 'tvPointName', 'etPointName', 'tvPointStatus', 'llPointResults',

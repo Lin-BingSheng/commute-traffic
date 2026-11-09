@@ -6,11 +6,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Point
 import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.Toast
@@ -430,7 +430,6 @@ class RouteEditActivity : AppCompatActivity() {
      */
     private fun redrawMap(result: RouteTraffic?) {
         val map = aMap ?: return
-        Toast.makeText(this, "DBG redraw: segs=${result?.polylineSegments?.size ?: -1}", Toast.LENGTH_SHORT).show()
         map.clear()
 
         val boundsPoints = ArrayList<LatLng>()
@@ -494,42 +493,19 @@ class RouteEditActivity : AppCompatActivity() {
             }
         }
 
-        Toast.makeText(
-            this,
-            "DBG redraw: segs=${result?.polylineSegments?.size ?: -1} pts=${boundsPoints.size}",
-            Toast.LENGTH_SHORT
-        ).show()
         fitBounds(boundsPoints)
     }
 
     /**
-     * 自动缩放：把所有点包含进**真正看得见**的区域。
+     * 让整条路线自动落进地图上看得见的那块区域。
      *
-     * 页面是「顶部浮层卡片 + 底部面板」夹着地图，四边等距的 padding 会把整条路线居中到
-     * **含被浮层压住部分**的几何中心，结果路线整体偏下、终点被卡片边缘吃掉。
-     *
-     * 所以先实测浮层/面板压住地图的像素高，再用
-     * `CameraUpdateFactory.newLatLngBoundsRect(bounds, left, right, top, bottom)`
-     * 一次算进四边各自的留白（AMap 4.0.0 起提供，见官方 CameraUpdateFactory 文档）。
-     *
-     * 为什么不用 `AMap.setPadding` + `newLatLngBounds(bounds, 20)`：
-     * `setPadding` 在高德 Android 3D 地图的公开文档里检索不到（不确定 10.0.600 是否有这个方法，
-     * 本地无 SDK 无法编译验证），而 `newLatLngBoundsRect` 是文档明确列出的四边独立 padding 接口，
-     * 一步到位、也不依赖「上一次 setPadding 的状态」。视觉效果与需求一致。
-     *
-     * 兜底：
-     * - 布局还没完成（实测遮挡高度为 0）-> 退回四边等距 [FALLBACK_BOUNDS_PADDING_PX]；
-     * - 点的范围退化（几乎重合）/ 地图未就绪 -> 相机更新抛异常，吞掉即可，已画出的线不受影响。
+     * 顶部行程单卡片和底部面板会盖住地图一截，遮挡高度要等控件量完布局才准，
+     * 太早问拿到的是 0，所以先等两个容器都布局完，再交给 [applyBounds] 算缩放和中心。
+     * 只有一个点时没范围可算，直接把地图挪过去、给个合适的倍数就行。
      */
     private fun fitBounds(points: List<LatLng>) {
         val map = aMap ?: return
         if (points.isEmpty()) return
-        Log.e("RouteEdit", "fitBounds: points=${points.size} mapH=${binding.mapContainer.height} overlayH=${binding.overlayRoot.height}")
-        Toast.makeText(
-            this,
-            "DBG fit: pts=${points.size} mapH=${binding.mapContainer.height} ovH=${binding.overlayRoot.height}",
-            Toast.LENGTH_LONG
-        ).show()
         if (points.size == 1) {
             map.animateCamera(CameraUpdateFactory.newLatLngZoom(points[0], 15f))
             return
@@ -541,10 +517,8 @@ class RouteEditActivity : AppCompatActivity() {
         } catch (e: Exception) {
             return
         }
-        // 遮挡高度依赖实测：onCreate 里首次 redrawMap 时控件还没测量（height = 0）。
-        // 用 doOnLayout 等两个容器**都完成布局**再算——只用 post 不够：post 只保证「下一帧」，
-        // 不保证 overlayRoot 已经量出高度，量不到就会走兜底、把顶部留白算小（用户实测终点被卡片髡）。
-        // 已布局完成时 doOnLayout 会立即回调，肉眼无感。
+        // 遮挡高度要等控件量完布局才准，首次重绘时高度还是 0；
+        // doOnLayout 在已完成布局时会立即回调，肉眼无感。
         binding.overlayRoot.doOnLayout {
             binding.mapContainer.doOnLayout {
                 applyBounds(map, bounds)
@@ -553,51 +527,45 @@ class RouteEditActivity : AppCompatActivity() {
     }
 
     /**
-     * 把整条路线塞进「浮层卡片与底部面板之间」的可见区。
+     * 把整条路线摆进顶部卡片和底部面板之间那块看得见的区域。
      *
-     * **不用 `CameraUpdateFactory.newLatLngBoundsRect`**：真机实测在 10.0.600 上传入
-     * `top = 728px`（浮层实际高度）后，路线仍然钻到卡片下方、终点跑出画面——参数不生效。
-     * （方法本身存在、签名顺序也经官方文档核对过，就是不按预期工作。）
-     *
-     * 改用「扩展边界」这种更原始但确定有效的做法：把 bounds 的**北边界往北多扩一段**，
-     * 等价于地图多显示一截北侧区域，原有内容自然被推到下方。扩多少按遮挡高度占可用区的
-     * 比例算：`extra = latSpan × cardH / (mapH − cardH)`。
-     * 小范围路线（几公里内）用线性近似足够，不必解墨卡托投影。
+     * 先按可见区的宽高让地图自己算缩放：整块控件比可见区高不少，若按控件尺寸算，
+     * 路线会被放到控件正中、北端正好钻进卡片底下。缩放定好后，路线中心停在控件
+     * 中心 mapH/2，可见区中心 cy 在它南侧。把屏幕点 s 对应的经纬度设成相机中心时，
+     * 画面会整体平移 mapH/2 - s；要让路线中心从 mapH/2 挪到 cy，s 得取 mapH - cy，
+     * 也就是控件中心北侧等距的镜像点。取这个偏北的点当新中心，路线才会相对下移。
      */
     private fun applyBounds(map: AMap, bounds: LatLngBounds) {
         if (destroyed) return
         try {
-            val sw = bounds.southwest
-            val ne = bounds.northeast
-            val latSpan = ne.latitude - sw.latitude
+            val mapW = binding.mapContainer.width
             val mapH = binding.mapContainer.height
             val cardH = overlappedTopPx()
             val panelH = overlappedBottomPx()
+            val gutter = dp(SIDE_GUTTER_DP)
+            val visibleW = mapW - 2 * gutter
+            val visibleH = mapH - cardH - panelH - 2 * gutter
+            val cx = mapW / 2
+            val cy = (cardH + mapH - panelH) / 2
+            val anchorY = mapH - cy
 
-            // 量不到尺寸时用兜底比例：浮层约占 38%（728/1917），够把内容推出卡片下方。
-            val usable = (mapH - cardH - panelH).takeIf { it > 0 }
-                ?: (mapH.takeIf { it > 0 }?.times(0.62)?.toInt() ?: 0)
-            val (extraNorth, extraSouth) = if (usable > 0 && latSpan > 0) {
-                val rTop = cardH.toDouble() / usable
-                val rBottom = panelH.toDouble() / usable
-                (latSpan * rTop.coerceIn(0.0, 1.5)) to (latSpan * rBottom.coerceIn(0.0, 1.5))
-            } else {
-                latSpan * FALLBACK_TOP_RATIO to 0.0
-            }
+            Toast.makeText(
+                this,
+                "DBG fit2: mw=$mapW mh=$mapH ch=$cardH ph=$panelH cx=$cx cy=$cy vw=$visibleW vh=$visibleH ay=$anchorY",
+                Toast.LENGTH_LONG
+            ).show()
 
-            val padded = LatLngBounds(
-                LatLng(sw.latitude - extraSouth, sw.longitude),
-                LatLng(ne.latitude + extraNorth, ne.longitude)
-            )
-            Log.e(
-                "RouteEdit",
-                "applyBounds: mapH=$mapH cardH=$cardH panelH=$panelH usable=$usable " +
-                    "latSpan=$latSpan extraNorth=$extraNorth extraSouth=$extraSouth " +
-                    "sw=${sw.latitude},${sw.longitude} ne=${ne.latitude},${ne.longitude}"
-            )
-            map.animateCamera(CameraUpdateFactory.newLatLngBounds(padded, dp(SIDE_GUTTER_DP)))
+            // 让地图按可见区尺寸算缩放，路线会居中在整块控件的中心
+            map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, visibleW, visibleH, 0))
+
+            // 读刚算出的缩放，取控件中心北侧等距的镜像点 anchorY 对应的经纬度设成新相机中心：
+            // 画面随之整体下移，路线中心正好从控件中心落到可见区中心 cy。
+            // 读缩放和算经纬度都必须在相机更新之后，所以两步都用同步的 moveCamera。
+            val zoom = map.getCameraPosition().zoom
+            val target = map.projection.fromScreenLocation(Point(cx, anchorY)) ?: return
+            map.moveCamera(CameraUpdateFactory.newLatLngZoom(target, zoom))
         } catch (e: Exception) {
-            // 极端情况下（点几乎重合 / 地图未就绪）相机更新可能抛异常：不影响已画出的线
+            // 点几乎重合 / 地图未就绪时相机更新可能抛异常：不影响已画出的线
         }
     }
 
@@ -812,13 +780,6 @@ class RouteEditActivity : AppCompatActivity() {
 
         /** 折线白色描边宽度（像素）。比彩线宽 10px，两侧各露出约 5px 的白边。 */
         private const val OUTLINE_WIDTH_PX = 26f
-
-        /** 拿不到浮层高度时的兜底留白（dp）：左右窄、顶部给足卡片+按钮区。 */
-        /**
-         * 量不到容器高度时，北边界额外扩展的比例（相对路线本身的纬度跨度）。
-         * 0.62 是按真机实测推的：浮层 728px / 可用区 1189px ≈ 0.61，取 0.62 略留余量。
-         */
-        private const val FALLBACK_TOP_RATIO = 0.62
 
         /** 左右留白（dp）：给地图手势区留出余量。 */
         private const val SIDE_GUTTER_DP = 20
