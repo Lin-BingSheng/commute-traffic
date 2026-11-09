@@ -25,10 +25,34 @@ android {
         buildConfigField("String", "AMAP_WEB_KEY", "\"$amapKey\"")
     }
 
+    // 固定签名：CI 从 GitHub Secrets 还原 keystore 后通过环境变量传入。
+    // 本地没有这套环境变量时自动退回默认 debug 签名，不影响本机/无 Secrets 的构建。
+    //
+    // 为什么要固定：高德的 Android 平台 Key 必须绑定 SHA1，而默认 debug 签名在 CI 上
+    // 每次都是新生成的、SHA1 每次都变，Key 绑不上、地图会黑屏。固定后 SHA1 恒定，
+    // 而且 APK 可覆盖升级，用户不用每次卸载重装（数据也不丢）。
+    val fixedKsPath = System.getenv("KEYSTORE_PATH")
+    val hasFixedSigning = !fixedKsPath.isNullOrBlank() && file(fixedKsPath).exists()
+
+    signingConfigs {
+        if (hasFixedSigning) {
+            create("fixed") {
+                storeFile = file(fixedKsPath!!)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (hasFixedSigning) signingConfig = signingConfigs.getByName("fixed")
+        }
         release {
             isMinifyEnabled = false
             isShrinkResources = false
+            if (hasFixedSigning) signingConfig = signingConfigs.getByName("fixed")
         }
     }
 

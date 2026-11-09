@@ -28,6 +28,40 @@ jobs:
           echo "$RUNNER_TEMP/gradle/gradle-8.6/bin" >> "$GITHUB_PATH"
           gradle --version
 
+      # 固定签名：把 Secrets 里的 keystore 还原成文件，并把路径与口令写进环境变量，
+      # 交给 app/build.gradle.kts 的 signingConfigs.fixed 使用。
+      # 没有配置 Secrets 时整步跳过，构建继续用默认 debug 签名（不影响 fork / 未配置的仓库）。
+      - name: 还原固定签名
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KS_KEYPASS: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ]; then
+            echo "未配置签名 Secrets，本次使用默认 debug 签名（SHA1 不固定，高德地图 Key 无法绑定）"
+            exit 0
+          fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/commute-release.keystore"
+          {
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/commute-release.keystore"
+            echo "KEYSTORE_PASSWORD=$KS_PASS"
+            echo "KEY_ALIAS=$KS_ALIAS"
+            echo "KEY_PASSWORD=$KS_KEYPASS"
+          } >> "$GITHUB_ENV"
+          echo "已还原固定签名"
+
+      # 把 SHA1 打进日志，方便去高德控制台绑 Android 平台 Key（该 Key 必须绑 Package + SHA1）
+      - name: 打印签名指纹
+        env:
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_PATH" ]; then
+            keytool -list -v -keystore "$KEYSTORE_PATH" -alias "$KS_ALIAS" -storepass "$KS_PASS" \
+              | grep -E "SHA1:|SHA-1:|MD5:|Owner:|Valid" || true
+          fi
+
       - name: 运行 JVM 单元测试（testDebugUnitTest）
         run: gradle testDebugUnitTest --no-daemon --stacktrace
 
