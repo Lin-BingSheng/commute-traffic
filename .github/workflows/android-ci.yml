@@ -21,9 +21,36 @@ jobs:
       # 项目 gradle-wrapper 指定 Gradle 8.6；runner 预装的是 9.x，
       # 直接用 9.x 会在配置阶段编译 build 脚本失败（java.util.Properties 等解析差异）。
       # 故显式安装并使用 8.6，与项目声明一致（AGP 8.2.2 需要 Gradle 8.2+）。
+      #
+      # 多源 + 重试：services.gradle.org 偶发拉不下来（实测连续两次 exit 9），
+      # 单源失败会让整条 CI 红掉、且和代码无关，容易误判。
       - name: 安装 Gradle 8.6
         run: |
-          curl -sSLo "$RUNNER_TEMP/gradle.zip" https://services.gradle.org/distributions/gradle-8.6-bin.zip
+          set -u
+          # 清掉上一轮可能的半截文件 / 残留目录，避免 unzip 报「已存在」
+          rm -rf "$RUNNER_TEMP/gradle" "$RUNNER_TEMP/gradle.zip"
+          URLS=(
+            "https://services.gradle.org/distributions/gradle-8.6-bin.zip"
+            "https://downloads.gradle.org/distributions/gradle-8.6-bin.zip"
+            "https://mirrors.cloud.tencent.com/gradle/gradle-8.6-bin.zip"
+          )
+          ok=0
+          for u in "${URLS[@]}"; do
+            echo "::group::尝试 $u"
+            if curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 300 \
+                 -o "$RUNNER_TEMP/gradle.zip" "$u"; then
+              echo "下载成功：$u"
+              ok=1
+              echo "::endgroup::"
+              break
+            fi
+            echo "失败，换下一个源"
+            echo "::endgroup::"
+          done
+          if [ "$ok" != "1" ]; then
+            echo "::error::所有 Gradle 下载源都失败（非代码问题，请重试）"
+            exit 1
+          fi
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP/gradle"
           echo "$RUNNER_TEMP/gradle/gradle-8.6/bin" >> "$GITHUB_PATH"
           gradle --version
