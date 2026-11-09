@@ -5,6 +5,7 @@ import android.util.Log
 import com.example.commutetraffic.BuildConfig
 import com.example.commutetraffic.model.CongestedRoad
 import com.example.commutetraffic.model.PoiItem
+import com.example.commutetraffic.model.PolylineSegment
 import com.example.commutetraffic.model.Route
 import com.example.commutetraffic.model.RouteTraffic
 import com.example.commutetraffic.model.TrafficSegment
@@ -322,7 +323,8 @@ object AmapClient {
             else ""
 
             val sb = StringBuilder(
-                "$DRIVE_URL?key=$key&origin=$origin&destination=$dest&strategy=32&show_fields=cost,tmcs"
+                "$DRIVE_URL?key=$key&origin=$origin&destination=$dest&strategy=32" +
+                    "&show_fields=cost,tmcs,polyline"
             )
             if (wp.isNotBlank()) sb.append("&waypoints=$wp")
             val json = get(sb.toString())
@@ -352,6 +354,19 @@ object AmapClient {
     /**
      * 纯函数：高德 v5 驾车路径规划 JSON -> RouteTraffic。
      * 仅依赖 org.json 与 model，不含 android.*，与 node-ref/index.js: parseAmapV5 逐字对应。
+     *
+     * ### 折线按 step 染色（而不是按 tmc 分层）
+     * v5 的 `tmcs[]` 只有 `tmc_distance`，**没有**「该 tmc 对应 polyline 的哪几个点」。
+     * 要按 tmc 精确切分，得先算整条折线的累计长度、再按距离插值，误差和复杂度都不低；
+     * 而一个 step 通常只有几百米到一公里，同一个 step 内的路况差异很小 ——
+     * 按 step 粒度染色在地图上视觉已经够用，且 polyline 点串直接就是 step 的 `polyline`，
+     * 不需要任何插值。
+     *
+     * 每个 step：
+     * - `polyline` 拆成点列表（`;` 分隔），非法/空点丢弃；
+     * - 状态取该 step 下 `tmcs[]` 里**最堵**的那个（`tmc_status`，与 worstStatus 同一套等级）；
+     *   没有 tmcs 时取 `"未知"`；
+     * - 点数 < 2 的段丢弃（画不出线）。
      */
     fun parseAmapV5(json: JSONObject, route: Route): RouteTraffic {
         val path = json.optJSONObject("route")
@@ -362,6 +377,7 @@ object AmapClient {
         val duration = path.optJSONObject("cost")?.optString("duration", "0")?.toIntOrNull() ?: 0
 
         val segments = mutableListOf<TrafficSegment>()
+        val polylineSegments = mutableListOf<PolylineSegment>()
         // 拥堵路段：同一路名的多个 tmc 分段要**累加米数**（LinkedHashMap 保持首次出现顺序）
         val congested = LinkedHashMap<String, Int>()
         val steps = path.optJSONArray("steps") ?: JSONArray()
@@ -370,6 +386,7 @@ object AmapClient {
             // 道路名：v5 实际字段为 road_name（旧 v3 为 road）。防御式兼容两者，避免 v5 下永远取不到路名。
             val road = step.optString("road_name").ifBlank { step.optString("road") }
             val tmcs = tmcsOf(step)
+            var tmcPolyCount = 0
             for (j in 0 until tmcs.length()) {
                 val t = tmcs.optJSONObject(j) ?: continue
                 val status = TrafficUtils.normalizeStatus(
@@ -381,6 +398,24 @@ object AmapClient {
                 if ((status == "拥堵" || status == "严重拥堵") && road.isNotBlank()) {
                     congested[road] = (congested[road] ?: 0) + dist
                 }
+
+                // 染色优先用 tmc 自带折线：实测真实 v5 响应里 tmc_polyline 与 tmc_status 是成对
+                // 返回的，天然能把「哪一段堵」精确落到坐标上，不需要自己按距离插值。
+                // 这比按 step 取最堵状态染色精确得多（一个 step 通常含多个路况段）。
+                val tmcPoints = pointsOf(t, "tmc_polyline")
+                if (tmcPoints.size >= 2) {
+                    polylineSegments.add(PolylineSegment(status, tmcPoints))
+                    tmcPolyCount++
+                }
+            }
+
+            // 兜底：整个 step 一条 tmc 折线都没有时，用 step 自己的 polyline + 该 step 最堵状态。
+            // 没有这层兜底，某些响应会一条线都画不出来（地图上只剩标记，看起来像坏了）。
+            if (tmcPolyCount == 0) {
+                val stepPoints = pointsOf(step, "polyline")
+                if (stepPoints.size >= 2) {
+                    polylineSegments.add(PolylineSegment(stepWorstStatus(tmcs), stepPoints))
+                }
             }
         }
         return RouteTraffic(
@@ -389,9 +424,56 @@ object AmapClient {
             distanceMeters = distance,
             segments = segments,
             congestedRoads = congested.map { CongestedRoad(it.key, it.value) },
+            polylineSegments = polylineSegments,
             error = null,
             degraded = false
         )
+    }
+
+    /**
+     * 从 [obj] 里取某个折线字段（`"lng,lat;lng,lat;..."`）并转成合法点列表。
+     *
+     * [field] 传 `"tmc_polyline"`（tmc 自带折线，首选）或 `"polyline"`（step 级折线，兜底）。
+     * 高德对空值字段可能回 `[]`（JSON 数组字面量）或空串，统一走 [cleanAmapText] 归一；
+     * 每个点再校验一次，非法点直接丢弃（地图侧不必再做防御）。
+     */
+    private fun pointsOf(obj: JSONObject, field: String): List<String> {
+        val raw = cleanAmapText(obj.optString(field))
+        if (raw.isEmpty()) return emptyList()
+        return raw.split(";").map { it.trim() }.filter { isLonLat(it) }
+    }
+
+    /**
+     * step 内 tmc 的最堵状态；没有 tmc 时为 `"未知"`。
+     *
+     * 等级与 [RouteTraffic.worstStatus] 完全一致（严重拥堵 4 > 拥堵 3 > 缓行 2 > 畅通 1 > 未知 0），
+     * 并列时保留**首次出现**的那个（严格大于才替换）。
+     */
+    private fun stepWorstStatus(tmcs: JSONArray): String {
+        if (tmcs.length() == 0) return "未知"
+        var best = "未知"
+        var bestRank = -1
+        for (j in 0 until tmcs.length()) {
+            val t = tmcs.optJSONObject(j) ?: continue
+            val status = TrafficUtils.normalizeStatus(
+                t.optString("tmc_status").ifBlank { t.optString("status") }
+            )
+            val rank = statusRank(status)
+            if (rank > bestRank) {
+                best = status
+                bestRank = rank
+            }
+        }
+        return best
+    }
+
+    /** 与 worstStatus 同一套等级：数值越大越堵。 */
+    private fun statusRank(status: String): Int = when (status) {
+        "严重拥堵" -> 4
+        "拥堵" -> 3
+        "缓行" -> 2
+        "畅通" -> 1
+        else -> 0
     }
 
     /**

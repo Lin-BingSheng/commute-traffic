@@ -40,6 +40,12 @@
             android:name=".RouteEditActivity"
             android:exported="false" />
 
+        <!-- 行程单编辑：拖动排序 / 增删点 / 行内 POI 搜索 / 地图微调 / 我的位置 -->
+        <activity
+            android:name=".RoutePlanActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <activity
             android:name=".RouteDetailActivity"
             android:exported="false" />

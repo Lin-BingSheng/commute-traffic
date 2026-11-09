@@ -457,34 +457,41 @@ check('扩展·v5 字段名 + step.tmcs 单一层级（cost.tmcs 不再兜底）
   console.log('     正向 step.tmcs 解析 1 段；反向 cost.tmcs 解析 0 段');
 });
 
-// B-15) 真实响应交叉验证：196 个 tmc 分段 / 5 种状态分布 / 18 个 step
-// 数据来源：望京 → 天安门 的真实 v5 响应（真实 Key 实测，已脱敏保存，不含 Key）
-check('扩展·真实响应交叉验证（amap_v5_real.json：19595m / 4833s / 196 tmc）', () => {
+// B-15) 真实响应交叉验证：152 个 tmc 分段 / 4 种状态 / 15 个 step
+// 数据来源：望京 → 天安门 的真实 v5 响应（带 show_fields=cost,tmcs,polyline，已脱敏，不含 Key）
+check('扩展·真实响应交叉验证（amap_v5_real.json：16931m / 2555s / 152 tmc）', () => {
   const json = JSON.parse(fs.readFileSync(path.join(__dirname, 'sample', 'amap_v5_real.json'), 'utf8'));
   const rt = parseAmapV5(json, { id: 'real', name: '望京→天安门', direction: 0 });
-  assert.strictEqual(rt.distanceMeters, 19595, `distanceMeters=${rt.distanceMeters} 期望 19595`);
-  assert.strictEqual(rt.durationSec, 4833, `durationSec=${rt.durationSec} 期望 4833`);
+  assert.strictEqual(rt.distanceMeters, 16931, `distanceMeters=${rt.distanceMeters} 期望 16931`);
+  assert.strictEqual(rt.durationSec, 2555, `durationSec=${rt.durationSec} 期望 2555`);
   assert.strictEqual(rt.error, null, `真实响应不应有 error，实际 ${rt.error}`);
-  assert.strictEqual(rt.segments.length, 196, `segments=${rt.segments.length} 期望 196（18 个 step 的全部 tmc）`);
+  assert.strictEqual(rt.segments.length, 152, `segments=${rt.segments.length} 期望 152（15 个 step 的全部 tmc）`);
 
   const dist = {};
   for (const s of rt.segments) dist[s.status] = (dist[s.status] || 0) + 1;
-  assert.strictEqual(dist['未知'], 33, `未知=${dist['未知']} 期望 33`);
-  assert.strictEqual(dist['畅通'], 86, `畅通=${dist['畅通']} 期望 86`);
-  assert.strictEqual(dist['缓行'], 23, `缓行=${dist['缓行']} 期望 23`);
-  assert.strictEqual(dist['拥堵'], 38, `拥堵=${dist['拥堵']} 期望 38`);
-  assert.strictEqual(dist['严重拥堵'], 16, `严重拥堵=${dist['严重拥堵']} 期望 16`);
-  assert.strictEqual(Object.keys(dist).length, 5, `状态种类=${Object.keys(dist).length} 期望 5（契约枚举全覆盖）`);
+  assert.strictEqual(dist['未知'], 18, `未知=${dist['未知']} 期望 18`);
+  assert.strictEqual(dist['畅通'], 104, `畅通=${dist['畅通']} 期望 104`);
+  assert.strictEqual(dist['缓行'], 1, `缓行=${dist['缓行']} 期望 1`);
+  assert.strictEqual(dist['拥堵'], 29, `拥堵=${dist['拥堵']} 期望 29`);
+  // 这一条路当天没有「严重拥堵」段，所以不要求 5 种全覆盖；只要求出现在契约枚举内。
+  const allowed = ['畅通', '缓行', '拥堵', '严重拥堵', '未知'];
+  assert.ok(Object.keys(dist).every((k) => allowed.includes(k)), `出现了契约外的状态：${Object.keys(dist)}`);
+  assert.ok(Object.keys(dist).length >= 3, `状态种类只有 ${Object.keys(dist).length} 种，样本可能不对`);
 
   // 真实响应里 cost 内不含 tmcs —— 这就是可以收敛为单一层级的确证
   const steps = json.route.paths[0].steps;
-  assert.strictEqual(steps.length, 18, `steps=${steps.length} 期望 18`);
+  assert.strictEqual(steps.length, 15, `steps=${steps.length} 期望 15`);
   const costTmcs = steps.filter((s) => s.cost && s.cost.tmcs).length;
   assert.strictEqual(costTmcs, 0, `真实响应中 cost.tmcs 出现 ${costTmcs} 次，期望 0`);
   const stepTmcs = steps.filter((s) => Array.isArray(s.tmcs)).length;
-  assert.strictEqual(stepTmcs, 18, `step.tmcs 出现在 ${stepTmcs} 个 step，期望 18（全覆盖）`);
+  assert.strictEqual(stepTmcs, 15, `step.tmcs 出现在 ${stepTmcs} 个 step，期望 15（全覆盖）`);
 
-  console.log(`     状态分布 未知33/畅通86/缓行23/拥堵38/严重拥堵16；worstStatus=${rt.worstStatus}；congestedMeters=${rt.congestedMeters}`);
+  // 152 个 tmc 每个都自带 tmc_polyline -> 折线段数与 tmc 数一致（染色精确到路况段）
+  assert.strictEqual(rt.polylineSegments.length, 152,
+    `polylineSegments=${rt.polylineSegments.length} 期望 152（每个 tmc 自带折线）`);
+  assert.ok(rt.polylineSegments.every((s) => s.points.length >= 2), '每段折线至少 2 个点');
+
+  console.log(`     状态分布 未知18/畅通104/缓行1/拥堵29；worstStatus=${rt.worstStatus}；congestedMeters=${rt.congestedMeters}；折线 152 段`);
 });
 
 // B-16) Key 掩码 maskKey（与 Kotlin TrafficUtils.maskKey 逐字一致）
@@ -856,6 +863,51 @@ check('扩展·congestedRoads 按路名累加米数（保留首次出现顺序�
   ], `congestedRoads=${JSON.stringify(rt.congestedRoads)}`);
   // 累加结果与 congestedMeters 一致
   assert.strictEqual(rt.congestedRoads.reduce((a, r) => a + r.meters, 0), rt.congestedMeters, '路名米数之和 = congestedMeters');
+});
+
+// ---------------------------------------------------------------------------
+// B-25) polylineSegments：按 step 染色（不是按 tmc），mock 兜底也要有线可画
+// ---------------------------------------------------------------------------
+check('扩展·polylineSegments（step 粒度 / 最堵状态 / 丢弃短段 / mock 兜底）', () => {
+  const json = JSON.parse(fs.readFileSync(path.join(__dirname, 'sample', 'amap_v5_sample.json'), 'utf8'));
+  const rt = parseAmapV5(json, { id: 'sample', name: '样例路线', direction: 0 });
+  // 样例 3 个 step、4 个 tmc：折线段数=3（step 粒度），不是 4
+  assert.strictEqual(rt.segments.length, 4, 'tmc 分段数=4');
+  assert.strictEqual(rt.polylineSegments.length, 3, '折线段数应为 step 数=3');
+  assert.deepStrictEqual(
+    rt.polylineSegments.map((s) => s.status),
+    ['拥堵', '缓行', '严重拥堵'],
+    '每段状态取该 step 下最堵的 tmc（东三环畅通+拥堵 -> 拥堵）'
+  );
+  assert.deepStrictEqual(rt.polylineSegments.map((s) => s.points.length), [3, 2, 4], '点串按 polyline 拆分');
+  for (const seg of rt.polylineSegments) {
+    assert.ok(seg.points.length >= 2, '有效段至少 2 点');
+    for (const p of seg.points) assert.ok(isLonLat(p), `非法点 ${p}`);
+  }
+
+  // 边界：无 polyline / 只有 1 点 -> 丢弃；无 tmc -> 状态未知；"[]" 归一为空
+  const edge = {
+    status: '1',
+    route: { paths: [{ distance: '1000', cost: { duration: '60' }, steps: [
+      { road_name: 'A' },
+      { road_name: 'B', polyline: '116.10,39.10' },
+      { road_name: 'C', polyline: '[]', tmcs: [] },
+      { road_name: 'D', polyline: '116.11,39.11;116.12,39.12', tmcs: [] },
+    ] }] },
+  };
+  const et = parseAmapV5(edge, { id: 'e', name: 'e', direction: 0 });
+  assert.strictEqual(et.polylineSegments.length, 1, '只有 D 有 >=2 个合法点');
+  assert.strictEqual(et.polylineSegments[0].status, '未知', '无 tmcs -> 未知');
+  assert.deepStrictEqual(et.polylineSegments[0].points, ['116.11,39.11', '116.12,39.12']);
+
+  // mock：每段 3 个虚构点，状态与 segments 对齐
+  const m = mockDriving({ id: 'm1', name: 'm1', direction: 0 }, DATE, HOUR);
+  assert.strictEqual(m.polylineSegments.length, m.segments.length, 'mock 每个分段一条折线');
+  assert.deepStrictEqual(m.polylineSegments.map((s) => s.status), m.segments.map((s) => s.status));
+  for (const seg of m.polylineSegments) {
+    assert.strictEqual(seg.points.length, 3, 'mock 每段 3 个虚构点');
+    for (const p of seg.points) assert.ok(isLonLat(p), `mock 非法点 ${p}`);
+  }
 });
 
 console.log(`\n全部断言通过（${passed} 项）。`);

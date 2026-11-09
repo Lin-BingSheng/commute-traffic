@@ -86,4 +86,18 @@ class MockClientTest {
         val rt = MockClient.driving(route("r1"), "2025-05-12", 8)
         assertEquals(rt.segments[0].status, rt.worstStatus)
     }
+
+    @Test
+    fun polylineSegments_onePerSegment_withValidPoints() {
+        // 未配 Key 时地图页也要有线可画：每个 traffic 分段配一条 3 点折线，状态与分段一致
+        val rt = MockClient.driving(route("r1"), "2025-05-12", 8)
+        assertEquals(rt.segments.size, rt.polylineSegments.size)
+        assertEquals(rt.segments.map { it.status }, rt.polylineSegments.map { it.status })
+        for (seg in rt.polylineSegments) {
+            assertEquals(3, seg.points.size)
+            for (p in seg.points) {
+                assertTrue("mock 折线点必须是合法 lon,lat: $p", AmapClient.isLonLat(p))
+            }
+        }
+    }
 }

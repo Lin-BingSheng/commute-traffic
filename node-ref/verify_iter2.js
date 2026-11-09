@@ -792,16 +792,16 @@ check('C31', 'bandCells 不变量：长度/取值域/确定性/极短段不染�
   eq(I.bandCells([S('畅通', 1000), S('拥堵', 1000)], 6).join(','),
     '畅通,畅通,畅通,拥堵,拥堵,拥堵', '两段各半');
 
-  // 未知段（真实响应里 33/196 段是未知）始终落在 ⬜ 对应的 "未知"
+  // 未知段（真实响应里 18/152 段是未知）始终落在 ⬜ 对应的 "未知"
   eq(I.bandCells([S('未知', 100)], 1).join(','), '未知', '未知段');
   assert(I.bandEmoji('未知') === '⬜', '未知 -> ⬜');
   return '1/2/3/6/20/200 格均合规；确定性 OK';
 });
 
-check('C32', '真实响应（196 段）压成 14 格 / 20 格：不崩、不越界、与 worstStatus 不矛盾', () => {
+check('C32', '真实响应（152 段）压成 14 格 / 20 格：不崩、不越界、与 worstStatus 不矛盾', () => {
   const json = JSON.parse(fs.readFileSync(path.join(__dirname, 'sample', 'amap_v5_real.json'), 'utf8'));
   const rt = parseAmapV5(json, { id: 'real', name: '望京→天安门', direction: 0 });
-  eq(rt.segments.length, 196, '真实响应分段数');
+  eq(rt.segments.length, 152, '真实响应分段数');
   const b14 = I.bandCells(rt.segments, I.NOTIF_BAND_CELLS);
   const b20 = I.bandCells(rt.segments, 20);
   eq(b14.length, 14, '14 格长度');
@@ -848,6 +848,62 @@ check('C33', '行数预算 1/2/3/4 条 + 第 1 行超宽截断 + NOTIF_ROUTE_LIN
   eq(two.bigText.split('\n')[0], '🟡 上班走环线 46分 缓行 堵3.2公里 最堵西三环', '2 行模式说明行');
   assert(I.NOTIF_ROUTE_LINES === 3, '默认仍为每条 3 行');
   return '3/6/9/10 行；超宽截 6 字；开关可退 2 行';
+});
+
+check('C34', 'polylineSegments 优先 tmc_polyline（精确到路况段），缺失时回退 step.polyline', () => {
+  const json = { status: '1', route: { paths: [{ distance: '900', cost: { duration: '90' }, steps: [
+    // step A：3 个 tmc 各自带 tmc_polyline -> 应产出 3 段，颜色各按自己的状态
+    { road_name: 'A', polyline: '116.10,39.10;116.19,39.19', tmcs: [
+      { tmc_status: '畅通', tmc_distance: '100', tmc_polyline: '116.100,39.100;116.101,39.101' },
+      { tmc_status: '严重拥堵', tmc_distance: '200', tmc_polyline: '116.101,39.101;116.102,39.102' },
+      { tmc_status: '拥堵', tmc_distance: '100', tmc_polyline: '116.102,39.102;116.103,39.103' } ] },
+    // step B：只有 step 级 polyline，tmcs 无 tmc_polyline -> 回退 1 段，状态取最堵
+    { road_name: 'B', polyline: '116.12,39.12;116.13,39.13', tmcs: [
+      { tmc_status: '缓行', tmc_distance: '100' }, { tmc_status: '拥堵', tmc_distance: '100' } ] },
+    // step C：既无 tmc 也无折线 -> 丢弃
+    { road_name: 'C', tmcs: [] },
+  ] }] } };
+  const rt = parseAmapV5(json, { id: 'x', name: 'x', direction: 0 });
+  eq(rt.polylineSegments.length, 4, 'A 出 3 段（tmc 粒度）+ B 出 1 段（step 兜底）');
+  eq(rt.polylineSegments[0].status, '畅通', 'A 第 1 段按自己的 tmc 状态');
+  eq(rt.polylineSegments[1].status, '严重拥堵', 'A 第 2 段按自己的 tmc 状态');
+  eq(rt.polylineSegments[2].status, '拥堵', 'A 第 3 段按自己的 tmc 状态');
+  eq(rt.polylineSegments[3].status, '拥堵', 'B 回退时取该 step 最堵');
+  eq(rt.segments.length, 5, 'tmc 统计仍是 5 段（折线粒度不影响原有统计）');
+
+  // 真实响应（抓取时带了 show_fields=cost,tmcs,polyline）：每个 tmc 都自带 tmc_polyline，
+  // 这正是「按距离插值」不需要做的原因 —— 路况段与坐标天然一一对应。
+  const real = JSON.parse(fs.readFileSync(path.join(__dirname, 'sample', 'amap_v5_real.json'), 'utf8'));
+  const rrt = parseAmapV5(real, { id: 'real', name: 'r', direction: 0 });
+  eq(rrt.segments.length, 152, '真实响应共 152 个 tmc');
+  eq(rrt.polylineSegments.length, 152, '每个 tmc 自带折线 -> 152 段');
+  assert(rrt.polylineSegments.every((s) => s.points.length >= 2), '每段至少 2 个点');
+  return 'A=3 段(tmc 粒度) / B=1 段(step 兜底) / 真实响应 152 段';
+});
+
+check('C35', 'polyline 三边镜像：Kotlin / JS / contract 都有 polylineSegments，请求带 show_fields=polyline', () => {
+  const amap = read(KT_AMAP);
+  const js = read('./index.js');
+  const ct = read('./contract.md');
+  const mock = read(KT_MOCK);
+  assert(amap.includes('show_fields=cost,tmcs,polyline'), 'Kotlin 请求未带 polyline');
+  assert(amap.includes('polylineSegments'), 'Kotlin parseAmapV5 未产出 polylineSegments');
+  assert(amap.includes('stepWorstStatus'), 'Kotlin 未保留 step 级兜底（取最堵状态）');
+  assert(js.includes('polylineSegments'), 'JS parseAmapV5 未产出 polylineSegments');
+  assert(js.includes('stepWorstStatus'), 'JS 未保留 step 级兜底');
+  assert(js.includes('mockPolylineSegments'), 'JS mock 未生成折线');
+  assert(mock.includes('PolylineSegment'), 'Kotlin MockClient 未生成折线');
+  assert(ct.includes('polylineSegments'), 'contract 未记录 polylineSegments');
+  // 两侧都必须读 tmc_polyline：实测真实 v5 响应里 tmc_polyline 与 tmc_status 成对返回，
+  // 用它染色才能精确到每个路况段（旧实现按 step 取最堵，粒度粗一档）。
+  assert(amap.includes('tmc_polyline'), 'Kotlin 未读取 tmc_polyline（染色会退化成 step 粒度）');
+  assert(js.includes('tmc_polyline'), 'JS 未读取 tmc_polyline');
+  // mock 兜底：未配 Key 时地图也要有线
+  const m = I.mockDriving({ id: 'm', name: 'm', direction: 0 }, '2025-05-12', 8);
+  assert(Array.isArray(m.polylineSegments) && m.polylineSegments.length === m.segments.length,
+    'mock 每个分段应有一条折线');
+  m.polylineSegments.forEach((s) => assert(s.points.length >= 2, 'mock 折线段至少 2 点'));
+  return `Kotlin/JS/contract 齐全；mock ${m.polylineSegments.length} 段`;
 });
 
 console.log(`\n══════════════════════════════════════════════════`);

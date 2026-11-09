@@ -98,6 +98,13 @@ downgrade(status):
 
 clamp(v, lo, hi): 取 [lo, hi] 内的值（两端夹取）
 degraded 默认 false
+
+polylineSegments（mock 也要有，否则未配 Key 时地图上只有标记、没有线）：
+    每个 segment 编 3 个确定性虚构点（只由 seed 决定），status 与该 segment 相同
+    base = route.originCoord（合法 "lon,lat" 时直接用）；否则用下面的默认值
+    baseLng = 116.40 + (seed mod 1000) / 10000      // 仅 originCoord 非法时使用
+    baseLat = 39.90 + ((seed >>> 10) mod 1000) / 10000
+    第 n 个点 = format("%.6f,%.6f", baseLng + n*0.003, baseLat + n*0.002)   // n 从 0 递增
 ```
 
 ### RouteTraffic 派生字段（两侧一致）
@@ -107,6 +114,8 @@ degraded 默认 false
 - `congestedMeters`：`segments` 中 `status ∈ {拥堵, 严重拥堵}` 的 `distance` 之和（米）。
   **100% 来自高德 tmc 分段，替代已删除的 `extraMin`**。
 - `congestedRoads`：`List<CongestedRoad>`（`{ name, meters }`），按路名累加米数，保持首次出现顺序（详见 §13.5）。
+- `polylineSegments`：`List<PolylineSegment>`（`{ status, points }`），**只增不改**：
+  地图页用它按路况染色，通知与详情页不读；无 polyline 数据时为空列表。
 
 > **为何删除 `extraMin`**：高德 v5 的 `cost` 只有 `duration / tolls / toll_distance / toll_road / traffic_lights`，
 > **没有任何"理论畅通耗时"字段**；原公式 `durationSec − distance/12.0`（12 m/s≈43 km/h 写死）是自造的，
@@ -147,6 +156,21 @@ degraded 默认 false
   > `duration / tolls / toll_distance / toll_road / traffic_lights`，**没有 `tmcs`**。
   > 历史上的「两层都试」源自第三方 Apifox 画的 v5 schema，该兜底已按其原注释的约定收敛为单一层级。
 
+**折线（polyline，v5 请求参数 `show_fields=cost,tmcs,polyline`）**：
+
+- 解析粒度是 **tmc**，不是 step。实测（真实 Key 抓取，见 `sample/amap_v5_real.json`）：
+  带 `polyline` 参数时，**每个 tmc 都自带 `tmc_polyline`**，与 `tmc_status` 成对出现。
+  也就是说「哪一段堵」和「这一段在哪」天然一一对应，**不需要**自己算折线累计长度再按距离插值。
+  该样例里 152 个 tmc 全部带折线，产出 152 段。
+- 每个 tmc：`tmc_polyline` 按 `;` 拆点，逐点 `isLonLat` 校验；点数 `< 2` 的段丢弃（画不出线）。
+- 该段的染色状态就是它自己的 `tmc_status`（不是 step 的最堵值）——这是按 tmc 解析的核心收益：
+  同一个 step 内「先畅通后拥堵」会被画成两种颜色，而不是整段都红。
+- **兜底**：若某个 step 里所有 tmc 都缺 `tmc_polyline`，退回到 `step.polyline`，
+  状态取该 step `tmcs[]` 中最堵的那个（等级：严重拥堵 4 > 拥堵 3 > 缓行 2 > 畅通 1 > 未知 0）；
+  `tmcs` 为空 -> `"未知"`。没有这层兜底，某些响应会一条线都画不出来（地图上只剩标记，像坏了）。
+- 输出 `polylineSegments: [{ status, points: ["lng,lat", ...] }]`；整条路线一段都没有时为 `[]`
+  （地图上不画线，标记仍显示）。
+
 **输出 RouteTraffic**：
 
 - `distanceMeters` = `path.distance` 整数。
@@ -157,6 +181,7 @@ degraded 默认 false
   - 若 `status ∈ {拥堵, 严重拥堵}` 且 `road` 非空 → 把该段的 `dist` **累加**到 `congestedRoads` 里同名路名的 `meters`
     （首次出现时按出现顺序插入；**不是"见过就丢"**，同一路名有多段时必须相加）。
 - `congestedMeters` = 上述分段的拥堵距离之和（应等于 `congestedRoads` 各 `meters` 之和）。
+- `polylineSegments`：按 step 粒度输出 `[{ status, points }]`（规则见上）；无有效 polyline 时为 `[]`。
 - `error`：无 `paths[0]` 时返回 `"无可用路线"`；否则 `null`。
 - `degraded` 默认 `false`。
 

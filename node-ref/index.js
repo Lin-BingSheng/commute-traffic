@@ -200,12 +200,39 @@ function mockDriving(route, date, hour) {
     distanceMeters: distanceMeters,
     segments: segments,
     congestedRoads: congestedRoads,
+    // 未配 Key 时地图页也要有线可画：与 Kotlin MockClient.buildPolylineSegments 逐字对应
+    polylineSegments: mockPolylineSegments(segments, seed, route.originCoord),
     error: null,
     degraded: false,
     worstStatus: worstStatusOf(segments, null),
     congestedMeters: congestedMetersOf(segments),
     durationMin: Math.floor(durationSec / 60),
   };
+}
+
+// mock 折线：每个分段 3 个确定性虚构点（只由 seed 决定）。坐标以起点坐标为基准
+// （没有起点坐标时才用北京附近），避免「标记在厦门、折线在北京」；degraded=true 时 UI 会提示「模拟数据」。
+function mockPolylineSegments(segments, seed, originCoord) {
+  if (!segments || segments.length === 0) return [];
+  let baseLng = 116.40 + (seed % 1000) / 10000.0;
+  let baseLat = 39.90 + ((seed >>> 10) % 1000) / 10000.0;
+  if (isLonLat(originCoord)) {
+    const parts = String(originCoord).split(',');
+    baseLng = Number(parts[0].trim());
+    baseLat = Number(parts[1].trim());
+  }
+  let cursor = 0;
+  return segments.map((seg) => {
+    const points = [];
+    for (let k = 0; k < 3; k++) {
+      const n = cursor + k;
+      points.push(
+        (baseLng + n * 0.003).toFixed(6) + ',' + (baseLat + n * 0.002).toFixed(6)
+      );
+    }
+    cursor += 3;
+    return { status: seg.status, points: points };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -231,6 +258,7 @@ function parseAmapV5(jsonTree, route) {
       distanceMeters: 0,
       segments: [],
       congestedRoads: [],
+      polylineSegments: [],
       error: '无可用路线',
       degraded: false,
       worstStatus: '未知',
@@ -244,11 +272,14 @@ function parseAmapV5(jsonTree, route) {
 
   const segments = [];
   const congestedRoads = [];
+  const polylineSegments = [];
   const steps = Array.isArray(path.steps) ? path.steps : [];
   for (const step of steps) {
     // 道路名：v5 为 road_name（旧 v3 为 road），防御式兼容
     const road = (step && (step.road_name || step.road)) || '';
-    for (const t of tmcsOf(step)) {
+    const tmcs = tmcsOf(step);
+    let tmcPolyCount = 0;
+    for (const t of tmcs) {
       // 状态：v5 为 tmc_status（旧 v3 为 status）
       const raw = (t && (t.tmc_status || t.status)) || null;
       const status = normalizeStatus(raw);
@@ -257,6 +288,24 @@ function parseAmapV5(jsonTree, route) {
       segments.push({ status: status, distance: dist });
       if (status === '拥堵' || status === '严重拥堵') {
         accumulateRoad(congestedRoads, road, dist);
+      }
+
+      // 染色优先用 tmc 自带折线：实测真实 v5 响应里 tmc_polyline 与 tmc_status 成对返回，
+      // 天然能把「哪一段堵」精确落到坐标上，不需要按距离插值。
+      // 比按 step 取最堵状态染色精确得多（一个 step 通常含多个路况段）。
+      const tmcPoints = pointsOf(t, 'tmc_polyline');
+      if (tmcPoints.length >= 2) {
+        polylineSegments.push({ status: status, points: tmcPoints });
+        tmcPolyCount++;
+      }
+    }
+
+    // 兜底：整个 step 一条 tmc 折线都没有时，用 step 自己的 polyline + 该 step 最堵状态。
+    // 没有这层兜底，某些响应会一条线都画不出来（地图上只剩标记）。
+    if (tmcPolyCount === 0) {
+      const stepPoints = pointsOf(step, 'polyline');
+      if (stepPoints.length >= 2) {
+        polylineSegments.push({ status: stepWorstStatus(tmcs), points: stepPoints });
       }
     }
   }
@@ -267,12 +316,41 @@ function parseAmapV5(jsonTree, route) {
     distanceMeters: distance,
     segments: segments,
     congestedRoads: congestedRoads,
+    polylineSegments: polylineSegments,
     error: null,
     degraded: false,
     worstStatus: worstStatusOf(segments, null),
     congestedMeters: congestedMetersOf(segments),
     durationMin: Math.floor(duration / 60),
   };
+}
+
+// 从 obj 里取某个折线字段（tmc_polyline 优先 / polyline 兜底）并转成合法点列表。
+// 高德空值可能回 '[]' 或空串，统一清洗；非法点直接丢弃（镜像 Kotlin AmapClient.pointsOf）。
+function pointsOf(obj, field) {
+  if (obj == null || typeof obj !== 'object') return [];
+  const raw = cleanAmapText(obj[field]);
+  if (raw.length === 0) return [];
+  return raw.split(';').map((s) => s.trim()).filter((s) => isLonLat(s));
+}
+
+// step 内最堵的 tmc 状态；无 tmc -> 未知。等级与 worstStatus 一致（严重拥堵 4 > 拥堵 3 > 缓行 2 > 畅通 1 > 未知 0），
+// 并列保留首次出现（严格大于才替换）。镜像 Kotlin AmapClient.stepWorstStatus。
+const STEP_STATUS_RANK = { '严重拥堵': 4, '拥堵': 3, '缓行': 2, '畅通': 1, '未知': 0 };
+function stepWorstStatus(tmcs) {
+  if (!Array.isArray(tmcs) || tmcs.length === 0) return '未知';
+  let best = '未知';
+  let bestRank = -1;
+  for (const t of tmcs) {
+    const raw = (t && (t.tmc_status || t.status)) || null;
+    const status = normalizeStatus(raw);
+    const rank = STEP_STATUS_RANK[status] != null ? STEP_STATUS_RANK[status] : 0;
+    if (rank > bestRank) {
+      best = status;
+      bestRank = rank;
+    }
+  }
+  return best;
 }
 
 // ---------------------------------------------------------------------------

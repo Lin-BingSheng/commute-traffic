@@ -1,248 +1,283 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  路线编辑页：起点/终点/途经点统一改为「输入框 + 下拉候选列表」。
-  - 下拉列表用 LinearLayout（llXxxResults）动态 addView，不引入 RecyclerView 之外的复杂组件；
-  - 每行的布局见 item_poi.xml，由 RouteEditActivity 在后台线程搜到结果后填入；
-  - 选中即锁定 "lon,lat"，保存时不再发任何网络请求（见 RouteEditActivity.save）。
-  外层用 ScrollView：候选列表、途经点列表、地图都会让内容超过一屏。
+  地图式路线编辑页。结构（从上到下）：
+    ① 地图（占据「顶部浮层」与「底部面板」之间的全部空间）；
+    ② 浮在地图上的行程单卡片（起点 / 途经 / 终点，点一行进行程单编辑页）
+       与卡片右下角外侧的「交换首尾 ↑↓」「添加途经点 +」；
+    ③ 底部面板：耗时/里程 + 方向 + 路线名称 + 保存。
+
+  与 MapPickerActivity 一样，布局里**不写 MapView**：未同意隐私 / 未配地图 Key 时不能构造
+  任何 SDK 对象，否则黑屏或崩溃。地图由 RouteEditActivity 在条件满足后用代码创建，
+  不满足时 mapContainer 上方显示 tvMapNotice（仍可编辑与保存路线）。
 -->
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fillViewport="true">
+    android:background="?attr/colorSurface">
 
     <LinearLayout
+        android:id="@+id/contentRoot"
         android:orientation="vertical"
-        android:padding="16dp"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        android:layout_height="match_parent">
 
-        <EditText
-            android:id="@+id/etName"
-            android:hint="@string/hint_name"
-            android:inputType="text"
+        <!-- ============ 地图 + 浮层 ============ -->
+        <FrameLayout
+            android:id="@+id/mapArea"
+            android:layout_weight="1"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="8dp" />
+            android:layout_height="0dp">
 
-        <RadioGroup
-            android:id="@+id/rgDir"
-            android:orientation="horizontal"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="8dp">
+            <FrameLayout
+                android:id="@+id/mapContainer"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
 
-            <RadioButton
-                android:id="@+id/rbWork"
-                android:text="@string/dir_work"
-                android:checked="true"
-                android:layout_width="wrap_content"
+            <!-- 地图不可用时的说明（未同意隐私 / 未配地图 Key）；有地图时 GONE -->
+            <TextView
+                android:id="@+id/tvMapNotice"
+                android:text="@string/route_edit_map_unavailable"
+                android:textSize="14sp"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:gravity="center"
+                android:padding="24dp"
+                android:layout_gravity="center"
+                android:visibility="gone"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
 
-            <RadioButton
-                android:id="@+id/rbHome"
-                android:text="@string/dir_home"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp" />
-        </RadioGroup>
+            <!-- 顶部浮层：返回 + 行程单卡片 + 操作按钮 -->
+            <LinearLayout
+                android:id="@+id/overlayRoot"
+                android:orientation="vertical"
+                android:padding="12dp"
+                android:layout_gravity="top"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
 
-        <!-- ============ 起点 ============ -->
-        <!--
-          输入框右侧是「地图选点」入口（24dp 图标 / 48dp 触控区）。
-          候选列表解决「搜得到」，这个按钮解决「搜到的都不准、要自己在地图上挪」。
-          途经点这一批不加地图入口（下一批随编辑页一起改）。
-        -->
+                <LinearLayout
+                    android:orientation="horizontal"
+                    android:gravity="top"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <ImageButton
+                        android:id="@+id/btnBack"
+                        android:src="@drawable/ic_arrow_back"
+                        android:tint="?attr/colorOnSurfaceVariant"
+                        android:contentDescription="@string/route_edit_back"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:padding="12dp"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp" />
+
+                    <LinearLayout
+                        android:id="@+id/cardRoot"
+                        android:orientation="vertical"
+                        android:background="@drawable/bg_route_card"
+                        android:elevation="6dp"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="6dp"
+                        android:layout_weight="1"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content">
+
+                        <!-- 起点 -->
+                        <LinearLayout
+                            android:id="@+id/rowOrigin"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:background="?android:attr/selectableItemBackground"
+                            android:paddingVertical="10dp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+
+                            <TextView
+                                android:id="@+id/dotOrigin"
+                                android:text="●"
+                                android:textSize="12sp"
+                                android:textColor="@color/status_smooth"
+                                android:importantForAccessibility="no"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+
+                            <TextView
+                                android:id="@+id/tvOriginRow"
+                                android:text="@string/route_card_origin_placeholder"
+                                android:textSize="15sp"
+                                android:textColor="?attr/colorOnSurface"
+                                android:maxLines="2"
+                                android:ellipsize="end"
+                                android:layout_marginStart="8dp"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+
+                        <View
+                            android:background="@color/divider"
+                            android:layout_marginStart="20dp"
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp" />
+
+                        <!-- 途经点（汇总成一行，点它进行程单编辑页） -->
+                        <LinearLayout
+                            android:id="@+id/rowWaypoints"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:background="?android:attr/selectableItemBackground"
+                            android:paddingVertical="10dp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+
+                            <TextView
+                                android:id="@+id/dotWaypoints"
+                                android:text="●"
+                                android:textSize="12sp"
+                                android:textColor="@color/status_unknown"
+                                android:importantForAccessibility="no"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+
+                            <TextView
+                                android:id="@+id/tvWaypointsRow"
+                                android:text="@string/route_card_waypoints_none"
+                                android:textSize="15sp"
+                                android:textColor="?attr/colorOnSurfaceVariant"
+                                android:maxLines="2"
+                                android:ellipsize="end"
+                                android:layout_marginStart="8dp"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+
+                        <View
+                            android:background="@color/divider"
+                            android:layout_marginStart="20dp"
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp" />
+
+                        <!-- 终点 -->
+                        <LinearLayout
+                            android:id="@+id/rowDest"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:background="?android:attr/selectableItemBackground"
+                            android:paddingVertical="10dp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+
+                            <TextView
+                                android:id="@+id/dotDest"
+                                android:text="●"
+                                android:textSize="12sp"
+                                android:textColor="@color/status_jam"
+                                android:importantForAccessibility="no"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+
+                            <TextView
+                                android:id="@+id/tvDestRow"
+                                android:text="@string/route_card_dest_placeholder"
+                                android:textSize="15sp"
+                                android:textColor="?attr/colorOnSurface"
+                                android:maxLines="2"
+                                android:ellipsize="end"
+                                android:layout_marginStart="8dp"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- 卡片右下角外侧：交换首尾 / 添加途经点 -->
+                <LinearLayout
+                    android:orientation="horizontal"
+                    android:gravity="end"
+                    android:layout_marginTop="8dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSwap"
+                        style="@style/Widget.Material3.Button.IconButton"
+                        android:text="↑↓"
+                        android:textSize="16sp"
+                        android:contentDescription="@string/route_card_swap_desc"
+                        app:backgroundTint="?attr/colorSurface"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnAddWaypoint"
+                        style="@style/Widget.Material3.Button.IconButton"
+                        android:text="+"
+                        android:textSize="20sp"
+                        android:contentDescription="@string/route_card_add_desc"
+                        app:backgroundTint="?attr/colorSurface"
+                        android:layout_marginStart="4dp"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- ============ 底部面板 ============ -->
         <LinearLayout
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
+            android:orientation="vertical"
+            android:background="?attr/colorSurface"
+            android:elevation="8dp"
+            android:paddingHorizontal="16dp"
+            android:paddingTop="12dp"
+            android:paddingBottom="16dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
 
-            <EditText
-                android:id="@+id/etOrigin"
-                android:hint="@string/hint_origin"
-                android:inputType="text"
-                android:imeOptions="actionSearch"
-                android:layout_weight="1"
-                android:layout_width="0dp"
+            <TextView
+                android:id="@+id/tvRouteSummary"
+                android:text="@string/route_edit_summary_idle"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                android:textColor="?attr/colorOnSurface"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
 
-            <ImageButton
-                android:id="@+id/btnPickOrigin"
-                android:src="@drawable/ic_map_pin"
-                android:tint="?attr/colorOnSurfaceVariant"
-                android:contentDescription="@string/map_picker_pick_desc"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:padding="12dp"
-                android:layout_width="48dp"
-                android:layout_height="48dp" />
-        </LinearLayout>
+            <RadioGroup
+                android:id="@+id/rgDir"
+                android:orientation="horizontal"
+                android:layout_marginTop="4dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
 
-        <TextView
-            android:id="@+id/tvOriginStatus"
-            android:text="@string/poi_status_idle"
-            android:textSize="12sp"
-            android:textColor="@color/status_unknown"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="4dp" />
+                <RadioButton
+                    android:id="@+id/rbWork"
+                    android:text="@string/dir_work"
+                    android:checked="true"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
 
-        <LinearLayout
-            android:id="@+id/llOriginResults"
-            android:orientation="vertical"
-            android:visibility="gone"
-            android:background="#F5F5F5"
-            android:paddingVertical="4dp"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp" />
-
-        <!-- ============ 终点 ============ -->
-        <LinearLayout
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
+                <RadioButton
+                    android:id="@+id/rbHome"
+                    android:text="@string/dir_home"
+                    android:layout_marginStart="16dp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </RadioGroup>
 
             <EditText
-                android:id="@+id/etDest"
-                android:hint="@string/hint_dest"
+                android:id="@+id/etName"
+                android:hint="@string/hint_name"
                 android:inputType="text"
-                android:imeOptions="actionSearch"
-                android:layout_weight="1"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
 
-            <ImageButton
-                android:id="@+id/btnPickDest"
-                android:src="@drawable/ic_map_pin"
-                android:tint="?attr/colorOnSurfaceVariant"
-                android:contentDescription="@string/map_picker_pick_desc"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:padding="12dp"
-                android:layout_width="48dp"
-                android:layout_height="48dp" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSave"
+                style="@style/Widget.Material3.Button"
+                android:text="@string/btn_save"
+                android:layout_marginTop="4dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
         </LinearLayout>
-
-        <TextView
-            android:id="@+id/tvDestStatus"
-            android:text="@string/poi_status_idle"
-            android:textSize="12sp"
-            android:textColor="@color/status_unknown"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="4dp" />
-
-        <LinearLayout
-            android:id="@+id/llDestResults"
-            android:orientation="vertical"
-            android:visibility="gone"
-            android:background="#F5F5F5"
-            android:paddingVertical="4dp"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp" />
-
-        <!-- ============ 途经点（可多个，每个都要从列表选） ============ -->
-        <EditText
-            android:id="@+id/etWp"
-            android:hint="@string/hint_waypoints"
-            android:inputType="text"
-            android:imeOptions="actionSearch"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-
-        <!--
-          「未选定：输入关键词后从下拉列表选一个地点」这一行在途经点这里不显示：
-          输入框 hint 已经说了「可加多个」，下面一行 summary 又说了怎么加，
-          三行提示叠在一起反而看不清。只有搜索中/无结果/候选数这类状态才出现。
-        -->
-        <TextView
-            android:id="@+id/tvWpStatus"
-            android:visibility="gone"
-            android:textSize="12sp"
-            android:textColor="@color/status_unknown"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="4dp" />
-
-        <LinearLayout
-            android:id="@+id/llWpResults"
-            android:orientation="vertical"
-            android:visibility="gone"
-            android:background="#F5F5F5"
-            android:paddingVertical="4dp"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="8dp" />
-
-        <TextView
-            android:id="@+id/tvWpSummary"
-            android:text="@string/wp_none"
-            android:textSize="12sp"
-            android:textColor="@color/status_unknown"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="4dp" />
-
-        <!--
-          已添加的途经点。用 RecyclerView 是为了支持拖动排序（ItemTouchHelper 需要 RecyclerView）。
-          它在 ScrollView 里，必须关掉自身滚动（nestedScrollingEnabled=false）+ 高度 wrap_content，
-          否则两套滚动会互相抢手势，列表还会被压成一小块。
-        -->
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/rvWpSelected"
-            android:nestedScrollingEnabled="false"
-            android:overScrollMode="never"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp" />
-
-        <!-- ============ 静态地图确认（按需加载） ============ -->
-        <TextView
-            android:text="@string/map_title"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp" />
-
-        <TextView
-            android:id="@+id/tvMapHint"
-            android:text="@string/map_hint_none"
-            android:textSize="12sp"
-            android:textColor="@color/status_unknown"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-
-        <!-- OutlinedButton：「看地图」是辅助确认手段，不是提交动作，用边框而不是填充 -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnMapShow"
-            style="@style/Widget.Material3.Button.OutlinedButton"
-            android:text="@string/map_btn"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minWidth="0dp"
-            android:paddingHorizontal="16dp" />
-
-        <ImageView
-            android:id="@+id/ivMap"
-            android:visibility="gone"
-            android:adjustViewBounds="true"
-            android:scaleType="fitCenter"
-            android:contentDescription="@string/map_title"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp" />
-
-        <!-- FilledButton：整页唯一的主操作 -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnSave"
-            style="@style/Widget.Material3.Button"
-            android:text="@string/btn_save"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp" />
     </LinearLayout>
-</ScrollView>
+</FrameLayout>

@@ -1,9 +1,11 @@
 package com.example.commutetraffic.net
 
 import com.example.commutetraffic.model.CongestedRoad
+import com.example.commutetraffic.model.PolylineSegment
 import com.example.commutetraffic.model.Route
 import com.example.commutetraffic.model.RouteTraffic
 import com.example.commutetraffic.model.TrafficSegment
+import java.util.Locale
 
 /**
  * 确定性 mock 路况生成器（纯 Kotlin，无 android.* 依赖）。
@@ -22,6 +24,9 @@ object MockClient {
      * 之所以改名并保留在本文件内（而非共享常量）：避免它被误读成"真实参数"又被用于对外文案。
      */
     private const val MOCK_BASE_SPEED_MPS = 12.0
+
+    /** mock 折线每段点数：3 个点足够画出一段可辨认的线（要求是「2~3 个虚构点」）。 */
+    private const val POLYLINE_POINTS_PER_SEGMENT = 3
 
     /**
      * 主入口：生成一条路线的模拟路况。
@@ -49,6 +54,9 @@ object MockClient {
             distanceMeters = distanceMeters,
             segments = segments,
             congestedRoads = congestedRoads,
+            // 未配 Key 时地图页也要有东西可画：给每个分段编 3 个确定性的虚构点。
+            // 坐标只是让折线「看起来像一条路」，不对应任何真实位置（degraded=true 会提示用户）。
+            polylineSegments = buildPolylineSegments(segments, seed, route.originCoord),
             error = null,
             degraded = false
         )
@@ -117,6 +125,47 @@ object MockClient {
             }
         }
         return segments to congested.map { CongestedRoad(it.key, it.value) }
+    }
+
+    /**
+     * 为每个 mock 分段编一条 3 点的折线（确定性：只由 seed 决定）。
+     *
+     * 只用于地图页在「未配 Key」时也有线可画 —— 否则地图上只有标记、没有路线，
+     * 看起来像功能坏了。坐标是虚构的，但**以起点坐标为基准**（起点没有坐标时才用北京附近），
+     * 避免出现「标记在厦门、折线在北京」这种一眼假的画面。`degraded=true` 已在 UI 上提示。
+     * 与 node-ref/index.js: mockPolylineSegments 逐字对应。
+     */
+    private fun buildPolylineSegments(
+        segments: List<TrafficSegment>,
+        seed: UInt,
+        originCoord: String
+    ): List<PolylineSegment> {
+        if (segments.isEmpty()) return emptyList()
+        var baseLng = 116.40 + (seed % 1000u).toDouble() / 10000.0
+        var baseLat = 39.90 + ((seed shr 10) % 1000u).toDouble() / 10000.0
+        if (AmapClient.isLonLat(originCoord)) {
+            val parts = originCoord.split(",")
+            val lng = parts.getOrNull(0)?.trim()?.toDoubleOrNull()
+            val lat = parts.getOrNull(1)?.trim()?.toDoubleOrNull()
+            if (lng != null && lat != null) {
+                baseLng = lng
+                baseLat = lat
+            }
+        }
+        var cursor = 0
+        return segments.map { seg ->
+            val points = (0 until POLYLINE_POINTS_PER_SEGMENT).map { k ->
+                val n = cursor + k
+                String.format(
+                    Locale.US,
+                    "%.6f,%.6f",
+                    baseLng + n * 0.003,
+                    baseLat + n * 0.002
+                )
+            }
+            cursor += POLYLINE_POINTS_PER_SEGMENT
+            PolylineSegment(seg.status, points)
+        }
     }
 
     /** FNV-1a32（32 位无符号）。返回 UInt 以保证 >>>13 等无符号运算两侧一致。 */

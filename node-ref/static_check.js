@@ -131,6 +131,7 @@ function isLibraryStyle(name) {
 const bindingMap = {
   'MainActivity.kt': 'activity_main',
   'RouteEditActivity.kt': 'activity_route_edit',
+  'RoutePlanActivity.kt': 'activity_route_plan',
   'RouteDetailActivity.kt': 'activity_route_detail',
   'ItemRouteBinding_inline': null,
 };
@@ -154,6 +155,11 @@ const layoutIdGuards = {
   'item_poi.xml': ['tvPoiName', 'tvPoiSub'],
   // 途经点行：名称 + 删除 + 拖动把手（把手是「可排序」的唯一入口，缺了就等于排序功能没了）
   'item_waypoint.xml': ['tvWpName', 'btnWpRemove', 'ivDragHandle'],
+  // 行程单行：地名 / 输入框 / 候选列表 / 序号 / 地图选点 / 删除 / 拖动把手
+  'item_route_point.xml': [
+    'tvPointIndex', 'tvPointName', 'etPointName', 'tvPointStatus', 'llPointResults',
+    'btnPointMap', 'btnPointRemove', 'ivDragHandle',
+  ],
 };
 for (const [layName, wantIds] of Object.entries(layoutIdGuards)) {
   const p = path.join(RES, `layout/${layName}`);
@@ -164,18 +170,25 @@ for (const [layName, wantIds] of Object.entries(layoutIdGuards)) {
   }
 }
 
-// 地址录入的交互结构守卫：三个字段都必须有「状态行 + 下拉容器」，
-// 否则就是有人把 UI 退回成「只有一个 EditText」的旧形态（等于旧 bug 复活）。
-// 途经点已选列表由 LinearLayout(llWpSelected) 换成 RecyclerView(rvWpSelected) 以支持拖动排序。
+// 地图式编辑页 / 行程单编辑页的结构守卫：
+// 这一批把「表单式」RouteEditActivity 重写成地图页，地址录入链路整体迁到 RoutePlanActivity。
+// 下面两组 id 缺任何一个，都说明页面被退回成了「没有地图 / 没有行程单」的旧形态。
 {
-  const lay = fs.readFileSync(path.join(RES, 'layout/activity_route_edit.xml'), 'utf8');
-  for (const id of ['tvOriginStatus', 'llOriginResults', 'tvDestStatus', 'llDestResults',
-    'tvWpStatus', 'llWpResults', 'rvWpSelected', 'btnMapShow', 'ivMap']) {
-    if (!lay.includes(`@+id/${id}`)) problems.push(`activity_route_edit.xml 缺少 @+id/${id}（地址录入结构被退回？）`);
+  const edit = fs.readFileSync(path.join(RES, 'layout/activity_route_edit.xml'), 'utf8');
+  for (const id of ['mapContainer', 'tvMapNotice', 'rowOrigin', 'rowWaypoints', 'rowDest',
+    'tvOriginRow', 'tvWaypointsRow', 'tvDestRow', 'btnSwap', 'btnAddWaypoint',
+    'tvRouteSummary', 'etName', 'btnSave']) {
+    if (!edit.includes(`@+id/${id}`)) problems.push(`activity_route_edit.xml 缺少 @+id/${id}（地图式编辑页结构被退回？）`);
   }
-  // RecyclerView 在 ScrollView 里必须关掉自身滚动，否则两套滚动抢手势
-  if (!/android:id="@\+id\/rvWpSelected"[\s\S]{0,400}?android:nestedScrollingEnabled="false"/.test(lay)) {
-    problems.push('activity_route_edit.xml: rvWpSelected 未设置 android:nestedScrollingEnabled="false"（ScrollView 内嵌套滚动会冲突）');
+  // 地图必须是「代码创建」而不是 XML 里直接写 MapView（未同意隐私前不能构造 SDK 对象）
+  if (/<com\.amap\.api\.maps\.MapView/.test(edit)) {
+    problems.push('activity_route_edit.xml: 不得直接写 MapView（未同意隐私 / 未配 Key 时会黑屏或崩溃，应由代码创建）');
+  }
+
+  const plan = fs.readFileSync(path.join(RES, 'layout/activity_route_plan.xml'), 'utf8');
+  for (const id of ['rvPoints', 'btnBack', 'btnDone', 'btnAddWaypoint', 'tvAddHint',
+    'btnMyLocation', 'suggestRoot', 'llSuggestions']) {
+    if (!plan.includes(`@+id/${id}`)) problems.push(`activity_route_plan.xml 缺少 @+id/${id}（行程单结构被退回？）`);
   }
 }
 // dialog_amap_key.xml 的 findViewById(R.id.*) 已由 allIds 覆盖；再确认 key 两个控件存在
@@ -216,19 +229,36 @@ for (const f of ktFiles) {
   }
 }
 
-// 地址录入不得再走 geocode：RouteEditActivity 里出现 AmapClient.geocode( 即回归
+// 地址录入不得再走 geocode：地图页 / 行程单页里出现 AmapClient.geocode( 即回归
+// （v3/geocode/geo 会把口语化地址解析到外省市且返回 status=1，必须用 searchPoi + 用户选定）
+for (const cls of ['RouteEditActivity.kt', 'RoutePlanActivity.kt']) {
+  const f = ktFiles.find((p) => path.basename(p) === cls);
+  if (!f) {
+    problems.push(`未找到 ${cls}`);
+    continue;
+  }
+  const src = fs.readFileSync(f, 'utf8');
+  if (/AmapClient\.geocode\s*\(/.test(src)) {
+    problems.push(`${cls}: 地址录入又用了 AmapClient.geocode —— v3/geocode/geo 会把口语化地址解析到外省市且返回 status=1，必须用 searchPoi`);
+  }
+}
+
+// 行程单页是地址录入的唯一入口（地图页只负责展示与保存）
+{
+  const f = ktFiles.find((p) => path.basename(p) === 'RoutePlanActivity.kt');
+  if (f) {
+    const src = fs.readFileSync(f, 'utf8');
+    if (!/AmapClient\.searchPoi\s*\(/.test(src)) {
+      problems.push('RoutePlanActivity.kt: 未见 AmapClient.searchPoi 调用（行内地点搜索应走 POI 搜索）');
+    }
+  }
+}
+
+// 保存路径不得再发网络请求：save() / finishWithResult() 内出现 Thread 说明旧逻辑被恢复
 {
   const f = ktFiles.find((p) => path.basename(p) === 'RouteEditActivity.kt');
-  if (!f) problems.push('未找到 RouteEditActivity.kt');
-  else {
+  if (f) {
     const src = fs.readFileSync(f, 'utf8');
-    if (/AmapClient\.geocode\s*\(/.test(src)) {
-      problems.push('RouteEditActivity.kt: 地址录入又用了 AmapClient.geocode —— v3/geocode/geo 会把口语化地址解析到外省市且返回 status=1，必须用 searchPoi');
-    }
-    if (!/AmapClient\.searchPoi\s*\(/.test(src)) {
-      problems.push('RouteEditActivity.kt: 未见 AmapClient.searchPoi 调用（地址录入应走 POI 搜索）');
-    }
-    // 保存路径不得再发网络请求：save() 内出现 Thread/geocode 说明旧逻辑被恢复
     const saveIdx = src.indexOf('private fun save()');
     if (saveIdx < 0) problems.push('RouteEditActivity.kt: 未找到 save()');
     else {
@@ -240,6 +270,22 @@ for (const f of ktFiles) {
       }
     }
   }
+}
+{
+  const f = ktFiles.find((p) => path.basename(p) === 'RoutePlanActivity.kt');
+  if (f) {
+    const src = fs.readFileSync(f, 'utf8');
+    const idx = src.indexOf('private fun finishWithResult()');
+    if (idx < 0) problems.push('RoutePlanActivity.kt: 未找到 finishWithResult()');
+    else {
+      const end = src.indexOf('\n    private fun cancelAndFinish', idx);
+      const body = src.slice(idx, end > 0 ? end : src.length);
+      if (/Thread\s*\{/.test(body)) {
+        problems.push('RoutePlanActivity.kt: finishWithResult() 里出现了后台线程（完成只做校验与回传）');
+      }
+    }
+  }
+}
   // 测试文件不得引用真 Key / 发真实请求
   const poiTest = testKt.find((p) => path.basename(p) === 'AmapClientPoiTest.kt');
   if (!poiTest) problems.push('未找到 AmapClientPoiTest.kt');
@@ -249,7 +295,6 @@ for (const f of ktFiles) {
       problems.push(`AmapClientPoiTest.kt: 疑似硬编码长 Key -> ${m[1].slice(0, 4)}…（测试不得含真 Key）`);
     }
   }
-}
 
 // 日志不得打出 Key / 含 Key 的 URL
 for (const f of ktFiles) {

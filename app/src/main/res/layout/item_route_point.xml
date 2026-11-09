@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  行程单的一行：拖动把手 + 序号（起点/终点/途经点序号）+ 地点名 / 输入框 / 候选列表
+  + 地图选点 + 删除。
+
+  序号文案由**位置**决定（第 0 行=起点、最后一行=终点、中间=途经点 N），
+  拖动后只是位置变了，角色随之改变 —— 适配器按 position 渲染，不依赖数据里的标记。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical"
+    android:background="?attr/colorSurface"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:minHeight="64dp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <TextView
+            android:id="@+id/tvPointIndex"
+            android:textSize="12sp"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:minWidth="40dp"
+            android:layout_marginStart="12dp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+
+        <LinearLayout
+            android:orientation="vertical"
+            android:paddingVertical="8dp"
+            android:layout_weight="1"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content">
+
+            <TextView
+                android:id="@+id/tvPointName"
+                android:text="@string/route_plan_name_hint"
+                android:textSize="15sp"
+                android:textColor="?attr/colorOnSurface"
+                android:maxLines="2"
+                android:ellipsize="end"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <EditText
+                android:id="@+id/etPointName"
+                android:hint="@string/route_plan_name_hint"
+                android:inputType="text"
+                android:imeOptions="actionDone"
+                android:maxLines="1"
+                android:visibility="gone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <TextView
+                android:id="@+id/tvPointStatus"
+                android:textSize="11sp"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <LinearLayout
+                android:id="@+id/llPointResults"
+                android:orientation="vertical"
+                android:visibility="gone"
+                android:background="#F5F5F5"
+                android:paddingVertical="4dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/btnPointMap"
+            android:src="@drawable/ic_map_pin"
+            android:tint="?attr/colorOnSurfaceVariant"
+            android:contentDescription="@string/route_plan_map_desc"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:padding="12dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp" />
+
+        <!-- 拖动把手放在右侧（与设计稿一致）：只在把手上按下才起拖，长按整行不拖 -->
+        <ImageView
+            android:id="@+id/ivDragHandle"
+            android:src="@drawable/ic_drag_handle"
+            android:contentDescription="@string/route_plan_drag_desc"
+            android:padding="12dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:layout_width="48dp"
+            android:layout_height="48dp" />
+
+        <ImageButton
+            android:id="@+id/btnPointRemove"
+            android:src="@drawable/ic_delete"
+            android:tint="?attr/colorOnSurfaceVariant"
+            android:contentDescription="@string/route_plan_remove_desc"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:padding="12dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp" />
+    </LinearLayout>
+
+    <View
+        android:background="@color/divider"
+        android:layout_marginStart="16dp"
+        android:layout_width="match_parent"
+        android:layout_height="1dp" />
+</LinearLayout>

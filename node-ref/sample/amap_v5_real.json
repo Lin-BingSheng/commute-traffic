@@ -1,1 +1,1015 @@
-{"status":"1","info":"OK","infocode":"10000","count":"3","route":{"origin":"116.470293,39.996171","destination":"116.397128,39.916527","taxi_cost":"50","paths":[{"distance":"19595","restriction":"0","cost":{"duration":"4833","tolls":"0","toll_distance":"0","traffic_lights":"16"},"steps":[{"instruction":"向西北行驶39米左转","orientation":"西北","step_distance":"39","cost":{"duration":"19","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"39","tmc_polyline":"116.470334,39.996505;116.469996,39.996741"}]},{"instruction":"向西南行驶95米向左前方行驶","orientation":"西南","step_distance":"95","cost":{"duration":"36","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"17","tmc_polyline":"116.469996,39.996741;116.469862,39.996617"},{"tmc_status":"未知","tmc_distance":"21","tmc_polyline":"116.469862,39.996617;116.469696,39.996467"},{"tmc_status":"未知","tmc_distance":"14","tmc_polyline":"116.469696,39.996467;116.469583,39.996371"},{"tmc_status":"未知","tmc_distance":"16","tmc_polyline":"116.469583,39.996371;116.469465,39.996258"},{"tmc_status":"未知","tmc_distance":"27","tmc_polyline":"116.469465,39.996258;116.469261,39.99607"}]},{"instruction":"向南行驶85米向左前方行驶","orientation":"南","step_distance":"85","cost":{"duration":"31","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"23","tmc_polyline":"116.469261,39.99607;116.469283,39.995866"},{"tmc_status":"未知","tmc_distance":"20","tmc_polyline":"116.469283,39.995866;116.469299,39.995679"},{"tmc_status":"未知","tmc_distance":"5","tmc_polyline":"116.469299,39.995679;116.469304,39.99563"},{"tmc_status":"未知","tmc_distance":"7","tmc_polyline":"116.469304,39.99563;116.469309,39.995561"},{"tmc_status":"未知","tmc_distance":"17","tmc_polyline":"116.469309,39.995561;116.469325,39.995405"},{"tmc_status":"未知","tmc_distance":"13","tmc_polyline":"116.469325,39.995405;116.469347,39.995287"}]},{"instruction":"向东南行驶110米左转","orientation":"东南","step_distance":"110","cost":{"duration":"50","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"27","tmc_polyline":"116.469347,39.995287;116.469385,39.995223;116.469561,39.995105"},{"tmc_status":"未知","tmc_distance":"38","tmc_polyline":"116.469561,39.995105;116.469894,39.994879"},{"tmc_status":"未知","tmc_distance":"18","tmc_polyline":"116.469894,39.994879;116.470066,39.994772"},{"tmc_status":"未知","tmc_distance":"5","tmc_polyline":"116.470066,39.994772;116.470125,39.994745"},{"tmc_status":"未知","tmc_distance":"22","tmc_polyline":"116.470125,39.994745;116.470339,39.994633"}]},{"instruction":"向东北行驶118米向右前方行驶","orientation":"东北","step_distance":"118","cost":{"duration":"25","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"92","tmc_polyline":"116.470339,39.994633;116.471042,39.995271"},{"tmc_status":"未知","tmc_distance":"15","tmc_polyline":"116.471042,39.995271;116.471165,39.995368"},{"tmc_status":"未知","tmc_distance":"11","tmc_polyline":"116.471165,39.995368;116.471225,39.995405;116.471278,39.995421"}]},{"instruction":"沿阜荣街向东南行驶109米左转进入主路","orientation":"东南","road_name":"阜荣街","step_distance":"109","cost":{"duration":"83","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"1"},"tmcs":[{"tmc_status":"未知","tmc_distance":"33","tmc_polyline":"116.471278,39.995421;116.471316,39.99541;116.471573,39.995223"},{"tmc_status":"未知","tmc_distance":"43","tmc_polyline":"116.471573,39.995223;116.471949,39.994965"},{"tmc_status":"未知","tmc_distance":"5","tmc_polyline":"116.471949,39.994965;116.471997,39.994933"},{"tmc_status":"未知","tmc_distance":"4","tmc_polyline":"116.471997,39.994933;116.472035,39.994911"},{"tmc_status":"畅通","tmc_distance":"24","tmc_polyline":"116.472035,39.994911;116.472254,39.994767"}]},{"instruction":"沿阜通西大街向东北行驶383米右转","orientation":"东北","road_name":"阜通西大街","step_distance":"383","cost":{"duration":"72","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"1"},"tmcs":[{"tmc_status":"畅通","tmc_distance":"19","tmc_polyline":"116.472539,39.994616;116.472678,39.994751"},{"tmc_status":"畅通","tmc_distance":"119","tmc_polyline":"116.472678,39.994751;116.473569,39.995582"},{"tmc_status":"畅通","tmc_distance":"38","tmc_polyline":"116.473569,39.995582;116.47388,39.995823"},{"tmc_status":"畅通","tmc_distance":"31","tmc_polyline":"116.47388,39.995823;116.474143,39.996027"},{"tmc_status":"畅通","tmc_distance":"176","tmc_polyline":"116.474143,39.996027;116.474711,39.996569;116.475441,39.997256"}]},{"instruction":"沿望京街向东南行驶1.4千米左转","orientation":"东南","road_name":"望京街","step_distance":"1370","cost":{"duration":"1397","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"6"},"tmcs":[{"tmc_status":"畅通","tmc_distance":"139","tmc_polyline":"116.475441,39.997256;116.476144,39.996778;116.476664,39.99643"},{"tmc_status":"畅通","tmc_distance":"73","tmc_polyline":"116.476664,39.99643;116.47705,39.996178;116.477324,39.995995"},{"tmc_status":"畅通","tmc_distance":"45","tmc_polyline":"116.477324,39.995995;116.477474,39.995899;116.477726,39.995732"},{"tmc_status":"畅通","tmc_distance":"14","tmc_polyline":"116.477726,39.995732;116.477855,39.995646"},{"tmc_status":"畅通","tmc_distance":"141","tmc_polyline":"116.477855,39.995646;116.479115,39.994815"},{"tmc_status":"畅通","tmc_distance":"117","tmc_polyline":"116.479115,39.994815;116.480161,39.994123"},{"tmc_status":"畅通","tmc_distance":"46","tmc_polyline":"116.480161,39.994123;116.480312,39.994026;116.480569,39.993855"},{"tmc_status":"缓行","tmc_distance":"17","tmc_polyline":"116.480569,39.993855;116.480725,39.993753"},{"tmc_status":"缓行","tmc_distance":"36","tmc_polyline":"116.480725,39.993753;116.481047,39.993538"},{"tmc_status":"缓行","tmc_distance":"187","tmc_polyline":"116.481047,39.993538;116.481739,39.993088;116.482613,39.992519;116.482715,39.992449"},{"tmc_status":"严重拥堵","tmc_distance":"210","tmc_polyline":"116.482715,39.992449;116.483139,39.992186;116.483745,39.991773;116.484582,39.99121"},{"tmc_status":"严重拥堵","tmc_distance":"46","tmc_polyline":"116.484582,39.99121;116.484995,39.990947"},{"tmc_status":"拥堵","tmc_distance":"12","tmc_polyline":"116.484995,39.990947;116.485108,39.990872"},{"tmc_status":"拥堵","tmc_distance":"11","tmc_polyline":"116.485108,39.990872;116.485215,39.990808"},{"tmc_status":"严重拥堵","tmc_distance":"58","tmc_polyline":"116.485215,39.990808;116.485735,39.990465"},{"tmc_status":"拥堵","tmc_distance":"5","tmc_polyline":"116.485735,39.990465;116.485783,39.990432"},{"tmc_status":"严重拥堵","tmc_distance":"30","tmc_polyline":"116.485783,39.990432;116.486052,39.99025"},{"tmc_status":"严重拥堵","tmc_distance":"55","tmc_polyline":"116.486052,39.99025;116.486073,39.990234;116.486352,39.990041;116.48654,39.989912"},{"tmc_status":"拥堵","tmc_distance":"128","tmc_polyline":"116.48654,39.989912;116.487656,39.989145"}]},{"instruction":"沿京密路向东北行驶337米向右前方行驶","orientation":"东北","road_name":"京密路","step_distance":"337","cost":{"duration":"43","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"畅通","tmc_distance":"19","tmc_polyline":"116.488326,39.989263;116.488476,39.989397"},{"tmc_status":"畅通","tmc_distance":"22","tmc_polyline":"116.488476,39.989397;116.488648,39.989553"},{"tmc_status":"畅通","tmc_distance":"159","tmc_polyline":"116.488648,39.989553;116.489383,39.990234;116.489839,39.990658"},{"tmc_status":"畅通","tmc_distance":"137","tmc_polyline":"116.489839,39.990658;116.490869,39.991607"}]},{"instruction":"沿S12机场高速入口途径S12机场高速、左家庄桥、香河园桥向西南行驶7.0千米向右前方行驶进入匝道","orientation":"西南","road_name":"S12机场高速入口","step_distance":"6997","cost":{"duration":"826","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"缓行","tmc_distance":"18","tmc_polyline":"116.490869,39.991607;116.491046,39.991698"},{"tmc_status":"畅通","tmc_distance":"75","tmc_polyline":"116.491046,39.991698;116.491159,39.991741;116.491276,39.991752;116.491352,39.991736;116.491411,39.991693;116.491464,39.991628;116.491486,39.991586;116.491496,39.99151;116.491486,39.991333"},{"tmc_status":"畅通","tmc_distance":"543","tmc_polyline":"116.491486,39.991333;116.490263,39.990234;116.490064,39.990057;116.487918,39.988126;116.487355,39.987616"},{"tmc_status":"畅通","tmc_distance":"241","tmc_polyline":"116.487355,39.987616;116.485537,39.985953"},{"tmc_status":"畅通","tmc_distance":"794","tmc_polyline":"116.485537,39.985953;116.484453,39.984971;116.481401,39.982198;116.479518,39.980503"},{"tmc_status":"畅通","tmc_distance":"657","tmc_polyline":"116.479518,39.980503;116.479137,39.980159;116.478128,39.979247;116.47705,39.978271;116.476621,39.977885;116.474523,39.975996"},{"tmc_status":"畅通","tmc_distance":"576","tmc_polyline":"116.474523,39.975996;116.472603,39.974248;116.470409,39.972279;116.470146,39.972048"},{"tmc_status":"畅通","tmc_distance":"170","tmc_polyline":"116.470146,39.972048;116.468853,39.970874"},{"tmc_status":"畅通","tmc_distance":"412","tmc_polyline":"116.468853,39.970874;116.468483,39.970546;116.466911,39.969136;116.465935,39.968261;116.465705,39.968052"},{"tmc_status":"缓行","tmc_distance":"962","tmc_polyline":"116.465705,39.968052;116.46173,39.964511;116.46056,39.963433;116.458361,39.961475"},{"tmc_status":"拥堵","tmc_distance":"176","tmc_polyline":"116.458361,39.961475;116.457014,39.960268"},{"tmc_status":"拥堵","tmc_distance":"121","tmc_polyline":"116.457014,39.960268;116.456102,39.959426"},{"tmc_status":"拥堵","tmc_distance":"173","tmc_polyline":"116.456102,39.959426;116.455078,39.958503;116.454788,39.95824"},{"tmc_status":"拥堵","tmc_distance":"107","tmc_polyline":"116.454788,39.95824;116.453972,39.9575"},{"tmc_status":"拥堵","tmc_distance":"67","tmc_polyline":"116.453972,39.9575;116.453726,39.957275;116.453463,39.957033"},{"tmc_status":"拥堵","tmc_distance":"222","tmc_polyline":"116.453463,39.957033;116.451778,39.95551"},{"tmc_status":"拥堵","tmc_distance":"271","tmc_polyline":"116.451778,39.95551;116.449735,39.953643"},{"tmc_status":"拥堵","tmc_distance":"97","tmc_polyline":"116.449735,39.953643;116.449,39.952967"},{"tmc_status":"拥堵","tmc_distance":"148","tmc_polyline":"116.449,39.952967;116.447878,39.951953"},{"tmc_status":"拥堵","tmc_distance":"241","tmc_polyline":"116.447878,39.951953;116.447369,39.951492;116.446489,39.950693;116.446017,39.950317"},{"tmc_status":"拥堵","tmc_distance":"167","tmc_polyline":"116.446017,39.950317;116.445781,39.950178;116.445534,39.950054;116.445223,39.949931;116.44489,39.949824;116.444676,39.949775;116.444258,39.949711"},{"tmc_status":"拥堵","tmc_distance":"172","tmc_polyline":"116.444258,39.949711;116.443973,39.949684;116.443437,39.949673;116.442246,39.949663"},{"tmc_status":"拥堵","tmc_distance":"212","tmc_polyline":"116.442246,39.949663;116.439762,39.949646"},{"tmc_status":"拥堵","tmc_distance":"10","tmc_polyline":"116.439762,39.949646;116.439644,39.949646"},{"tmc_status":"拥堵","tmc_distance":"15","tmc_polyline":"116.439644,39.949646;116.439462,39.949641"},{"tmc_status":"拥堵","tmc_distance":"16","tmc_polyline":"116.439462,39.949641;116.439269,39.949641"},{"tmc_status":"缓行","tmc_distance":"211","tmc_polyline":"116.439269,39.949641;116.436796,39.949636"},{"tmc_status":"拥堵","tmc_distance":"123","tmc_polyline":"116.436796,39.949636;116.435358,39.949598"}]},{"instruction":"沿东直门北桥向西南行驶808米向左前方行驶进入主路","orientation":"西南","road_name":"东直门北桥","step_distance":"808","cost":{"duration":"79","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"缓行","tmc_distance":"243","tmc_polyline":"116.435358,39.949598;116.434988,39.949663;116.434736,39.949738;116.4345,39.949824;116.43428,39.949958;116.434119,39.950065;116.433872,39.950215;116.433754,39.950269;116.433647,39.950312;116.433475,39.950344;116.433325,39.950355;116.433201,39.950344;116.433105,39.950317;116.433083,39.950312;116.433003,39.950274;116.432847,39.950178"},{"tmc_status":"缓行","tmc_distance":"388","tmc_polyline":"116.432847,39.950178;116.432713,39.950049;116.432617,39.949904;116.432563,39.949797;116.432536,39.9497;116.43252,39.949604;116.43252,39.949513;116.432531,39.949405;116.432568,39.949255;116.432622,39.949131;116.432692,39.94903;116.43281,39.94889;116.432955,39.948756;116.433105,39.948585;116.43326,39.94837;116.433373,39.948128;116.433421,39.947973;116.433491,39.947705;116.433539,39.947458;116.433566,39.947184;116.433571,39.946932"},{"tmc_status":"拥堵","tmc_distance":"177","tmc_polyline":"116.433571,39.946932;116.43355,39.946288;116.433523,39.945328"}]},{"instruction":"沿东直门北桥途径东二环向南行驶3.8千米向右前方行驶进入匝道","orientation":"南","road_name":"东直门北桥","step_distance":"3800","cost":{"duration":"1025","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"严重拥堵","tmc_distance":"47","tmc_polyline":"116.433523,39.945328;116.433652,39.944921"},{"tmc_status":"拥堵","tmc_distance":"93","tmc_polyline":"116.433652,39.944921;116.433636,39.944078"},{"tmc_status":"拥堵","tmc_distance":"38","tmc_polyline":"116.433636,39.944078;116.433631,39.94373"},{"tmc_status":"拥堵","tmc_distance":"615","tmc_polyline":"116.433631,39.94373;116.433824,39.938188"},{"tmc_status":"拥堵","tmc_distance":"81","tmc_polyline":"116.433824,39.938188;116.433861,39.937453"},{"tmc_status":"严重拥堵","tmc_distance":"132","tmc_polyline":"116.433861,39.937453;116.43392,39.936257"},{"tmc_status":"严重拥堵","tmc_distance":"47","tmc_polyline":"116.43392,39.936257;116.433926,39.935828"},{"tmc_status":"拥堵","tmc_distance":"487","tmc_polyline":"116.433926,39.935828;116.433952,39.935302;116.434076,39.932931;116.43414,39.931445"},{"tmc_status":"拥堵","tmc_distance":"34","tmc_polyline":"116.43414,39.931445;116.434146,39.931134"},{"tmc_status":"拥堵","tmc_distance":"6","tmc_polyline":"116.434146,39.931134;116.434151,39.93107"},{"tmc_status":"拥堵","tmc_distance":"41","tmc_polyline":"116.434151,39.93107;116.434172,39.9307"},{"tmc_status":"拥堵","tmc_distance":"45","tmc_polyline":"116.434172,39.9307;116.434183,39.930292"},{"tmc_status":"拥堵","tmc_distance":"84","tmc_polyline":"116.434183,39.930292;116.434221,39.929535"},{"tmc_status":"拥堵","tmc_distance":"82","tmc_polyline":"116.434221,39.929535;116.434242,39.928795"},{"tmc_status":"拥堵","tmc_distance":"54","tmc_polyline":"116.434242,39.928795;116.434269,39.928301"},{"tmc_status":"严重拥堵","tmc_distance":"153","tmc_polyline":"116.434269,39.928301;116.434328,39.926918"},{"tmc_status":"严重拥堵","tmc_distance":"508","tmc_polyline":"116.434328,39.926918;116.434441,39.924316;116.434526,39.922342"},{"tmc_status":"严重拥堵","tmc_distance":"76","tmc_polyline":"116.434526,39.922342;116.434559,39.921655"},{"tmc_status":"严重拥堵","tmc_distance":"62","tmc_polyline":"116.434559,39.921655;116.434575,39.921092"},{"tmc_status":"严重拥堵","tmc_distance":"345","tmc_polyline":"116.434575,39.921092;116.43465,39.919708;116.43472,39.91798"},{"tmc_status":"严重拥堵","tmc_distance":"45","tmc_polyline":"116.43472,39.91798;116.434736,39.917573"},{"tmc_status":"严重拥堵","tmc_distance":"178","tmc_polyline":"116.434736,39.917573;116.434805,39.915969"},{"tmc_status":"严重拥堵","tmc_distance":"89","tmc_polyline":"116.434805,39.915969;116.434843,39.915159"},{"tmc_status":"拥堵","tmc_distance":"127","tmc_polyline":"116.434843,39.915159;116.43488,39.914467;116.434929,39.914011"},{"tmc_status":"拥堵","tmc_distance":"56","tmc_polyline":"116.434929,39.914011;116.434998,39.913506"},{"tmc_status":"拥堵","tmc_distance":"51","tmc_polyline":"116.434998,39.913506;116.435036,39.91333;116.435095,39.913051"},{"tmc_status":"拥堵","tmc_distance":"224","tmc_polyline":"116.435095,39.913051;116.43554,39.911055"}]},{"instruction":"沿建国门桥向南行驶248米右转","orientation":"南","road_name":"建国门桥","step_distance":"248","cost":{"duration":"30","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"畅通","tmc_distance":"143","tmc_polyline":"116.43554,39.911055;116.435465,39.910706;116.435433,39.910604;116.435208,39.910218;116.435154,39.910105;116.435106,39.909939;116.43509,39.909821"},{"tmc_status":"畅通","tmc_distance":"105","tmc_polyline":"116.43509,39.909821;116.435074,39.909585;116.435084,39.909371;116.435106,39.908872"}]},{"instruction":"沿建国门桥途径建国门内大街、东长安街、西长安街向西行驶3.7千米右转","orientation":"西","road_name":"建国门桥","step_distance":"3687","cost":{"duration":"843","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"8"},"tmcs":[{"tmc_status":"畅通","tmc_distance":"31","tmc_polyline":"116.435106,39.908872;116.435068,39.908775;116.435036,39.908732;116.434896,39.908646"},{"tmc_status":"畅通","tmc_distance":"19","tmc_polyline":"116.434896,39.908646;116.434671,39.908641"},{"tmc_status":"畅通","tmc_distance":"213","tmc_polyline":"116.434671,39.908641;116.433105,39.90862;116.432182,39.908603"},{"tmc_status":"畅通","tmc_distance":"114","tmc_polyline":"116.432182,39.908603;116.430841,39.908576"},{"tmc_status":"畅通","tmc_distance":"28","tmc_polyline":"116.430841,39.908576;116.430514,39.908571"},{"tmc_status":"畅通","tmc_distance":"14","tmc_polyline":"116.430514,39.908571;116.430337,39.908571"},{"tmc_status":"畅通","tmc_distance":"24","tmc_polyline":"116.430337,39.908571;116.430053,39.908571"},{"tmc_status":"畅通","tmc_distance":"57","tmc_polyline":"116.430053,39.908571;116.429446,39.908566;116.429376,39.908566"},{"tmc_status":"畅通","tmc_distance":"63","tmc_polyline":"116.429376,39.908566;116.428631,39.908555"},{"tmc_status":"畅通","tmc_distance":"46","tmc_polyline":"116.428631,39.908555;116.428089,39.908545"},{"tmc_status":"畅通","tmc_distance":"14","tmc_polyline":"116.428089,39.908545;116.427918,39.908545"},{"tmc_status":"畅通","tmc_distance":"50","tmc_polyline":"116.427918,39.908545;116.427322,39.908534"},{"tmc_status":"畅通","tmc_distance":"30","tmc_polyline":"116.427322,39.908534;116.427134,39.908528;116.426973,39.908528"},{"tmc_status":"畅通","tmc_distance":"42","tmc_polyline":"116.426973,39.908528;116.426475,39.908518"},{"tmc_status":"畅通","tmc_distance":"47","tmc_polyline":"116.426475,39.908518;116.425916,39.908507"},{"tmc_status":"畅通","tmc_distance":"53","tmc_polyline":"116.425916,39.908507;116.425294,39.908491"},{"tmc_status":"畅通","tmc_distance":"20","tmc_polyline":"116.425294,39.908491;116.425053,39.908485"},{"tmc_status":"畅通","tmc_distance":"54","tmc_polyline":"116.425053,39.908485;116.424415,39.908475"},{"tmc_status":"畅通","tmc_distance":"22","tmc_polyline":"116.424415,39.908475;116.424146,39.908469"},{"tmc_status":"畅通","tmc_distance":"50","tmc_polyline":"116.424146,39.908469;116.423561,39.908459"},{"tmc_status":"畅通","tmc_distance":"17","tmc_polyline":"116.423561,39.908459;116.423428,39.908453;116.423358,39.908453"},{"tmc_status":"畅通","tmc_distance":"39","tmc_polyline":"116.423358,39.908453;116.422896,39.908448"},{"tmc_status":"畅通","tmc_distance":"47","tmc_polyline":"116.422896,39.908448;116.422349,39.908437"},{"tmc_status":"畅通","tmc_distance":"56","tmc_polyline":"116.422349,39.908437;116.421684,39.908421"},{"tmc_status":"畅通","tmc_distance":"40","tmc_polyline":"116.421684,39.908421;116.421212,39.908405"},{"tmc_status":"畅通","tmc_distance":"15","tmc_polyline":"116.421212,39.908405;116.421035,39.908405"},{"tmc_status":"畅通","tmc_distance":"17","tmc_polyline":"116.421035,39.908405;116.420836,39.9084"},{"tmc_status":"畅通","tmc_distance":"122","tmc_polyline":"116.420836,39.9084;116.419399,39.908373"},{"tmc_status":"畅通","tmc_distance":"24","tmc_polyline":"116.419399,39.908373;116.419115,39.908367"},{"tmc_status":"畅通","tmc_distance":"16","tmc_polyline":"116.419115,39.908367;116.418921,39.908362"},{"tmc_status":"畅通","tmc_distance":"87","tmc_polyline":"116.418921,39.908362;116.418111,39.908346;116.417902,39.908335"},{"tmc_status":"畅通","tmc_distance":"55","tmc_polyline":"116.417902,39.908335;116.417253,39.908314"},{"tmc_status":"畅通","tmc_distance":"24","tmc_polyline":"116.417253,39.908314;116.416963,39.908308"},{"tmc_status":"畅通","tmc_distance":"112","tmc_polyline":"116.416963,39.908308;116.415649,39.908265"},{"tmc_status":"畅通","tmc_distance":"47","tmc_polyline":"116.415649,39.908265;116.415091,39.908249"},{"tmc_status":"畅通","tmc_distance":"36","tmc_polyline":"116.415091,39.908249;116.414662,39.908239"},{"tmc_status":"畅通","tmc_distance":"14","tmc_polyline":"116.414662,39.908239;116.41449,39.908233"},{"tmc_status":"畅通","tmc_distance":"94","tmc_polyline":"116.41449,39.908233;116.413385,39.908201"},{"tmc_status":"畅通","tmc_distance":"93","tmc_polyline":"116.413385,39.908201;116.412291,39.908169"},{"tmc_status":"畅通","tmc_distance":"22","tmc_polyline":"116.412291,39.908169;116.412028,39.908163"},{"tmc_status":"畅通","tmc_distance":"49","tmc_polyline":"116.412028,39.908163;116.411567,39.908153;116.411454,39.908147"},{"tmc_status":"缓行","tmc_distance":"175","tmc_polyline":"116.411454,39.908147;116.411132,39.908137;116.4094,39.908078"},{"tmc_status":"缓行","tmc_distance":"10","tmc_polyline":"116.4094,39.908078;116.409271,39.908072"},{"tmc_status":"缓行","tmc_distance":"48","tmc_polyline":"116.409271,39.908072;116.408708,39.908051"},{"tmc_status":"缓行","tmc_distance":"54","tmc_polyline":"116.408708,39.908051;116.408273,39.90803;116.408069,39.908024"},{"tmc_status":"缓行","tmc_distance":"47","tmc_polyline":"116.408069,39.908024;116.407511,39.908013"},{"tmc_status":"缓行","tmc_distance":"76","tmc_polyline":"116.407511,39.908013;116.406744,39.908003;116.406615,39.908003"},{"tmc_status":"畅通","tmc_distance":"38","tmc_polyline":"116.406615,39.908003;116.406165,39.907986"},{"tmc_status":"畅通","tmc_distance":"43","tmc_polyline":"116.406165,39.907986;116.405655,39.90797"},{"tmc_status":"畅通","tmc_distance":"63","tmc_polyline":"116.405655,39.90797;116.40491,39.907949"},{"tmc_status":"畅通","tmc_distance":"9","tmc_polyline":"116.40491,39.907949;116.404802,39.907944"},{"tmc_status":"畅通","tmc_distance":"62","tmc_polyline":"116.404802,39.907944;116.404067,39.907922"},{"tmc_status":"畅通","tmc_distance":"73","tmc_polyline":"116.404067,39.907922;116.403204,39.907895"},{"tmc_status":"畅通","tmc_distance":"52","tmc_polyline":"116.403204,39.907895;116.402587,39.907868"},{"tmc_status":"畅通","tmc_distance":"29","tmc_polyline":"116.402587,39.907868;116.402243,39.907858"},{"tmc_status":"畅通","tmc_distance":"43","tmc_polyline":"116.402243,39.907858;116.401734,39.907836"},{"tmc_status":"畅通","tmc_distance":"10","tmc_polyline":"116.401734,39.907836;116.401616,39.907836"},{"tmc_status":"畅通","tmc_distance":"193","tmc_polyline":"116.401616,39.907836;116.399352,39.907756"},{"tmc_status":"畅通","tmc_distance":"310","tmc_polyline":"116.399352,39.907756;116.395726,39.907633"},{"tmc_status":"畅通","tmc_distance":"12","tmc_polyline":"116.395726,39.907633;116.395586,39.907627"},{"tmc_status":"畅通","tmc_distance":"95","tmc_polyline":"116.395586,39.907627;116.394465,39.9076"},{"tmc_status":"畅通","tmc_distance":"84","tmc_polyline":"116.394465,39.9076;116.393478,39.907563"},{"tmc_status":"畅通","tmc_distance":"44","tmc_polyline":"116.393478,39.907563;116.392958,39.907541"},{"tmc_status":"畅通","tmc_distance":"100","tmc_polyline":"116.392958,39.907541;116.391783,39.907509"}]},{"instruction":"沿南长街向北行驶806米右转","orientation":"北","road_name":"南长街","step_distance":"806","cost":{"duration":"113","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"畅通","tmc_distance":"41","tmc_polyline":"116.391783,39.907509;116.391885,39.907874"},{"tmc_status":"缓行","tmc_distance":"4","tmc_polyline":"116.391885,39.907874;116.391895,39.907917"},{"tmc_status":"缓行","tmc_distance":"36","tmc_polyline":"116.391895,39.907917;116.39189,39.908244"},{"tmc_status":"缓行","tmc_distance":"21","tmc_polyline":"116.39189,39.908244;116.391885,39.908432"},{"tmc_status":"缓行","tmc_distance":"120","tmc_polyline":"116.391885,39.908432;116.39182,39.909515"},{"tmc_status":"缓行","tmc_distance":"73","tmc_polyline":"116.39182,39.909515;116.391777,39.910181"},{"tmc_status":"缓行","tmc_distance":"53","tmc_polyline":"116.391777,39.910181;116.39174,39.910658"},{"tmc_status":"缓行","tmc_distance":"99","tmc_polyline":"116.39174,39.910658;116.391665,39.911554"},{"tmc_status":"缓行","tmc_distance":"57","tmc_polyline":"116.391665,39.911554;116.391616,39.912069"},{"tmc_status":"缓行","tmc_distance":"302","tmc_polyline":"116.391616,39.912069;116.391515,39.91333;116.391402,39.914789"}]},{"instruction":"沿西华门大街向东行驶171米左转","orientation":"东","road_name":"西华门大街","step_distance":"171","cost":{"duration":"54","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"15","tmc_polyline":"116.391402,39.914789;116.39159,39.914794"},{"tmc_status":"未知","tmc_distance":"83","tmc_polyline":"116.39159,39.914794;116.392561,39.914826"},{"tmc_status":"未知","tmc_distance":"7","tmc_polyline":"116.392561,39.914826;116.392646,39.914831"},{"tmc_status":"未知","tmc_distance":"29","tmc_polyline":"116.392646,39.914831;116.392995,39.914848"},{"tmc_status":"未知","tmc_distance":"37","tmc_polyline":"116.392995,39.914848;116.39343,39.914869"}]},{"instruction":"向北行驶241米右转","orientation":"北","step_distance":"241","cost":{"duration":"44","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"220","tmc_polyline":"116.39343,39.914869;116.393355,39.915105;116.393263,39.915202;116.393258,39.915234;116.393215,39.916666;116.393253,39.916822"},{"tmc_status":"未知","tmc_distance":"21","tmc_polyline":"116.393253,39.916822;116.393285,39.917015"}]},{"instruction":"向东行驶191米到达目的地","orientation":"东","step_distance":"191","cost":{"duration":"63","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"176","tmc_polyline":"116.393285,39.917015;116.393789,39.917052;116.395345,39.917079"},{"tmc_status":"未知","tmc_distance":"15","tmc_polyline":"116.395345,39.917079;116.395516,39.917079"}]}]},{"distance":"17912","restriction":"0","cost":{"duration":"4388","tolls":"0","toll_distance":"0","traffic_lights":"20"},"steps":[{"instruction":"向西北行驶39米左转","orientation":"西北","step_distance":"39","cost":{"duration":"18","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"39","tmc_polyline":"116.470334,39.996505;116.469996,39.996741"}]},{"instruction":"向西南行驶95米向左前方行驶","orientation":"西南","step_distance":"95","cost":{"duration":"35","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"17","tmc_polyline":"116.469996,39.996741;116.469862,39.996617"},{"tmc_status":"未知","tmc_distance":"21","tmc_polyline":"116.469862,39.996617;116.469696,39.996467"},{"tmc_status":"未知","tmc_distance":"14","tmc_polyline":"116.469696,39.996467;116.469583,39.996371"},{"tmc_status":"未知","tmc_distance":"16","tmc_polyline":"116.469583,39.996371;116.469465,39.996258"},{"tmc_status":"未知","tmc_distance":"27","tmc_polyline":"116.469465,39.996258;116.469261,39.99607"}]},{"instruction":"向南行驶85米向左前方行驶","orientation":"南","step_distance":"85","cost":{"duration":"30","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"23","tmc_polyline":"116.469261,39.99607;116.469283,39.995866"},{"tmc_status":"未知","tmc_distance":"20","tmc_polyline":"116.469283,39.995866;116.469299,39.995679"},{"tmc_status":"未知","tmc_distance":"5","tmc_polyline":"116.469299,39.995679;116.469304,39.99563"},{"tmc_status":"未知","tmc_distance":"7","tmc_polyline":"116.469304,39.99563;116.469309,39.995561"},{"tmc_status":"未知","tmc_distance":"17","tmc_polyline":"116.469309,39.995561;116.469325,39.995405"},{"tmc_status":"未知","tmc_distance":"13","tmc_polyline":"116.469325,39.995405;116.469347,39.995287"}]},{"instruction":"向东南行驶110米左转","orientation":"东南","step_distance":"110","cost":{"duration":"48","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"27","tmc_polyline":"116.469347,39.995287;116.469385,39.995223;116.469561,39.995105"},{"tmc_status":"未知","tmc_distance":"38","tmc_polyline":"116.469561,39.995105;116.469894,39.994879"},{"tmc_status":"未知","tmc_distance":"18","tmc_polyline":"116.469894,39.994879;116.470066,39.994772"},{"tmc_status":"未知","tmc_distance":"5","tmc_polyline":"116.470066,39.994772;116.470125,39.994745"},{"tmc_status":"未知","tmc_distance":"22","tmc_polyline":"116.470125,39.994745;116.470339,39.994633"}]},{"instruction":"向东北行驶118米向右前方行驶","orientation":"东北","step_distance":"118","cost":{"duration":"24","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"92","tmc_polyline":"116.470339,39.994633;116.471042,39.995271"},{"tmc_status":"未知","tmc_distance":"15","tmc_polyline":"116.471042,39.995271;116.471165,39.995368"},{"tmc_status":"未知","tmc_distance":"11","tmc_polyline":"116.471165,39.995368;116.471225,39.995405;116.471278,39.995421"}]},{"instruction":"沿阜荣街向东南行驶109米左转进入主路","orientation":"东南","road_name":"阜荣街","step_distance":"109","cost":{"duration":"79","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"1"},"tmcs":[{"tmc_status":"未知","tmc_distance":"33","tmc_polyline":"116.471278,39.995421;116.471316,39.99541;116.471573,39.995223"},{"tmc_status":"未知","tmc_distance":"43","tmc_polyline":"116.471573,39.995223;116.471949,39.994965"},{"tmc_status":"未知","tmc_distance":"5","tmc_polyline":"116.471949,39.994965;116.471997,39.994933"},{"tmc_status":"未知","tmc_distance":"4","tmc_polyline":"116.471997,39.994933;116.472035,39.994911"},{"tmc_status":"畅通","tmc_distance":"24","tmc_polyline":"116.472035,39.994911;116.472254,39.994767"}]},{"instruction":"沿阜通西大街向东北行驶383米右转","orientation":"东北","road_name":"阜通西大街","step_distance":"383","cost":{"duration":"69","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"1"},"tmcs":[{"tmc_status":"畅通","tmc_distance":"19","tmc_polyline":"116.472539,39.994616;116.472678,39.994751"},{"tmc_status":"畅通","tmc_distance":"119","tmc_polyline":"116.472678,39.994751;116.473569,39.995582"},{"tmc_status":"畅通","tmc_distance":"38","tmc_polyline":"116.473569,39.995582;116.47388,39.995823"},{"tmc_status":"畅通","tmc_distance":"31","tmc_polyline":"116.47388,39.995823;116.474143,39.996027"},{"tmc_status":"畅通","tmc_distance":"176","tmc_polyline":"116.474143,39.996027;116.474711,39.996569;116.475441,39.997256"}]},{"instruction":"沿望京街向东南行驶1.4千米左转","orientation":"东南","road_name":"望京街","step_distance":"1370","cost":{"duration":"1343","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"6"},"tmcs":[{"tmc_status":"畅通","tmc_distance":"139","tmc_polyline":"116.475441,39.997256;116.476144,39.996778;116.476664,39.99643"},{"tmc_status":"畅通","tmc_distance":"73","tmc_polyline":"116.476664,39.99643;116.47705,39.996178;116.477324,39.995995"},{"tmc_status":"畅通","tmc_distance":"45","tmc_polyline":"116.477324,39.995995;116.477474,39.995899;116.477726,39.995732"},{"tmc_status":"畅通","tmc_distance":"14","tmc_polyline":"116.477726,39.995732;116.477855,39.995646"},{"tmc_status":"畅通","tmc_distance":"141","tmc_polyline":"116.477855,39.995646;116.479115,39.994815"},{"tmc_status":"畅通","tmc_distance":"117","tmc_polyline":"116.479115,39.994815;116.480161,39.994123"},{"tmc_status":"畅通","tmc_distance":"46","tmc_polyline":"116.480161,39.994123;116.480312,39.994026;116.480569,39.993855"},{"tmc_status":"缓行","tmc_distance":"17","tmc_polyline":"116.480569,39.993855;116.480725,39.993753"},{"tmc_status":"缓行","tmc_distance":"36","tmc_polyline":"116.480725,39.993753;116.481047,39.993538"},{"tmc_status":"缓行","tmc_distance":"187","tmc_polyline":"116.481047,39.993538;116.481739,39.993088;116.482613,39.992519;116.482715,39.992449"},{"tmc_status":"严重拥堵","tmc_distance":"210","tmc_polyline":"116.482715,39.992449;116.483139,39.992186;116.483745,39.991773;116.484582,39.99121"},{"tmc_status":"严重拥堵","tmc_distance":"46","tmc_polyline":"116.484582,39.99121;116.484995,39.990947"},{"tmc_status":"拥堵","tmc_distance":"12","tmc_polyline":"116.484995,39.990947;116.485108,39.990872"},{"tmc_status":"拥堵","tmc_distance":"11","tmc_polyline":"116.485108,39.990872;116.485215,39.990808"},{"tmc_status":"严重拥堵","tmc_distance":"58","tmc_polyline":"116.485215,39.990808;116.485735,39.990465"},{"tmc_status":"拥堵","tmc_distance":"5","tmc_polyline":"116.485735,39.990465;116.485783,39.990432"},{"tmc_status":"严重拥堵","tmc_distance":"30","tmc_polyline":"116.485783,39.990432;116.486052,39.99025"},{"tmc_status":"严重拥堵","tmc_distance":"55","tmc_polyline":"116.486052,39.99025;116.486073,39.990234;116.486352,39.990041;116.48654,39.989912"},{"tmc_status":"拥堵","tmc_distance":"128","tmc_polyline":"116.48654,39.989912;116.487656,39.989145"}]},{"instruction":"沿京密路向东北行驶337米向右前方行驶","orientation":"东北","road_name":"京密路","step_distance":"337","cost":{"duration":"42","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"畅通","tmc_distance":"19","tmc_polyline":"116.488326,39.989263;116.488476,39.989397"},{"tmc_status":"畅通","tmc_distance":"22","tmc_polyline":"116.488476,39.989397;116.488648,39.989553"},{"tmc_status":"畅通","tmc_distance":"159","tmc_polyline":"116.488648,39.989553;116.489383,39.990234;116.489839,39.990658"},{"tmc_status":"畅通","tmc_distance":"137","tmc_polyline":"116.489839,39.990658;116.490869,39.991607"}]},{"instruction":"沿S12机场高速入口途径S12机场高速、左家庄桥、香河园桥向西南行驶7.0千米向右前方行驶进入匝道","orientation":"西南","road_name":"S12机场高速入口","step_distance":"6997","cost":{"duration":"793","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"缓行","tmc_distance":"18","tmc_polyline":"116.490869,39.991607;116.491046,39.991698"},{"tmc_status":"畅通","tmc_distance":"75","tmc_polyline":"116.491046,39.991698;116.491159,39.991741;116.491276,39.991752;116.491352,39.991736;116.491411,39.991693;116.491464,39.991628;116.491486,39.991586;116.491496,39.99151;116.491486,39.991333"},{"tmc_status":"畅通","tmc_distance":"543","tmc_polyline":"116.491486,39.991333;116.490263,39.990234;116.490064,39.990057;116.487918,39.988126;116.487355,39.987616"},{"tmc_status":"畅通","tmc_distance":"241","tmc_polyline":"116.487355,39.987616;116.485537,39.985953"},{"tmc_status":"畅通","tmc_distance":"794","tmc_polyline":"116.485537,39.985953;116.484453,39.984971;116.481401,39.982198;116.479518,39.980503"},{"tmc_status":"畅通","tmc_distance":"657","tmc_polyline":"116.479518,39.980503;116.479137,39.980159;116.478128,39.979247;116.47705,39.978271;116.476621,39.977885;116.474523,39.975996"},{"tmc_status":"畅通","tmc_distance":"576","tmc_polyline":"116.474523,39.975996;116.472603,39.974248;116.470409,39.972279;116.470146,39.972048"},{"tmc_status":"畅通","tmc_distance":"170","tmc_polyline":"116.470146,39.972048;116.468853,39.970874"},{"tmc_status":"畅通","tmc_distance":"412","tmc_polyline":"116.468853,39.970874;116.468483,39.970546;116.466911,39.969136;116.465935,39.968261;116.465705,39.968052"},{"tmc_status":"缓行","tmc_distance":"962","tmc_polyline":"116.465705,39.968052;116.46173,39.964511;116.46056,39.963433;116.458361,39.961475"},{"tmc_status":"拥堵","tmc_distance":"176","tmc_polyline":"116.458361,39.961475;116.457014,39.960268"},{"tmc_status":"拥堵","tmc_distance":"121","tmc_polyline":"116.457014,39.960268;116.456102,39.959426"},{"tmc_status":"拥堵","tmc_distance":"173","tmc_polyline":"116.456102,39.959426;116.455078,39.958503;116.454788,39.95824"},{"tmc_status":"拥堵","tmc_distance":"107","tmc_polyline":"116.454788,39.95824;116.453972,39.9575"},{"tmc_status":"拥堵","tmc_distance":"67","tmc_polyline":"116.453972,39.9575;116.453726,39.957275;116.453463,39.957033"},{"tmc_status":"拥堵","tmc_distance":"222","tmc_polyline":"116.453463,39.957033;116.451778,39.95551"},{"tmc_status":"拥堵","tmc_distance":"271","tmc_polyline":"116.451778,39.95551;116.449735,39.953643"},{"tmc_status":"拥堵","tmc_distance":"97","tmc_polyline":"116.449735,39.953643;116.449,39.952967"},{"tmc_status":"拥堵","tmc_distance":"148","tmc_polyline":"116.449,39.952967;116.447878,39.951953"},{"tmc_status":"拥堵","tmc_distance":"241","tmc_polyline":"116.447878,39.951953;116.447369,39.951492;116.446489,39.950693;116.446017,39.950317"},{"tmc_status":"拥堵","tmc_distance":"167","tmc_polyline":"116.446017,39.950317;116.445781,39.950178;116.445534,39.950054;116.445223,39.949931;116.44489,39.949824;116.444676,39.949775;116.444258,39.949711"},{"tmc_status":"拥堵","tmc_distance":"172","tmc_polyline":"116.444258,39.949711;116.443973,39.949684;116.443437,39.949673;116.442246,39.949663"},{"tmc_status":"拥堵","tmc_distance":"212","tmc_polyline":"116.442246,39.949663;116.439762,39.949646"},{"tmc_status":"拥堵","tmc_distance":"10","tmc_polyline":"116.439762,39.949646;116.439644,39.949646"},{"tmc_status":"拥堵","tmc_distance":"15","tmc_polyline":"116.439644,39.949646;116.439462,39.949641"},{"tmc_status":"拥堵","tmc_distance":"16","tmc_polyline":"116.439462,39.949641;116.439269,39.949641"},{"tmc_status":"缓行","tmc_distance":"211","tmc_polyline":"116.439269,39.949641;116.436796,39.949636"},{"tmc_status":"拥堵","tmc_distance":"123","tmc_polyline":"116.436796,39.949636;116.435358,39.949598"}]},{"instruction":"沿东直门北桥向西南行驶808米向左前方行驶进入主路","orientation":"西南","road_name":"东直门北桥","step_distance":"808","cost":{"duration":"76","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"缓行","tmc_distance":"243","tmc_polyline":"116.435358,39.949598;116.434988,39.949663;116.434736,39.949738;116.4345,39.949824;116.43428,39.949958;116.434119,39.950065;116.433872,39.950215;116.433754,39.950269;116.433647,39.950312;116.433475,39.950344;116.433325,39.950355;116.433201,39.950344;116.433105,39.950317;116.433083,39.950312;116.433003,39.950274;116.432847,39.950178"},{"tmc_status":"缓行","tmc_distance":"388","tmc_polyline":"116.432847,39.950178;116.432713,39.950049;116.432617,39.949904;116.432563,39.949797;116.432536,39.9497;116.43252,39.949604;116.43252,39.949513;116.432531,39.949405;116.432568,39.949255;116.432622,39.949131;116.432692,39.94903;116.43281,39.94889;116.432955,39.948756;116.433105,39.948585;116.43326,39.94837;116.433373,39.948128;116.433421,39.947973;116.433491,39.947705;116.433539,39.947458;116.433566,39.947184;116.433571,39.946932"},{"tmc_status":"拥堵","tmc_distance":"177","tmc_polyline":"116.433571,39.946932;116.43355,39.946288;116.433523,39.945328"}]},{"instruction":"沿东直门北桥途径东二环向南行驶1.8千米向右前方行驶进入辅路","orientation":"南","road_name":"东直门北桥","step_distance":"1832","cost":{"duration":"400","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"严重拥堵","tmc_distance":"47","tmc_polyline":"116.433523,39.945328;116.433652,39.944921"},{"tmc_status":"拥堵","tmc_distance":"93","tmc_polyline":"116.433652,39.944921;116.433636,39.944078"},{"tmc_status":"拥堵","tmc_distance":"38","tmc_polyline":"116.433636,39.944078;116.433631,39.94373"},{"tmc_status":"拥堵","tmc_distance":"615","tmc_polyline":"116.433631,39.94373;116.433824,39.938188"},{"tmc_status":"拥堵","tmc_distance":"81","tmc_polyline":"116.433824,39.938188;116.433861,39.937453"},{"tmc_status":"严重拥堵","tmc_distance":"132","tmc_polyline":"116.433861,39.937453;116.43392,39.936257"},{"tmc_status":"严重拥堵","tmc_distance":"47","tmc_polyline":"116.43392,39.936257;116.433926,39.935828"},{"tmc_status":"拥堵","tmc_distance":"487","tmc_polyline":"116.433926,39.935828;116.433952,39.935302;116.434076,39.932931;116.43414,39.931445"},{"tmc_status":"拥堵","tmc_distance":"34","tmc_polyline":"116.43414,39.931445;116.434146,39.931134"},{"tmc_status":"拥堵","tmc_distance":"6","tmc_polyline":"116.434146,39.931134;116.434151,39.93107"},{"tmc_status":"拥堵","tmc_distance":"41","tmc_polyline":"116.434151,39.93107;116.434172,39.9307"},{"tmc_status":"拥堵","tmc_distance":"45","tmc_polyline":"116.434172,39.9307;116.434183,39.930292"},{"tmc_status":"拥堵","tmc_distance":"84","tmc_polyline":"116.434183,39.930292;116.434221,39.929535"},{"tmc_status":"拥堵","tmc_distance":"82","tmc_polyline":"116.434221,39.929535;116.434242,39.928795"}]},{"instruction":"沿东二环出口途径朝阳门北大街向南行驶245米向右前方行驶","orientation":"南","road_name":"东二环出口","step_distance":"245","cost":{"duration":"55","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"拥堵","tmc_distance":"51","tmc_polyline":"116.434242,39.928795;116.434086,39.92835"},{"tmc_status":"缓行","tmc_distance":"90","tmc_polyline":"116.434086,39.92835;116.434119,39.927535"},{"tmc_status":"缓行","tmc_distance":"104","tmc_polyline":"116.434119,39.927535;116.434205,39.926596"}]},{"instruction":"沿朝阳门北大街向南行驶217米向右前方行驶进入主路","orientation":"南","road_name":"朝阳门北大街","step_distance":"217","cost":{"duration":"126","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"1"},"tmcs":[{"tmc_status":"拥堵","tmc_distance":"34","tmc_polyline":"116.434108,39.926596;116.434049,39.92629"},{"tmc_status":"拥堵","tmc_distance":"78","tmc_polyline":"116.434049,39.92629;116.434038,39.92622;116.434038,39.926032;116.434081,39.925587"},{"tmc_status":"拥堵","tmc_distance":"8","tmc_polyline":"116.434081,39.925587;116.434081,39.925512"},{"tmc_status":"拥堵","tmc_distance":"97","tmc_polyline":"116.434081,39.925512;116.434097,39.925061;116.434022,39.924852;116.433915,39.924659"}]},{"instruction":"沿朝阳门内大街途径东四西大街、五四大街、景山前街向西行驶3.7千米左转","orientation":"西","road_name":"朝阳门内大街","step_distance":"3727","cost":{"duration":"983","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"11"},"tmcs":[{"tmc_status":"畅通","tmc_distance":"28","tmc_polyline":"116.433915,39.924659;116.433786,39.924536;116.433652,39.924514"},{"tmc_status":"畅通","tmc_distance":"26","tmc_polyline":"116.433652,39.924514;116.433352,39.924514"},{"tmc_status":"畅通","tmc_distance":"52","tmc_polyline":"116.433352,39.924514;116.433105,39.924514;116.432735,39.924509"},{"tmc_status":"畅通","tmc_distance":"13","tmc_polyline":"116.432735,39.924509;116.432585,39.924509"},{"tmc_status":"畅通","tmc_distance":"21","tmc_polyline":"116.432585,39.924509;116.432332,39.924509"},{"tmc_status":"畅通","tmc_distance":"19","tmc_polyline":"116.432332,39.924509;116.432107,39.924503"},{"tmc_status":"畅通","tmc_distance":"18","tmc_polyline":"116.432107,39.924503;116.431893,39.924503"},{"tmc_status":"畅通","tmc_distance":"109","tmc_polyline":"116.431893,39.924503;116.43061,39.924503"},{"tmc_status":"畅通","tmc_distance":"12","tmc_polyline":"116.43061,39.924503;116.430466,39.924498"},{"tmc_status":"畅通","tmc_distance":"9","tmc_polyline":"116.430466,39.924498;116.430364,39.924498"},{"tmc_status":"畅通","tmc_distance":"50","tmc_polyline":"116.430364,39.924498;116.429768,39.924498"},{"tmc_status":"畅通","tmc_distance":"77","tmc_polyline":"116.429768,39.924498;116.428856,39.924488"},{"tmc_status":"畅通","tmc_distance":"37","tmc_polyline":"116.428856,39.924488;116.428422,39.924482"},{"tmc_status":"畅通","tmc_distance":"20","tmc_polyline":"116.428422,39.924482;116.428186,39.924488"},{"tmc_status":"畅通","tmc_distance":"136","tmc_polyline":"116.428186,39.924488;116.426587,39.924482"},{"tmc_status":"畅通","tmc_distance":"34","tmc_polyline":"116.426587,39.924482;116.426313,39.924482;116.426185,39.924477"},{"tmc_status":"畅通","tmc_distance":"113","tmc_polyline":"116.426185,39.924477;116.424865,39.924466"},{"tmc_status":"畅通","tmc_distance":"22","tmc_polyline":"116.424865,39.924466;116.424602,39.924461"},{"tmc_status":"畅通","tmc_distance":"99","tmc_polyline":"116.424602,39.924461;116.423438,39.924455"},{"tmc_status":"畅通","tmc_distance":"22","tmc_polyline":"116.423438,39.924455;116.423175,39.924455"},{"tmc_status":"畅通","tmc_distance":"81","tmc_polyline":"116.423175,39.924455;116.42222,39.92445"},{"tmc_status":"畅通","tmc_distance":"50","tmc_polyline":"116.42222,39.92445;116.42163,39.92445"},{"tmc_status":"畅通","tmc_distance":"73","tmc_polyline":"116.42163,39.92445;116.420767,39.92445"},{"tmc_status":"畅通","tmc_distance":"22","tmc_polyline":"116.420767,39.92445;116.420509,39.924445"},{"tmc_status":"畅通","tmc_distance":"66","tmc_polyline":"116.420509,39.924445;116.419737,39.924434"},{"tmc_status":"畅通","tmc_distance":"31","tmc_polyline":"116.419737,39.924434;116.419366,39.924434"},{"tmc_status":"畅通","tmc_distance":"82","tmc_polyline":"116.419366,39.924434;116.418396,39.924428"},{"tmc_status":"畅通","tmc_distance":"53","tmc_polyline":"116.418396,39.924428;116.417768,39.924423"},{"tmc_status":"畅通","tmc_distance":"23","tmc_polyline":"116.417768,39.924423;116.417495,39.924423"},{"tmc_status":"畅通","tmc_distance":"43","tmc_polyline":"116.417495,39.924423;116.41699,39.924418"},{"tmc_status":"畅通","tmc_distance":"158","tmc_polyline":"116.41699,39.924418;116.415134,39.924396"},{"tmc_status":"畅通","tmc_distance":"106","tmc_polyline":"116.415134,39.924396;116.41389,39.924391"},{"tmc_status":"畅通","tmc_distance":"31","tmc_polyline":"116.41389,39.924391;116.41353,39.924391"},{"tmc_status":"畅通","tmc_distance":"66","tmc_polyline":"116.41353,39.924391;116.412747,39.924386"},{"tmc_status":"畅通","tmc_distance":"4","tmc_polyline":"116.412747,39.924386;116.412699,39.924386"},{"tmc_status":"畅通","tmc_distance":"25","tmc_polyline":"116.412699,39.924386;116.412398,39.924386"},{"tmc_status":"畅通","tmc_distance":"36","tmc_polyline":"116.412398,39.924386;116.411975,39.92438"},{"tmc_status":"畅通","tmc_distance":"68","tmc_polyline":"116.411975,39.92438;116.411175,39.92438"},{"tmc_status":"畅通","tmc_distance":"36","tmc_polyline":"116.411175,39.92438;116.411132,39.92438;116.41088,39.92438;116.410757,39.92438"},{"tmc_status":"拥堵","tmc_distance":"95","tmc_polyline":"116.410757,39.92438;116.409636,39.924386"},{"tmc_status":"拥堵","tmc_distance":"60","tmc_polyline":"116.409636,39.924386;116.408922,39.924386"},{"tmc_status":"拥堵","tmc_distance":"21","tmc_polyline":"116.408922,39.924386;116.408675,39.924386"},{"tmc_status":"拥堵","tmc_distance":"86","tmc_polyline":"116.408675,39.924386;116.407661,39.92438"},{"tmc_status":"拥堵","tmc_distance":"50","tmc_polyline":"116.407661,39.92438;116.407071,39.92437"},{"tmc_status":"拥堵","tmc_distance":"26","tmc_polyline":"116.407071,39.92437;116.406755,39.92437"},{"tmc_status":"畅通","tmc_distance":"10","tmc_polyline":"116.406755,39.92437;116.406631,39.924364"},{"tmc_status":"畅通","tmc_distance":"6","tmc_polyline":"116.406631,39.924364;116.406551,39.924364"},{"tmc_status":"畅通","tmc_distance":"8","tmc_polyline":"116.406551,39.924364;116.406455,39.924364"},{"tmc_status":"畅通","tmc_distance":"26","tmc_polyline":"116.406455,39.924364;116.406342,39.924359;116.406143,39.924359"},{"tmc_status":"畅通","tmc_distance":"62","tmc_polyline":"116.406143,39.924359;116.405408,39.924343"},{"tmc_status":"畅通","tmc_distance":"24","tmc_polyline":"116.405408,39.924343;116.405119,39.924343"},{"tmc_status":"畅通","tmc_distance":"119","tmc_polyline":"116.405119,39.924343;116.404132,39.924326;116.403981,39.924316;116.403906,39.92431;116.403735,39.924268"},{"tmc_status":"畅通","tmc_distance":"15","tmc_polyline":"116.403735,39.924268;116.403574,39.924203"},{"tmc_status":"畅通","tmc_distance":"116","tmc_polyline":"116.403574,39.924203;116.403112,39.923838;116.402951,39.923731;116.402731,39.923629;116.402511,39.923576"},{"tmc_status":"畅通","tmc_distance":"72","tmc_polyline":"116.402511,39.923576;116.401664,39.923538"},{"tmc_status":"畅通","tmc_distance":"50","tmc_polyline":"116.401664,39.923538;116.401074,39.923516"},{"tmc_status":"畅通","tmc_distance":"49","tmc_polyline":"116.401074,39.923516;116.400495,39.9235"},{"tmc_status":"畅通","tmc_distance":"21","tmc_polyline":"116.400495,39.9235;116.400248,39.92349"},{"tmc_status":"畅通","tmc_distance":"50","tmc_polyline":"116.400248,39.92349;116.399658,39.923463"},{"tmc_status":"畅通","tmc_distance":"234","tmc_polyline":"116.399658,39.923463;116.396916,39.92335"},{"tmc_status":"畅通","tmc_distance":"8","tmc_polyline":"116.396916,39.92335;116.396815,39.923345"},{"tmc_status":"畅通","tmc_distance":"257","tmc_polyline":"116.396815,39.923345;116.39381,39.923243"},{"tmc_status":"畅通","tmc_distance":"115","tmc_polyline":"116.39381,39.923243;116.392453,39.923189"},{"tmc_status":"畅通","tmc_distance":"67","tmc_polyline":"116.392453,39.923189;116.391863,39.923163;116.391675,39.923114"},{"tmc_status":"畅通","tmc_distance":"69","tmc_polyline":"116.391675,39.923114;116.391531,39.923066;116.391396,39.92298;116.391064,39.922717"},{"tmc_status":"畅通","tmc_distance":"6","tmc_polyline":"116.391064,39.922717;116.39101,39.922669"},{"tmc_status":"畅通","tmc_distance":"34","tmc_polyline":"116.39101,39.922669;116.390763,39.922422"}]},{"instruction":"沿北长街向南行驶837米左转","orientation":"南","road_name":"北长街","step_distance":"837","cost":{"duration":"112","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"缓行","tmc_distance":"33","tmc_polyline":"116.390849,39.922326;116.390946,39.922154;116.390978,39.922047"},{"tmc_status":"畅通","tmc_distance":"12","tmc_polyline":"116.390978,39.922047;116.39101,39.921934"},{"tmc_status":"畅通","tmc_distance":"27","tmc_polyline":"116.39101,39.921934;116.391026,39.921693"},{"tmc_status":"畅通","tmc_distance":"64","tmc_polyline":"116.391026,39.921693;116.391058,39.921113"},{"tmc_status":"畅通","tmc_distance":"341","tmc_polyline":"116.391058,39.921113;116.39122,39.91804"},{"tmc_status":"缓行","tmc_distance":"256","tmc_polyline":"116.39122,39.91804;116.391348,39.915738"},{"tmc_status":"畅通","tmc_distance":"14","tmc_polyline":"116.391348,39.915738;116.391359,39.915604"},{"tmc_status":"畅通","tmc_distance":"90","tmc_polyline":"116.391359,39.915604;116.391402,39.914789"}]},{"instruction":"沿西华门大街向东行驶171米左转","orientation":"东","road_name":"西华门大街","step_distance":"171","cost":{"duration":"53","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"15","tmc_polyline":"116.391402,39.914789;116.39159,39.914794"},{"tmc_status":"未知","tmc_distance":"83","tmc_polyline":"116.39159,39.914794;116.392561,39.914826"},{"tmc_status":"未知","tmc_distance":"7","tmc_polyline":"116.392561,39.914826;116.392646,39.914831"},{"tmc_status":"未知","tmc_distance":"29","tmc_polyline":"116.392646,39.914831;116.392995,39.914848"},{"tmc_status":"未知","tmc_distance":"37","tmc_polyline":"116.392995,39.914848;116.39343,39.914869"}]},{"instruction":"向北行驶241米右转","orientation":"北","step_distance":"241","cost":{"duration":"42","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"220","tmc_polyline":"116.39343,39.914869;116.393355,39.915105;116.393263,39.915202;116.393258,39.915234;116.393215,39.916666;116.393253,39.916822"},{"tmc_status":"未知","tmc_distance":"21","tmc_polyline":"116.393253,39.916822;116.393285,39.917015"}]},{"instruction":"向东行驶191米到达目的地","orientation":"东","step_distance":"191","cost":{"duration":"60","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"176","tmc_polyline":"116.393285,39.917015;116.393789,39.917052;116.395345,39.917079"},{"tmc_status":"未知","tmc_distance":"15","tmc_polyline":"116.395345,39.917079;116.395516,39.917079"}]}]},{"distance":"19355","restriction":"0","cost":{"duration":"4202","tolls":"0","toll_distance":"0","traffic_lights":"16"},"steps":[{"instruction":"向西北行驶39米左转","orientation":"西北","step_distance":"39","cost":{"duration":"18","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"39","tmc_polyline":"116.470334,39.996505;116.469996,39.996741"}]},{"instruction":"向西南行驶95米向左前方行驶","orientation":"西南","step_distance":"95","cost":{"duration":"35","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"17","tmc_polyline":"116.469996,39.996741;116.469862,39.996617"},{"tmc_status":"未知","tmc_distance":"21","tmc_polyline":"116.469862,39.996617;116.469696,39.996467"},{"tmc_status":"未知","tmc_distance":"14","tmc_polyline":"116.469696,39.996467;116.469583,39.996371"},{"tmc_status":"未知","tmc_distance":"16","tmc_polyline":"116.469583,39.996371;116.469465,39.996258"},{"tmc_status":"未知","tmc_distance":"27","tmc_polyline":"116.469465,39.996258;116.469261,39.99607"}]},{"instruction":"向南行驶85米向左前方行驶","orientation":"南","step_distance":"85","cost":{"duration":"30","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"23","tmc_polyline":"116.469261,39.99607;116.469283,39.995866"},{"tmc_status":"未知","tmc_distance":"20","tmc_polyline":"116.469283,39.995866;116.469299,39.995679"},{"tmc_status":"未知","tmc_distance":"5","tmc_polyline":"116.469299,39.995679;116.469304,39.99563"},{"tmc_status":"未知","tmc_distance":"7","tmc_polyline":"116.469304,39.99563;116.469309,39.995561"},{"tmc_status":"未知","tmc_distance":"17","tmc_polyline":"116.469309,39.995561;116.469325,39.995405"},{"tmc_status":"未知","tmc_distance":"13","tmc_polyline":"116.469325,39.995405;116.469347,39.995287"}]},{"instruction":"向东南行驶110米右转","orientation":"东南","step_distance":"110","cost":{"duration":"47","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"27","tmc_polyline":"116.469347,39.995287;116.469385,39.995223;116.469561,39.995105"},{"tmc_status":"未知","tmc_distance":"38","tmc_polyline":"116.469561,39.995105;116.469894,39.994879"},{"tmc_status":"未知","tmc_distance":"18","tmc_polyline":"116.469894,39.994879;116.470066,39.994772"},{"tmc_status":"未知","tmc_distance":"5","tmc_polyline":"116.470066,39.994772;116.470125,39.994745"},{"tmc_status":"未知","tmc_distance":"22","tmc_polyline":"116.470125,39.994745;116.470339,39.994633"}]},{"instruction":"向西南行驶143米右转进入主路","orientation":"西南","step_distance":"143","cost":{"duration":"47","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"24","tmc_polyline":"116.470339,39.994633;116.470146,39.994477"},{"tmc_status":"未知","tmc_distance":"18","tmc_polyline":"116.470146,39.994477;116.470001,39.994354"},{"tmc_status":"未知","tmc_distance":"40","tmc_polyline":"116.470001,39.994354;116.46968,39.994085"},{"tmc_status":"未知","tmc_distance":"11","tmc_polyline":"116.46968,39.994085;116.469588,39.99401"},{"tmc_status":"未知","tmc_distance":"5","tmc_polyline":"116.469588,39.99401;116.469545,39.993973"},{"tmc_status":"未知","tmc_distance":"5","tmc_polyline":"116.469545,39.993973;116.469502,39.993941"},{"tmc_status":"未知","tmc_distance":"33","tmc_polyline":"116.469502,39.993941;116.46924,39.993721"},{"tmc_status":"畅通","tmc_distance":"7","tmc_polyline":"116.46924,39.993721;116.469186,39.993678"}]},{"instruction":"沿广顺北大街向北行驶406米左转进入主路","orientation":"北","road_name":"广顺北大街","step_distance":"406","cost":{"duration":"118","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"1"},"tmcs":[{"tmc_status":"畅通","tmc_distance":"79","tmc_polyline":"116.4691,39.993608;116.468896,39.993801;116.468741,39.993978;116.46858,39.994198"},{"tmc_status":"畅通","tmc_distance":"146","tmc_polyline":"116.46858,39.994198;116.468473,39.99437;116.468306,39.994772;116.468236,39.995105;116.46821,39.99547"},{"tmc_status":"畅通","tmc_distance":"47","tmc_polyline":"116.46821,39.99547;116.468188,39.995893"},{"tmc_status":"畅通","tmc_distance":"106","tmc_polyline":"116.468188,39.995893;116.468177,39.996419;116.468151,39.996848"},{"tmc_status":"畅通","tmc_distance":"28","tmc_polyline":"116.468151,39.996848;116.468129,39.997106"}]},{"instruction":"沿湖光中街途径姜庄路向西行驶2.6千米左转进入主路","orientation":"西","road_name":"湖光中街","step_distance":"2639","cost":{"duration":"638","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"5"},"tmcs":[{"tmc_status":"畅通","tmc_distance":"16","tmc_polyline":"116.467775,39.997266;116.467582,39.997266"},{"tmc_status":"畅通","tmc_distance":"39","tmc_polyline":"116.467582,39.997266;116.467121,39.997261"},{"tmc_status":"畅通","tmc_distance":"20","tmc_polyline":"116.467121,39.997261;116.466885,39.997256"},{"tmc_status":"畅通","tmc_distance":"6","tmc_polyline":"116.466885,39.997256;116.466815,39.997256"},{"tmc_status":"畅通","tmc_distance":"71","tmc_polyline":"116.466815,39.997256;116.465973,39.997234"},{"tmc_status":"畅通","tmc_distance":"43","tmc_polyline":"116.465973,39.997234;116.465468,39.997224"},{"tmc_status":"畅通","tmc_distance":"32","tmc_polyline":"116.465468,39.997224;116.465088,39.997218"},{"tmc_status":"畅通","tmc_distance":"167","tmc_polyline":"116.465088,39.997218;116.46424,39.997197;116.463124,39.997191"},{"tmc_status":"畅通","tmc_distance":"46","tmc_polyline":"116.463124,39.997191;116.462899,39.997186;116.462588,39.997186"},{"tmc_status":"畅通","tmc_distance":"27","tmc_polyline":"116.462588,39.997186;116.462266,39.997181"},{"tmc_status":"畅通","tmc_distance":"13","tmc_polyline":"116.462266,39.997181;116.46211,39.997175"},{"tmc_status":"畅通","tmc_distance":"12","tmc_polyline":"116.46211,39.997175;116.46196,39.997175"},{"tmc_status":"畅通","tmc_distance":"21","tmc_polyline":"116.46196,39.997175;116.461708,39.99717"},{"tmc_status":"畅通","tmc_distance":"36","tmc_polyline":"116.461708,39.99717;116.461284,39.997165"},{"tmc_status":"畅通","tmc_distance":"70","tmc_polyline":"116.461284,39.997165;116.460463,39.997159"},{"tmc_status":"畅通","tmc_distance":"101","tmc_polyline":"116.460463,39.997159;116.459278,39.997132"},{"tmc_status":"畅通","tmc_distance":"109","tmc_polyline":"116.459278,39.997132;116.457996,39.997116"},{"tmc_status":"畅通","tmc_distance":"57","tmc_polyline":"116.457996,39.997116;116.457803,39.997111;116.45732,39.9971"},{"tmc_status":"畅通","tmc_distance":"13","tmc_polyline":"116.45732,39.9971;116.457164,39.997095"},{"tmc_status":"畅通","tmc_distance":"162","tmc_polyline":"116.457164,39.997095;116.455313,39.997046;116.455265,39.997046"},{"tmc_status":"畅通","tmc_distance":"61","tmc_polyline":"116.455265,39.997046;116.455078,39.997046;116.454552,39.997041"},{"tmc_status":"畅通","tmc_distance":"50","tmc_polyline":"116.454552,39.997041;116.453962,39.997036"},{"tmc_status":"畅通","tmc_distance":"69","tmc_polyline":"116.453962,39.997036;116.453227,39.997025;116.453146,39.997014"},{"tmc_status":"畅通","tmc_distance":"38","tmc_polyline":"116.453146,39.997014;116.452706,39.996961"},{"tmc_status":"畅通","tmc_distance":"52","tmc_polyline":"116.452706,39.996961;116.452406,39.996907;116.452106,39.996859"},{"tmc_status":"畅通","tmc_distance":"159","tmc_polyline":"116.452106,39.996859;116.451194,39.996693;116.450282,39.996537"},{"tmc_status":"畅通","tmc_distance":"365","tmc_polyline":"116.450282,39.996537;116.446114,39.995786"},{"tmc_status":"畅通","tmc_distance":"65","tmc_polyline":"116.446114,39.995786;116.445373,39.995641"},{"tmc_status":"畅通","tmc_distance":"201","tmc_polyline":"116.445373,39.995641;116.444365,39.99548;116.443866,39.995373;116.443528,39.995287;116.443104,39.995153"},{"tmc_status":"畅通","tmc_distance":"14","tmc_polyline":"116.443104,39.995153;116.442959,39.995099"},{"tmc_status":"畅通","tmc_distance":"150","tmc_polyline":"116.442959,39.995099;116.44135,39.994531"},{"tmc_status":"拥堵","tmc_distance":"258","tmc_polyline":"116.44135,39.994531;116.43966,39.993946;116.439328,39.993849;116.43907,39.99379;116.438534,39.993726"},{"tmc_status":"拥堵","tmc_distance":"87","tmc_polyline":"116.438534,39.993726;116.438147,39.993705;116.437509,39.993699"},{"tmc_status":"拥堵","tmc_distance":"9","tmc_polyline":"116.437509,39.993699;116.437402,39.993699"}]},{"instruction":"沿鼎成路向南行驶452米右转","orientation":"南","road_name":"鼎成路","step_distance":"452","cost":{"duration":"79","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"畅通","tmc_distance":"14","tmc_polyline":"116.437225,39.993522;116.437235,39.993393"},{"tmc_status":"畅通","tmc_distance":"116","tmc_polyline":"116.437235,39.993393;116.437278,39.992347"},{"tmc_status":"畅通","tmc_distance":"17","tmc_polyline":"116.437278,39.992347;116.437284,39.992192"},{"tmc_status":"畅通","tmc_distance":"22","tmc_polyline":"116.437284,39.992192;116.437289,39.992031;116.437289,39.991983"},{"tmc_status":"畅通","tmc_distance":"61","tmc_polyline":"116.437289,39.991983;116.437311,39.99143"},{"tmc_status":"畅通","tmc_distance":"102","tmc_polyline":"116.437311,39.99143;116.437359,39.990507"},{"tmc_status":"畅通","tmc_distance":"53","tmc_polyline":"116.437359,39.990507;116.43737,39.990234;116.437375,39.990025"},{"tmc_status":"拥堵","tmc_distance":"49","tmc_polyline":"116.437375,39.990025;116.437375,39.989579"},{"tmc_status":"拥堵","tmc_distance":"18","tmc_polyline":"116.437375,39.989579;116.43737,39.989413"}]},{"instruction":"沿北四环东路辅路向西行驶211米向左前方行驶进入主路","orientation":"西","road_name":"北四环东路辅路","step_distance":"211","cost":{"duration":"20","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"畅通","tmc_distance":"111","tmc_polyline":"116.43737,39.989413;116.437,39.989445;116.436061,39.989467"},{"tmc_status":"畅通","tmc_distance":"79","tmc_polyline":"116.436061,39.989467;116.435127,39.989461"},{"tmc_status":"畅通","tmc_distance":"21","tmc_polyline":"116.435127,39.989461;116.43488,39.989456"}]},{"instruction":"沿北四环东路入口途径北四环东路、北四环中路向西行驶4.6千米向右前方行驶进入匝道","orientation":"西","road_name":"北四环东路入口","step_distance":"4638","cost":{"duration":"581","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"畅通","tmc_distance":"10","tmc_polyline":"116.43488,39.989456;116.434768,39.989408"},{"tmc_status":"畅通","tmc_distance":"37","tmc_polyline":"116.434768,39.989408;116.434355,39.989284"},{"tmc_status":"缓行","tmc_distance":"13","tmc_polyline":"116.434355,39.989284;116.434194,39.989279"},{"tmc_status":"缓行","tmc_distance":"85","tmc_polyline":"116.434194,39.989279;116.433196,39.989252"},{"tmc_status":"缓行","tmc_distance":"241","tmc_polyline":"116.433196,39.989252;116.433105,39.989252;116.430374,39.989188"},{"tmc_status":"缓行","tmc_distance":"158","tmc_polyline":"116.430374,39.989188;116.428518,39.98914"},{"tmc_status":"缓行","tmc_distance":"773","tmc_polyline":"116.428518,39.98914;116.426598,39.989091;116.421464,39.988941;116.419474,39.988898"},{"tmc_status":"缓行","tmc_distance":"344","tmc_polyline":"116.419474,39.988898;116.41544,39.988748"},{"tmc_status":"缓行","tmc_distance":"266","tmc_polyline":"116.41544,39.988748;116.412323,39.988678"},{"tmc_status":"缓行","tmc_distance":"72","tmc_polyline":"116.412323,39.988678;116.41147,39.988651"},{"tmc_status":"缓行","tmc_distance":"106","tmc_polyline":"116.41147,39.988651;116.411132,39.988641;116.410226,39.988614"},{"tmc_status":"缓行","tmc_distance":"47","tmc_polyline":"116.410226,39.988614;116.409668,39.988598"},{"tmc_status":"缓行","tmc_distance":"72","tmc_polyline":"116.409668,39.988598;116.408826,39.988576"},{"tmc_status":"缓行","tmc_distance":"354","tmc_polyline":"116.408826,39.988576;116.404673,39.988485"},{"tmc_status":"缓行","tmc_distance":"29","tmc_polyline":"116.404673,39.988485;116.404502,39.98849;116.40433,39.98849"},{"tmc_status":"拥堵","tmc_distance":"30","tmc_polyline":"116.40433,39.98849;116.403971,39.988485"},{"tmc_status":"拥堵","tmc_distance":"43","tmc_polyline":"116.403971,39.988485;116.403461,39.988469"},{"tmc_status":"拥堵","tmc_distance":"58","tmc_polyline":"116.403461,39.988469;116.402785,39.988447"},{"tmc_status":"拥堵","tmc_distance":"53","tmc_polyline":"116.402785,39.988447;116.402158,39.988421"},{"tmc_status":"拥堵","tmc_distance":"258","tmc_polyline":"116.402158,39.988421;116.399132,39.988345"},{"tmc_status":"拥堵","tmc_distance":"126","tmc_polyline":"116.399132,39.988345;116.397657,39.988297"},{"tmc_status":"拥堵","tmc_distance":"44","tmc_polyline":"116.397657,39.988297;116.397399,39.988281;116.397142,39.988265"},{"tmc_status":"拥堵","tmc_distance":"593","tmc_polyline":"116.397142,39.988265;116.395661,39.988222;116.390195,39.98805"},{"tmc_status":"拥堵","tmc_distance":"25","tmc_polyline":"116.390195,39.98805;116.3899,39.988045"},{"tmc_status":"拥堵","tmc_distance":"50","tmc_polyline":"116.3899,39.988045;116.389315,39.98804"},{"tmc_status":"缓行","tmc_distance":"135","tmc_polyline":"116.389315,39.98804;116.38916,39.98804;116.387727,39.98804"},{"tmc_status":"缓行","tmc_distance":"56","tmc_polyline":"116.387727,39.98804;116.387062,39.98804"},{"tmc_status":"缓行","tmc_distance":"143","tmc_polyline":"116.387062,39.98804;116.385388,39.988002"},{"tmc_status":"缓行","tmc_distance":"68","tmc_polyline":"116.385388,39.988002;116.384584,39.987943"},{"tmc_status":"缓行","tmc_distance":"43","tmc_polyline":"116.384584,39.987943;116.384074,39.987922"},{"tmc_status":"缓行","tmc_distance":"80","tmc_polyline":"116.384074,39.987922;116.383538,39.987873;116.383141,39.987852"},{"tmc_status":"畅通","tmc_distance":"163","tmc_polyline":"116.383141,39.987852;116.381236,39.987804"},{"tmc_status":"畅通","tmc_distance":"13","tmc_polyline":"116.381236,39.987804;116.381081,39.987798"},{"tmc_status":"畅通","tmc_distance":"50","tmc_polyline":"116.381081,39.987798;116.380786,39.987793;116.380491,39.987782"}]},{"instruction":"沿健翔桥途径G6京藏高速、德胜门外大街、德胜门外大街出口、德胜门桥向南行驶4.8千米向左前方行驶","orientation":"南","road_name":"健翔桥","step_distance":"4844","cost":{"duration":"673","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"2"},"tmcs":[{"tmc_status":"畅通","tmc_distance":"180","tmc_polyline":"116.380491,39.987782;116.380158,39.987825;116.379906,39.987846;116.379069,39.987836;116.378382,39.987815"},{"tmc_status":"畅通","tmc_distance":"378","tmc_polyline":"116.378382,39.987815;116.377637,39.987788;116.377433,39.987788;116.377256,39.987809;116.377084,39.987852;116.376971,39.987895;116.376907,39.987932;116.376843,39.987975;116.376757,39.988061;116.376709,39.98812;116.376666,39.988211;116.37665,39.98827;116.376655,39.988383;116.376703,39.988517;116.376784,39.988619;116.376864,39.988683;116.376929,39.988721;116.377057,39.988775;116.377197,39.988796;116.37732,39.988801;116.377401,39.988791;116.37753,39.988758;116.377664,39.988705;116.377744,39.988662;116.377819,39.988608;116.377926,39.988506;116.377975,39.988447;116.378173,39.988115"},{"tmc_status":"畅通","tmc_distance":"277","tmc_polyline":"116.378173,39.988115;116.378211,39.987997;116.378903,39.985679"},{"tmc_status":"畅通","tmc_distance":"93","tmc_polyline":"116.378903,39.985679;116.379139,39.984853"},{"tmc_status":"畅通","tmc_distance":"132","tmc_polyline":"116.379139,39.984853;116.379498,39.983695"},{"tmc_status":"畅通","tmc_distance":"103","tmc_polyline":"116.379498,39.983695;116.379761,39.982788"},{"tmc_status":"畅通","tmc_distance":"218","tmc_polyline":"116.379761,39.982788;116.380324,39.980868"},{"tmc_status":"畅通","tmc_distance":"91","tmc_polyline":"116.380324,39.980868;116.38055,39.980063"},{"tmc_status":"畅通","tmc_distance":"116","tmc_polyline":"116.38055,39.980063;116.380786,39.979247;116.380845,39.979033"},{"tmc_status":"畅通","tmc_distance":"61","tmc_polyline":"116.380845,39.979033;116.380995,39.978491"},{"tmc_status":"畅通","tmc_distance":"118","tmc_polyline":"116.380995,39.978491;116.381199,39.977703;116.381236,39.97744"},{"tmc_status":"拥堵","tmc_distance":"214","tmc_polyline":"116.381236,39.97744;116.38129,39.977026;116.381301,39.976619;116.381279,39.975954;116.381236,39.975514"},{"tmc_status":"拥堵","tmc_distance":"210","tmc_polyline":"116.381236,39.975514;116.381124,39.974795;116.380995,39.973631"},{"tmc_status":"拥堵","tmc_distance":"19","tmc_polyline":"116.380995,39.973631;116.380973,39.973454"},{"tmc_status":"拥堵","tmc_distance":"80","tmc_polyline":"116.380973,39.973454;116.380871,39.972735"},{"tmc_status":"拥堵","tmc_distance":"10","tmc_polyline":"116.380871,39.972735;116.380855,39.972638"},{"tmc_status":"严重拥堵","tmc_distance":"226","tmc_polyline":"116.380855,39.972638;116.380609,39.970611"},{"tmc_status":"严重拥堵","tmc_distance":"272","tmc_polyline":"116.380609,39.970611;116.38048,39.96949;116.380335,39.968261;116.380324,39.96817"},{"tmc_status":"拥堵","tmc_distance":"50","tmc_polyline":"116.380324,39.96817;116.380271,39.967719"},{"tmc_status":"拥堵","tmc_distance":"22","tmc_polyline":"116.380271,39.967719;116.380249,39.967515"},{"tmc_status":"拥堵","tmc_distance":"25","tmc_polyline":"116.380249,39.967515;116.380222,39.967285"},{"tmc_status":"拥堵","tmc_distance":"119","tmc_polyline":"116.380222,39.967285;116.380099,39.966212"},{"tmc_status":"畅通","tmc_distance":"70","tmc_polyline":"116.380099,39.966212;116.380019,39.965573"},{"tmc_status":"畅通","tmc_distance":"160","tmc_polyline":"116.380019,39.965573;116.379847,39.964131"},{"tmc_status":"畅通","tmc_distance":"219","tmc_polyline":"116.379847,39.964131;116.379616,39.962167"},{"tmc_status":"畅通","tmc_distance":"106","tmc_polyline":"116.379616,39.962167;116.379482,39.961212"},{"tmc_status":"拥堵","tmc_distance":"439","tmc_polyline":"116.379482,39.961212;116.379348,39.959898;116.379294,39.959405;116.379251,39.958696;116.379235,39.958283;116.379235,39.957275;116.379235,39.957264"},{"tmc_status":"严重拥堵","tmc_distance":"223","tmc_polyline":"116.379235,39.957264;116.379262,39.955252"},{"tmc_status":"严重拥堵","tmc_distance":"107","tmc_polyline":"116.379262,39.955252;116.379284,39.954287"},{"tmc_status":"严重拥堵","tmc_distance":"66","tmc_polyline":"116.379284,39.954287;116.379294,39.953691"},{"tmc_status":"严重拥堵","tmc_distance":"155","tmc_polyline":"116.379294,39.953691;116.379321,39.952629;116.379316,39.952296"},{"tmc_status":"拥堵","tmc_distance":"60","tmc_polyline":"116.379316,39.952296;116.379289,39.952055;116.379251,39.951873;116.379214,39.951755"},{"tmc_status":"拥堵","tmc_distance":"49","tmc_polyline":"116.379214,39.951755;116.379064,39.951428;116.379021,39.951331"},{"tmc_status":"畅通","tmc_distance":"27","tmc_polyline":"116.379021,39.951331;116.378881,39.951111"},{"tmc_status":"拥堵","tmc_distance":"20","tmc_polyline":"116.378881,39.951111;116.378817,39.951036;116.378753,39.950961"},{"tmc_status":"拥堵","tmc_distance":"129","tmc_polyline":"116.378753,39.950961;116.37872,39.950666;116.378694,39.949791"}]},{"instruction":"沿德胜门桥向南行驶153米左转","orientation":"南","road_name":"德胜门桥","step_distance":"153","cost":{"duration":"39","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"畅通","tmc_distance":"40","tmc_polyline":"116.378694,39.949791;116.378742,39.94963;116.378881,39.94947"},{"tmc_status":"畅通","tmc_distance":"12","tmc_polyline":"116.378881,39.94947;116.378967,39.949384"},{"tmc_status":"畅通","tmc_distance":"19","tmc_polyline":"116.378967,39.949384;116.379031,39.949298;116.379053,39.949223"},{"tmc_status":"畅通","tmc_distance":"28","tmc_polyline":"116.379053,39.949223;116.379069,39.948965"},{"tmc_status":"畅通","tmc_distance":"54","tmc_polyline":"116.379069,39.948965;116.379075,39.948472"}]},{"instruction":"沿德胜门桥向东南行驶31米靠右","orientation":"东南","road_name":"德胜门桥","step_distance":"31","cost":{"duration":"4","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"畅通","tmc_distance":"31","tmc_polyline":"116.379075,39.948472;116.37938,39.948316"}]},{"instruction":"沿德胜门内大街途径鼓楼西大街向东南行驶1.7千米右转进入主路","orientation":"东南","road_name":"德胜门内大街","step_distance":"1692","cost":{"duration":"691","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"2"},"tmcs":[{"tmc_status":"畅通","tmc_distance":"61","tmc_polyline":"116.37938,39.948316;116.38004,39.948091"},{"tmc_status":"缓行","tmc_distance":"31","tmc_polyline":"116.38004,39.948091;116.3804,39.948059"},{"tmc_status":"缓行","tmc_distance":"77","tmc_polyline":"116.3804,39.948059;116.380662,39.948021;116.380861,39.947973;116.381231,39.947806"},{"tmc_status":"缓行","tmc_distance":"7","tmc_polyline":"116.381231,39.947806;116.381301,39.947775"},{"tmc_status":"缓行","tmc_distance":"16","tmc_polyline":"116.381301,39.947775;116.381456,39.947689"},{"tmc_status":"缓行","tmc_distance":"51","tmc_polyline":"116.381456,39.947689;116.381928,39.947399"},{"tmc_status":"缓行","tmc_distance":"14","tmc_polyline":"116.381928,39.947399;116.382057,39.947318"},{"tmc_status":"缓行","tmc_distance":"83","tmc_polyline":"116.382057,39.947318;116.382615,39.946959;116.382824,39.946846"},{"tmc_status":"缓行","tmc_distance":"43","tmc_polyline":"116.382824,39.946846;116.383264,39.946643"},{"tmc_status":"缓行","tmc_distance":"26","tmc_polyline":"116.383264,39.946643;116.383538,39.946519"},{"tmc_status":"缓行","tmc_distance":"41","tmc_polyline":"116.383538,39.946519;116.383951,39.946331"},{"tmc_status":"缓行","tmc_distance":"42","tmc_polyline":"116.383951,39.946331;116.384042,39.946288;116.384375,39.946128"},{"tmc_status":"缓行","tmc_distance":"42","tmc_polyline":"116.384375,39.946128;116.384798,39.945929"},{"tmc_status":"缓行","tmc_distance":"92","tmc_polyline":"116.384798,39.945929;116.385732,39.945495"},{"tmc_status":"缓行","tmc_distance":"37","tmc_polyline":"116.385732,39.945495;116.386102,39.945318"},{"tmc_status":"缓行","tmc_distance":"17","tmc_polyline":"116.386102,39.945318;116.386279,39.945232"},{"tmc_status":"缓行","tmc_distance":"16","tmc_polyline":"116.386279,39.945232;116.386429,39.945151"},{"tmc_status":"缓行","tmc_distance":"52","tmc_polyline":"116.386429,39.945151;116.386933,39.944883"},{"tmc_status":"缓行","tmc_distance":"12","tmc_polyline":"116.386933,39.944883;116.387051,39.944819"},{"tmc_status":"缓行","tmc_distance":"33","tmc_polyline":"116.387051,39.944819;116.387363,39.944641"},{"tmc_status":"缓行","tmc_distance":"26","tmc_polyline":"116.387363,39.944641;116.387615,39.944502"},{"tmc_status":"缓行","tmc_distance":"82","tmc_polyline":"116.387615,39.944502;116.387904,39.944341;116.388355,39.944035"},{"tmc_status":"缓行","tmc_distance":"20","tmc_polyline":"116.388355,39.944035;116.388537,39.943912"},{"tmc_status":"拥堵","tmc_distance":"99","tmc_polyline":"116.388537,39.943912;116.388865,39.943687;116.38916,39.943461;116.389385,39.94329"},{"tmc_status":"拥堵","tmc_distance":"14","tmc_polyline":"116.389385,39.94329;116.389508,39.943198"},{"tmc_status":"拥堵","tmc_distance":"28","tmc_polyline":"116.389508,39.943198;116.38975,39.943021"},{"tmc_status":"拥堵","tmc_distance":"28","tmc_polyline":"116.38975,39.943021;116.389991,39.94285"},{"tmc_status":"拥堵","tmc_distance":"64","tmc_polyline":"116.389991,39.94285;116.390538,39.942453"},{"tmc_status":"拥堵","tmc_distance":"30","tmc_polyline":"116.390538,39.942453;116.390796,39.94226"},{"tmc_status":"拥堵","tmc_distance":"18","tmc_polyline":"116.390796,39.94226;116.390946,39.942142"},{"tmc_status":"拥堵","tmc_distance":"18","tmc_polyline":"116.390946,39.942142;116.391107,39.942035"},{"tmc_status":"拥堵","tmc_distance":"50","tmc_polyline":"116.391107,39.942035;116.39137,39.94182;116.391525,39.941713"},{"tmc_status":"拥堵","tmc_distance":"53","tmc_polyline":"116.391525,39.941713;116.391965,39.941375"},{"tmc_status":"拥堵","tmc_distance":"8","tmc_polyline":"116.391965,39.941375;116.392035,39.941326"},{"tmc_status":"拥堵","tmc_distance":"42","tmc_polyline":"116.392035,39.941326;116.392233,39.941187;116.392421,39.941085"},{"tmc_status":"拥堵","tmc_distance":"44","tmc_polyline":"116.392421,39.941085;116.392872,39.940892"},{"tmc_status":"拥堵","tmc_distance":"8","tmc_polyline":"116.392872,39.940892;116.392963,39.94086"},{"tmc_status":"拥堵","tmc_distance":"46","tmc_polyline":"116.392963,39.94086;116.393124,39.940822;116.393489,39.940768"},{"tmc_status":"拥堵","tmc_distance":"50","tmc_polyline":"116.393489,39.940768;116.394068,39.940693"},{"tmc_status":"缓行","tmc_distance":"18","tmc_polyline":"116.394068,39.940693;116.394138,39.940666;116.394272,39.94064"},{"tmc_status":"缓行","tmc_distance":"47","tmc_polyline":"116.394272,39.94064;116.39483,39.940613"},{"tmc_status":"缓行","tmc_distance":"19","tmc_polyline":"116.39483,39.940613;116.39505,39.940575"},{"tmc_status":"缓行","tmc_distance":"44","tmc_polyline":"116.39505,39.940575;116.395205,39.940527;116.395495,39.940366"},{"tmc_status":"缓行","tmc_distance":"43","tmc_polyline":"116.395495,39.940366;116.395903,39.940119"}]},{"instruction":"沿地安门外大街向南行驶518米靠左","orientation":"南","road_name":"地安门外大街","step_distance":"518","cost":{"duration":"258","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"1"},"tmcs":[{"tmc_status":"拥堵","tmc_distance":"86","tmc_polyline":"116.395983,39.940039;116.395978,39.939781;116.396015,39.939256"},{"tmc_status":"拥堵","tmc_distance":"93","tmc_polyline":"116.396015,39.939256;116.396048,39.938419"},{"tmc_status":"畅通","tmc_distance":"45","tmc_polyline":"116.396048,39.938419;116.396063,39.938006"},{"tmc_status":"畅通","tmc_distance":"32","tmc_polyline":"116.396063,39.938006;116.39608,39.937711"},{"tmc_status":"畅通","tmc_distance":"24","tmc_polyline":"116.39608,39.937711;116.39609,39.937491"},{"tmc_status":"缓行","tmc_distance":"80","tmc_polyline":"116.39609,39.937491;116.396128,39.936766"},{"tmc_status":"缓行","tmc_distance":"16","tmc_polyline":"116.396128,39.936766;116.396133,39.936616"},{"tmc_status":"缓行","tmc_distance":"40","tmc_polyline":"116.396133,39.936616;116.396165,39.936252"},{"tmc_status":"缓行","tmc_distance":"51","tmc_polyline":"116.396165,39.936252;116.396198,39.935785"},{"tmc_status":"缓行","tmc_distance":"51","tmc_polyline":"116.396198,39.935785;116.396203,39.935324"}]},{"instruction":"沿地安门外大街途径地安门内大街向南行驶764米右转","orientation":"南","road_name":"地安门外大街","step_distance":"764","cost":{"duration":"207","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"2"},"tmcs":[{"tmc_status":"缓行","tmc_distance":"89","tmc_polyline":"116.396203,39.935324;116.396198,39.935302;116.396181,39.935195;116.396208,39.934519"},{"tmc_status":"畅通","tmc_distance":"84","tmc_polyline":"116.396208,39.934519;116.396241,39.933763"},{"tmc_status":"畅通","tmc_distance":"42","tmc_polyline":"116.396241,39.933763;116.396251,39.933484;116.396262,39.933382"},{"tmc_status":"畅通","tmc_distance":"148","tmc_polyline":"116.396262,39.933382;116.396337,39.932105;116.396364,39.932051"},{"tmc_status":"畅通","tmc_distance":"20","tmc_polyline":"116.396364,39.932051;116.396364,39.931869"},{"tmc_status":"畅通","tmc_distance":"125","tmc_polyline":"116.396364,39.931869;116.396407,39.930737"},{"tmc_status":"畅通","tmc_distance":"32","tmc_polyline":"116.396407,39.930737;116.396428,39.930442"},{"tmc_status":"畅通","tmc_distance":"121","tmc_polyline":"116.396428,39.930442;116.396482,39.929348"},{"tmc_status":"畅通","tmc_distance":"103","tmc_polyline":"116.396482,39.929348;116.396525,39.928414"}]},{"instruction":"沿景山后街向西行驶233米左转","orientation":"西","road_name":"景山后街","step_distance":"233","cost":{"duration":"27","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"缓行","tmc_distance":"67","tmc_polyline":"116.396525,39.928414;116.395731,39.928403"},{"tmc_status":"拥堵","tmc_distance":"93","tmc_polyline":"116.395731,39.928403;116.394637,39.928393"},{"tmc_status":"拥堵","tmc_distance":"73","tmc_polyline":"116.394637,39.928393;116.393864,39.928377;116.393784,39.928361"}]},{"instruction":"沿景山西街向南行驶571米右转","orientation":"南","road_name":"景山西街","step_distance":"571","cost":{"duration":"212","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"2"},"tmcs":[{"tmc_status":"拥堵","tmc_distance":"20","tmc_polyline":"116.393784,39.928361;116.393693,39.928307;116.393623,39.928226"},{"tmc_status":"拥堵","tmc_distance":"57","tmc_polyline":"116.393623,39.928226;116.393575,39.928087;116.39358,39.927711"},{"tmc_status":"拥堵","tmc_distance":"6","tmc_polyline":"116.39358,39.927711;116.39358,39.927653"},{"tmc_status":"拥堵","tmc_distance":"54","tmc_polyline":"116.39358,39.927653;116.393617,39.927159"},{"tmc_status":"拥堵","tmc_distance":"11","tmc_polyline":"116.393617,39.927159;116.393617,39.927057"},{"tmc_status":"拥堵","tmc_distance":"69","tmc_polyline":"116.393617,39.927057;116.39366,39.926435"},{"tmc_status":"拥堵","tmc_distance":"88","tmc_polyline":"116.39366,39.926435;116.393682,39.925641"},{"tmc_status":"缓行","tmc_distance":"38","tmc_polyline":"116.393682,39.925641;116.393703,39.925298"},{"tmc_status":"缓行","tmc_distance":"228","tmc_polyline":"116.393703,39.925298;116.393751,39.924316;116.39381,39.923243"}]},{"instruction":"沿景山前街向西行驶291米左转","orientation":"西","road_name":"景山前街","step_distance":"291","cost":{"duration":"211","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"1"},"tmcs":[{"tmc_status":"畅通","tmc_distance":"115","tmc_polyline":"116.39381,39.923243;116.392453,39.923189"},{"tmc_status":"畅通","tmc_distance":"67","tmc_polyline":"116.392453,39.923189;116.391863,39.923163;116.391675,39.923114"},{"tmc_status":"畅通","tmc_distance":"69","tmc_polyline":"116.391675,39.923114;116.391531,39.923066;116.391396,39.92298;116.391064,39.922717"},{"tmc_status":"畅通","tmc_distance":"6","tmc_polyline":"116.391064,39.922717;116.39101,39.922669"},{"tmc_status":"畅通","tmc_distance":"34","tmc_polyline":"116.39101,39.922669;116.390763,39.922422"}]},{"instruction":"沿北长街向南行驶837米左转","orientation":"南","road_name":"北长街","step_distance":"837","cost":{"duration":"112","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"缓行","tmc_distance":"33","tmc_polyline":"116.390849,39.922326;116.390946,39.922154;116.390978,39.922047"},{"tmc_status":"畅通","tmc_distance":"12","tmc_polyline":"116.390978,39.922047;116.39101,39.921934"},{"tmc_status":"畅通","tmc_distance":"27","tmc_polyline":"116.39101,39.921934;116.391026,39.921693"},{"tmc_status":"畅通","tmc_distance":"64","tmc_polyline":"116.391026,39.921693;116.391058,39.921113"},{"tmc_status":"畅通","tmc_distance":"341","tmc_polyline":"116.391058,39.921113;116.39122,39.91804"},{"tmc_status":"缓行","tmc_distance":"256","tmc_polyline":"116.39122,39.91804;116.391348,39.915738"},{"tmc_status":"畅通","tmc_distance":"14","tmc_polyline":"116.391348,39.915738;116.391359,39.915604"},{"tmc_status":"畅通","tmc_distance":"90","tmc_polyline":"116.391359,39.915604;116.391402,39.914789"}]},{"instruction":"沿西华门大街向东行驶171米左转","orientation":"东","road_name":"西华门大街","step_distance":"171","cost":{"duration":"52","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"15","tmc_polyline":"116.391402,39.914789;116.39159,39.914794"},{"tmc_status":"未知","tmc_distance":"83","tmc_polyline":"116.39159,39.914794;116.392561,39.914826"},{"tmc_status":"未知","tmc_distance":"7","tmc_polyline":"116.392561,39.914826;116.392646,39.914831"},{"tmc_status":"未知","tmc_distance":"29","tmc_polyline":"116.392646,39.914831;116.392995,39.914848"},{"tmc_status":"未知","tmc_distance":"37","tmc_polyline":"116.392995,39.914848;116.39343,39.914869"}]},{"instruction":"向北行驶241米右转","orientation":"北","step_distance":"241","cost":{"duration":"42","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"220","tmc_polyline":"116.39343,39.914869;116.393355,39.915105;116.393263,39.915202;116.393258,39.915234;116.393215,39.916666;116.393253,39.916822"},{"tmc_status":"未知","tmc_distance":"21","tmc_polyline":"116.393253,39.916822;116.393285,39.917015"}]},{"instruction":"向东行驶191米到达目的地","orientation":"东","step_distance":"191","cost":{"duration":"61","tolls":"0","toll_distance":"0","toll_road":"","traffic_lights":"0"},"tmcs":[{"tmc_status":"未知","tmc_distance":"176","tmc_polyline":"116.393285,39.917015;116.393789,39.917052;116.395345,39.917079"},{"tmc_status":"未知","tmc_distance":"15","tmc_polyline":"116.395345,39.917079;116.395516,39.917079"}]}]}]}}
+{
+  "status": "1",
+  "info": "OK",
+  "infocode": "10000",
+  "route": {
+    "origin": "116.481075,39.996743",
+    "destination": "116.397463,39.909187",
+    "paths": [
+      {
+        "distance": "16931",
+        "cost": {
+          "duration": "2555",
+          "tolls": "0",
+          "toll_distance": "0",
+          "traffic_lights": "10"
+        },
+        "steps": [
+          {
+            "instruction": "向西北行驶8米向右前方行驶",
+            "orientation": "西北",
+            "step_distance": "8",
+            "cost": {
+              "duration": "6",
+              "tolls": "0",
+              "toll_distance": "0",
+              "toll_road": "",
+              "traffic_lights": "0"
+            },
+            "tmcs": [
+              {
+                "tmc_status": "未知",
+                "tmc_distance": "8",
+                "tmc_polyline": "116.480895,39.996579;116.480827,39.996623"
+              }
+            ],
+            "polyline": "116.480895,39.996579;116.480827,39.996623"
+          },
+          {
+            "instruction": "向北行驶75米右转",
+            "orientation": "北",
+            "step_distance": "75",
+            "cost": {
+              "duration": "30",
+              "tolls": "0",
+              "toll_distance": "0",
+              "toll_road": "",
+              "traffic_lights": "0"
+            },
+            "tmcs": [
+              {
+                "tmc_status": "未知",
+                "tmc_distance": "75",
+                "tmc_polyline": "116.480827,39.996623;116.480714,39.996703;116.480676,39.996811;116.480639,39.997009;116.480644,39.99725"
+              }
+            ],
+            "polyline": "116.480827,39.996623;116.480714,39.996703;116.480676,39.996811;116.480639,39.997009;116.480644,39.99725"
+          },
+          {
+            "instruction": "向东行驶22米左转进入右侧道路",
+            "orientation": "东",
+            "step_distance": "22",
+            "cost": {
+              "duration": "13",
+              "tolls": "0",
+              "toll_distance": "0",
+              "toll_road": "",
+              "traffic_lights": "0"
+            },
+            "tmcs": [
+              {
+                "tmc_status": "未知",
+                "tmc_distance": "22",
+                "tmc_polyline": "116.480644,39.99725;116.4808,39.997208;116.480886,39.997165"
+              }
+            ],
+            "polyline": "116.480644,39.99725;116.4808,39.997208;116.480886,39.997165"
+          },
+          {
+            "instruction": "向东行驶212米左转",
+            "orientation": "东",
+            "step_distance": "212",
+            "cost": {
+              "duration": "46",
+              "tolls": "0",
+              "toll_distance": "0",
+              "toll_road": "",
+              "traffic_lights": "0"
+            },
+            "tmcs": [
+              {
+                "tmc_status": "未知",
+                "tmc_distance": "43",
+                "tmc_polyline": "116.480886,39.997165;116.481057,39.997395;116.481191,39.997465"
+              },
+              {
+                "tmc_status": "未知",
+                "tmc_distance": "46",
+                "tmc_polyline": "116.481191,39.997465;116.481283,39.997497;116.481444,39.997508;116.48154,39.997503;116.481712,39.99747"
+              },
+              {
+                "tmc_status": "未知",
+                "tmc_distance": "5",
+                "tmc_polyline": "116.481712,39.99747;116.481776,39.997449"
+              },
+              {
+                "tmc_status": "未知",
+                "tmc_distance": "39",
+                "tmc_polyline": "116.481776,39.997449;116.482087,39.997342;116.482184,39.997293"
+              },
+              {
+                "tmc_status": "未知",
+                "tmc_distance": "79",
+                "tmc_polyline": "116.482184,39.997293;116.48242,39.99717;116.482785,39.996768"
+              }
+            ],
+            "polyline": "116.480886,39.997165;116.481057,39.997395;116.481191,39.997465;116.481283,39.997497;116.481444,39.997508;116.48154,39.997503;116.481712,39.99747;116.481776,39.997449;116.482087,39.997342;116.482184,39.997293;116.48242,39.99717;116.482785,39.996768"
+          },
+          {
+            "instruction": "向东行驶14米右转进入主路",
+            "orientation": "东",
+            "step_distance": "14",
+            "cost": {
+              "duration": "14",
+              "tolls": "0",
+              "toll_distance": "0",
+              "toll_road": "",
+              "traffic_lights": "0"
+            },
+            "tmcs": [
+              {
+                "tmc_status": "未知",
+                "tmc_distance": "14",
+                "tmc_polyline": "116.482785,39.996768;116.482935,39.996821"
+              }
+            ],
+            "polyline": "116.482785,39.996768;116.482935,39.996821"
+          },
+          {
+            "instruction": "沿阜通东大街向南行驶507米左转",
+            "orientation": "南",
+            "road_name": "阜通东大街",
+            "step_distance": "507",
+            "cost": {
+              "duration": "206",
+              "tolls": "0",
+              "toll_distance": "0",
+              "toll_road": "",
+              "traffic_lights": "2"
+            },
+            "tmcs": [
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "152",
+                "tmc_polyline": "116.483042,39.996864;116.483144,39.996741;116.483402,39.996301;116.483536,39.996049;116.483611,39.995872;116.483686,39.995588"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "45",
+                "tmc_polyline": "116.483686,39.995588;116.483718,39.995437;116.483745,39.99519"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "16",
+                "tmc_polyline": "116.483745,39.99519;116.483761,39.99504"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "34",
+                "tmc_polyline": "116.483761,39.99504;116.483756,39.994735"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "52",
+                "tmc_polyline": "116.483756,39.994735;116.483718,39.994418;116.483691,39.994268"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "13",
+                "tmc_polyline": "116.483691,39.994268;116.483659,39.994145"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "38",
+                "tmc_polyline": "116.483659,39.994145;116.483552,39.993806"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "157",
+                "tmc_polyline": "116.483552,39.993806;116.483445,39.99357;116.483257,39.993238;116.482999,39.992905;116.482672,39.992573"
+              }
+            ],
+            "polyline": "116.483042,39.996864;116.483144,39.996741;116.483402,39.996301;116.483536,39.996049;116.483611,39.995872;116.483686,39.995588;116.483718,39.995437;116.483745,39.99519;116.483761,39.99504;116.483756,39.994735;116.483718,39.994418;116.483691,39.994268;116.483659,39.994145;116.483552,39.993806;116.483445,39.99357;116.483257,39.993238;116.482999,39.992905;116.482672,39.992573"
+          },
+          {
+            "instruction": "沿望京街向东南行驶555米左转",
+            "orientation": "东南",
+            "road_name": "望京街",
+            "step_distance": "555",
+            "cost": {
+              "duration": "225",
+              "tolls": "0",
+              "toll_distance": "0",
+              "toll_road": "",
+              "traffic_lights": "3"
+            },
+            "tmcs": [
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "210",
+                "tmc_polyline": "116.482715,39.992449;116.483139,39.992186;116.483745,39.991773;116.484582,39.99121"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "46",
+                "tmc_polyline": "116.484582,39.99121;116.484995,39.990947"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "12",
+                "tmc_polyline": "116.484995,39.990947;116.485108,39.990872"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "11",
+                "tmc_polyline": "116.485108,39.990872;116.485215,39.990808"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "58",
+                "tmc_polyline": "116.485215,39.990808;116.485735,39.990465"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "5",
+                "tmc_polyline": "116.485735,39.990465;116.485783,39.990432"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "30",
+                "tmc_polyline": "116.485783,39.990432;116.486052,39.99025"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "55",
+                "tmc_polyline": "116.486052,39.99025;116.486073,39.990234;116.486352,39.990041;116.48654,39.989912"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "128",
+                "tmc_polyline": "116.48654,39.989912;116.487656,39.989145"
+              }
+            ],
+            "polyline": "116.482715,39.992449;116.483139,39.992186;116.483745,39.991773;116.484582,39.99121;116.484995,39.990947;116.485108,39.990872;116.485215,39.990808;116.485735,39.990465;116.485783,39.990432;116.486052,39.99025;116.486073,39.990234;116.486352,39.990041;116.48654,39.989912;116.487656,39.989145"
+          },
+          {
+            "instruction": "沿京密路向东北行驶337米向右前方行驶",
+            "orientation": "东北",
+            "road_name": "京密路",
+            "step_distance": "337",
+            "cost": {
+              "duration": "34",
+              "tolls": "0",
+              "toll_distance": "0",
+              "toll_road": "",
+              "traffic_lights": "0"
+            },
+            "tmcs": [
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "19",
+                "tmc_polyline": "116.488326,39.989263;116.488476,39.989397"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "22",
+                "tmc_polyline": "116.488476,39.989397;116.488648,39.989553"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "159",
+                "tmc_polyline": "116.488648,39.989553;116.489383,39.990234;116.489839,39.990658"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "137",
+                "tmc_polyline": "116.489839,39.990658;116.490869,39.991607"
+              }
+            ],
+            "polyline": "116.488326,39.989263;116.488476,39.989397;116.488648,39.989553;116.489383,39.990234;116.489839,39.990658;116.490869,39.991607"
+          },
+          {
+            "instruction": "沿S12机场高速入口途径S12机场高速、左家庄桥、香河园桥向西南行驶7.0千米向右前方行驶进入匝道",
+            "orientation": "西南",
+            "road_name": "S12机场高速入口",
+            "step_distance": "6997",
+            "cost": {
+              "duration": "553",
+              "tolls": "0",
+              "toll_distance": "0",
+              "toll_road": "",
+              "traffic_lights": "0"
+            },
+            "tmcs": [
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "18",
+                "tmc_polyline": "116.490869,39.991607;116.491046,39.991698"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "75",
+                "tmc_polyline": "116.491046,39.991698;116.491159,39.991741;116.491276,39.991752;116.491352,39.991736;116.491411,39.991693;116.491464,39.991628;116.491486,39.991586;116.491496,39.99151;116.491486,39.991333"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "543",
+                "tmc_polyline": "116.491486,39.991333;116.490263,39.990234;116.490064,39.990057;116.487918,39.988126;116.487355,39.987616"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "241",
+                "tmc_polyline": "116.487355,39.987616;116.485537,39.985953"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "794",
+                "tmc_polyline": "116.485537,39.985953;116.484453,39.984971;116.481401,39.982198;116.479518,39.980503"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "657",
+                "tmc_polyline": "116.479518,39.980503;116.479137,39.980159;116.478128,39.979247;116.47705,39.978271;116.476621,39.977885;116.474523,39.975996"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "576",
+                "tmc_polyline": "116.474523,39.975996;116.472603,39.974248;116.470409,39.972279;116.470146,39.972048"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "170",
+                "tmc_polyline": "116.470146,39.972048;116.468853,39.970874"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "412",
+                "tmc_polyline": "116.468853,39.970874;116.468483,39.970546;116.466911,39.969136;116.465935,39.968261;116.465705,39.968052"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "962",
+                "tmc_polyline": "116.465705,39.968052;116.46173,39.964511;116.46056,39.963433;116.458361,39.961475"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "176",
+                "tmc_polyline": "116.458361,39.961475;116.457014,39.960268"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "121",
+                "tmc_polyline": "116.457014,39.960268;116.456102,39.959426"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "173",
+                "tmc_polyline": "116.456102,39.959426;116.455078,39.958503;116.454788,39.95824"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "107",
+                "tmc_polyline": "116.454788,39.95824;116.453972,39.9575"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "67",
+                "tmc_polyline": "116.453972,39.9575;116.453726,39.957275;116.453463,39.957033"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "222",
+                "tmc_polyline": "116.453463,39.957033;116.451778,39.95551"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "271",
+                "tmc_polyline": "116.451778,39.95551;116.449735,39.953643"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "97",
+                "tmc_polyline": "116.449735,39.953643;116.449,39.952967"
+              },
+              {
+                "tmc_status": "缓行",
+                "tmc_distance": "148",
+                "tmc_polyline": "116.449,39.952967;116.447878,39.951953"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "241",
+                "tmc_polyline": "116.447878,39.951953;116.447369,39.951492;116.446489,39.950693;116.446017,39.950317"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "167",
+                "tmc_polyline": "116.446017,39.950317;116.445781,39.950178;116.445534,39.950054;116.445223,39.949931;116.44489,39.949824;116.444676,39.949775;116.444258,39.949711"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "172",
+                "tmc_polyline": "116.444258,39.949711;116.443973,39.949684;116.443437,39.949673;116.442246,39.949663"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "212",
+                "tmc_polyline": "116.442246,39.949663;116.439762,39.949646"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "10",
+                "tmc_polyline": "116.439762,39.949646;116.439644,39.949646"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "15",
+                "tmc_polyline": "116.439644,39.949646;116.439462,39.949641"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "16",
+                "tmc_polyline": "116.439462,39.949641;116.439269,39.949641"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "211",
+                "tmc_polyline": "116.439269,39.949641;116.436796,39.949636"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "123",
+                "tmc_polyline": "116.436796,39.949636;116.435358,39.949598"
+              }
+            ],
+            "polyline": "116.490869,39.991607;116.491046,39.991698;116.491159,39.991741;116.491276,39.991752;116.491352,39.991736;116.491411,39.991693;116.491464,39.991628;116.491486,39.991586;116.491496,39.99151;116.491486,39.991333;116.490263,39.990234;116.490064,39.990057;116.487918,39.988126;116.487355,39.987616;116.485537,39.985953;116.484453,39.984971;116.481401,39.982198;116.479518,39.980503;116.479137,39.980159;116.478128,39.979247;116.47705,39.978271;116.476621,39.977885;116.474523,39.975996;116.472603,39.974248;116.470409,39.972279;116.470146,39.972048;116.468853,39.970874;116.468483,39.970546;116.466911,39.969136;116.465935,39.968261;116.465705,39.968052;116.46173,39.964511;116.46056,39.963433;116.458361,39.961475;116.457014,39.960268;116.456102,39.959426;116.455078,39.958503;116.454788,39.95824;116.453972,39.9575;116.453726,39.957275;116.453463,39.957033;116.451778,39.95551;116.449735,39.953643;116.449,39.952967;116.447878,39.951953;116.447369,39.951492;116.446489,39.950693;116.446017,39.950317;116.445781,39.950178;116.445534,39.950054;116.445223,39.949931;116.44489,39.949824;116.444676,39.949775;116.444258,39.949711;116.443973,39.949684;116.443437,39.949673;116.442246,39.949663;116.439762,39.949646;116.439644,39.949646;116.439462,39.949641;116.439269,39.949641;116.436796,39.949636;116.435358,39.949598"
+          },
+          {
+            "instruction": "沿东直门北桥向西南行驶808米向左前方行驶进入主路",
+            "orientation": "西南",
+            "road_name": "东直门北桥",
+            "step_distance": "808",
+            "cost": {
+              "duration": "77",
+              "tolls": "0",
+              "toll_distance": "0",
+              "toll_road": "",
+              "traffic_lights": "0"
+            },
+            "tmcs": [
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "243",
+                "tmc_polyline": "116.435358,39.949598;116.434988,39.949663;116.434736,39.949738;116.4345,39.949824;116.43428,39.949958;116.434119,39.950065;116.433872,39.950215;116.433754,39.950269;116.433647,39.950312;116.433475,39.950344;116.433325,39.950355;116.433201,39.950344;116.433105,39.950317;116.433083,39.950312;116.433003,39.950274;116.432847,39.950178"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "388",
+                "tmc_polyline": "116.432847,39.950178;116.432713,39.950049;116.432617,39.949904;116.432563,39.949797;116.432536,39.9497;116.43252,39.949604;116.43252,39.949513;116.432531,39.949405;116.432568,39.949255;116.432622,39.949131;116.432692,39.94903;116.43281,39.94889;116.432955,39.948756;116.433105,39.948585;116.43326,39.94837;116.433373,39.948128;116.433421,39.947973;116.433491,39.947705;116.433539,39.947458;116.433566,39.947184;116.433571,39.946932"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "177",
+                "tmc_polyline": "116.433571,39.946932;116.43355,39.946288;116.433523,39.945328"
+              }
+            ],
+            "polyline": "116.435358,39.949598;116.434988,39.949663;116.434736,39.949738;116.4345,39.949824;116.43428,39.949958;116.434119,39.950065;116.433872,39.950215;116.433754,39.950269;116.433647,39.950312;116.433475,39.950344;116.433325,39.950355;116.433201,39.950344;116.433105,39.950317;116.433083,39.950312;116.433003,39.950274;116.432847,39.950178;116.432713,39.950049;116.432617,39.949904;116.432563,39.949797;116.432536,39.9497;116.43252,39.949604;116.43252,39.949513;116.432531,39.949405;116.432568,39.949255;116.432622,39.949131;116.432692,39.94903;116.43281,39.94889;116.432955,39.948756;116.433105,39.948585;116.43326,39.94837;116.433373,39.948128;116.433421,39.947973;116.433491,39.947705;116.433539,39.947458;116.433566,39.947184;116.433571,39.946932;116.43355,39.946288;116.433523,39.945328"
+          },
+          {
+            "instruction": "沿东直门北桥途径东二环向南行驶3.8千米向右前方行驶进入匝道",
+            "orientation": "南",
+            "road_name": "东直门北桥",
+            "step_distance": "3800",
+            "cost": {
+              "duration": "633",
+              "tolls": "0",
+              "toll_distance": "0",
+              "toll_road": "",
+              "traffic_lights": "0"
+            },
+            "tmcs": [
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "47",
+                "tmc_polyline": "116.433523,39.945328;116.433652,39.944921"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "93",
+                "tmc_polyline": "116.433652,39.944921;116.433636,39.944078"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "38",
+                "tmc_polyline": "116.433636,39.944078;116.433631,39.94373"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "615",
+                "tmc_polyline": "116.433631,39.94373;116.433824,39.938188"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "81",
+                "tmc_polyline": "116.433824,39.938188;116.433861,39.937453"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "132",
+                "tmc_polyline": "116.433861,39.937453;116.43392,39.936257"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "47",
+                "tmc_polyline": "116.43392,39.936257;116.433926,39.935828"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "487",
+                "tmc_polyline": "116.433926,39.935828;116.433952,39.935302;116.434076,39.932931;116.43414,39.931445"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "34",
+                "tmc_polyline": "116.43414,39.931445;116.434146,39.931134"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "6",
+                "tmc_polyline": "116.434146,39.931134;116.434151,39.93107"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "41",
+                "tmc_polyline": "116.434151,39.93107;116.434172,39.9307"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "45",
+                "tmc_polyline": "116.434172,39.9307;116.434183,39.930292"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "84",
+                "tmc_polyline": "116.434183,39.930292;116.434221,39.929535"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "82",
+                "tmc_polyline": "116.434221,39.929535;116.434242,39.928795"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "54",
+                "tmc_polyline": "116.434242,39.928795;116.434269,39.928301"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "153",
+                "tmc_polyline": "116.434269,39.928301;116.434328,39.926918"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "508",
+                "tmc_polyline": "116.434328,39.926918;116.434441,39.924316;116.434526,39.922342"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "76",
+                "tmc_polyline": "116.434526,39.922342;116.434559,39.921655"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "62",
+                "tmc_polyline": "116.434559,39.921655;116.434575,39.921092"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "345",
+                "tmc_polyline": "116.434575,39.921092;116.43465,39.919708;116.43472,39.91798"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "45",
+                "tmc_polyline": "116.43472,39.91798;116.434736,39.917573"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "178",
+                "tmc_polyline": "116.434736,39.917573;116.434805,39.915969"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "89",
+                "tmc_polyline": "116.434805,39.915969;116.434843,39.915159"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "127",
+                "tmc_polyline": "116.434843,39.915159;116.43488,39.914467;116.434929,39.914011"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "56",
+                "tmc_polyline": "116.434929,39.914011;116.434998,39.913506"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "51",
+                "tmc_polyline": "116.434998,39.913506;116.435036,39.91333;116.435095,39.913051"
+              },
+              {
+                "tmc_status": "拥堵",
+                "tmc_distance": "224",
+                "tmc_polyline": "116.435095,39.913051;116.43554,39.911055"
+              }
+            ],
+            "polyline": "116.433523,39.945328;116.433652,39.944921;116.433636,39.944078;116.433631,39.94373;116.433824,39.938188;116.433861,39.937453;116.43392,39.936257;116.433926,39.935828;116.433952,39.935302;116.434076,39.932931;116.43414,39.931445;116.434146,39.931134;116.434151,39.93107;116.434172,39.9307;116.434183,39.930292;116.434221,39.929535;116.434242,39.928795;116.434269,39.928301;116.434328,39.926918;116.434441,39.924316;116.434526,39.922342;116.434559,39.921655;116.434575,39.921092;116.43465,39.919708;116.43472,39.91798;116.434736,39.917573;116.434805,39.915969;116.434843,39.915159;116.43488,39.914467;116.434929,39.914011;116.434998,39.913506;116.435036,39.91333;116.435095,39.913051;116.43554,39.911055"
+          },
+          {
+            "instruction": "沿建国门桥向南行驶248米右转",
+            "orientation": "南",
+            "road_name": "建国门桥",
+            "step_distance": "248",
+            "cost": {
+              "duration": "24",
+              "tolls": "0",
+              "toll_distance": "0",
+              "toll_road": "",
+              "traffic_lights": "0"
+            },
+            "tmcs": [
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "143",
+                "tmc_polyline": "116.43554,39.911055;116.435465,39.910706;116.435433,39.910604;116.435208,39.910218;116.435154,39.910105;116.435106,39.909939;116.43509,39.909821"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "105",
+                "tmc_polyline": "116.43509,39.909821;116.435074,39.909585;116.435084,39.909371;116.435106,39.908872"
+              }
+            ],
+            "polyline": "116.43554,39.911055;116.435465,39.910706;116.435433,39.910604;116.435208,39.910218;116.435154,39.910105;116.435106,39.909939;116.43509,39.909821;116.435074,39.909585;116.435084,39.909371;116.435106,39.908872"
+          },
+          {
+            "instruction": "沿建国门桥途径建国门内大街、东长安街向西行驶2.7千米向右前方行驶",
+            "orientation": "西",
+            "road_name": "建国门桥",
+            "step_distance": "2715",
+            "cost": {
+              "duration": "617",
+              "tolls": "0",
+              "toll_distance": "0",
+              "toll_road": "",
+              "traffic_lights": "5"
+            },
+            "tmcs": [
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "31",
+                "tmc_polyline": "116.435106,39.908872;116.435068,39.908775;116.435036,39.908732;116.434896,39.908646"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "19",
+                "tmc_polyline": "116.434896,39.908646;116.434671,39.908641"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "213",
+                "tmc_polyline": "116.434671,39.908641;116.433105,39.90862;116.432182,39.908603"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "114",
+                "tmc_polyline": "116.432182,39.908603;116.430841,39.908576"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "28",
+                "tmc_polyline": "116.430841,39.908576;116.430514,39.908571"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "14",
+                "tmc_polyline": "116.430514,39.908571;116.430337,39.908571"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "24",
+                "tmc_polyline": "116.430337,39.908571;116.430053,39.908571"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "57",
+                "tmc_polyline": "116.430053,39.908571;116.429446,39.908566;116.429376,39.908566"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "63",
+                "tmc_polyline": "116.429376,39.908566;116.428631,39.908555"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "46",
+                "tmc_polyline": "116.428631,39.908555;116.428089,39.908545"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "14",
+                "tmc_polyline": "116.428089,39.908545;116.427918,39.908545"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "50",
+                "tmc_polyline": "116.427918,39.908545;116.427322,39.908534"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "30",
+                "tmc_polyline": "116.427322,39.908534;116.427134,39.908528;116.426973,39.908528"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "42",
+                "tmc_polyline": "116.426973,39.908528;116.426475,39.908518"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "47",
+                "tmc_polyline": "116.426475,39.908518;116.425916,39.908507"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "53",
+                "tmc_polyline": "116.425916,39.908507;116.425294,39.908491"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "20",
+                "tmc_polyline": "116.425294,39.908491;116.425053,39.908485"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "54",
+                "tmc_polyline": "116.425053,39.908485;116.424415,39.908475"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "22",
+                "tmc_polyline": "116.424415,39.908475;116.424146,39.908469"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "50",
+                "tmc_polyline": "116.424146,39.908469;116.423561,39.908459"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "17",
+                "tmc_polyline": "116.423561,39.908459;116.423428,39.908453;116.423358,39.908453"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "39",
+                "tmc_polyline": "116.423358,39.908453;116.422896,39.908448"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "47",
+                "tmc_polyline": "116.422896,39.908448;116.422349,39.908437"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "56",
+                "tmc_polyline": "116.422349,39.908437;116.421684,39.908421"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "40",
+                "tmc_polyline": "116.421684,39.908421;116.421212,39.908405"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "15",
+                "tmc_polyline": "116.421212,39.908405;116.421035,39.908405"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "17",
+                "tmc_polyline": "116.421035,39.908405;116.420836,39.9084"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "122",
+                "tmc_polyline": "116.420836,39.9084;116.419399,39.908373"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "24",
+                "tmc_polyline": "116.419399,39.908373;116.419115,39.908367"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "16",
+                "tmc_polyline": "116.419115,39.908367;116.418921,39.908362"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "87",
+                "tmc_polyline": "116.418921,39.908362;116.418111,39.908346;116.417902,39.908335"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "55",
+                "tmc_polyline": "116.417902,39.908335;116.417253,39.908314"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "24",
+                "tmc_polyline": "116.417253,39.908314;116.416963,39.908308"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "112",
+                "tmc_polyline": "116.416963,39.908308;116.415649,39.908265"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "47",
+                "tmc_polyline": "116.415649,39.908265;116.415091,39.908249"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "36",
+                "tmc_polyline": "116.415091,39.908249;116.414662,39.908239"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "14",
+                "tmc_polyline": "116.414662,39.908239;116.41449,39.908233"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "94",
+                "tmc_polyline": "116.41449,39.908233;116.413385,39.908201"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "93",
+                "tmc_polyline": "116.413385,39.908201;116.412291,39.908169"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "22",
+                "tmc_polyline": "116.412291,39.908169;116.412028,39.908163"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "49",
+                "tmc_polyline": "116.412028,39.908163;116.411567,39.908153;116.411454,39.908147"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "175",
+                "tmc_polyline": "116.411454,39.908147;116.411132,39.908137;116.4094,39.908078"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "10",
+                "tmc_polyline": "116.4094,39.908078;116.409271,39.908072"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "48",
+                "tmc_polyline": "116.409271,39.908072;116.408708,39.908051"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "54",
+                "tmc_polyline": "116.408708,39.908051;116.408273,39.90803;116.408069,39.908024"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "47",
+                "tmc_polyline": "116.408069,39.908024;116.407511,39.908013"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "76",
+                "tmc_polyline": "116.407511,39.908013;116.406744,39.908003;116.406615,39.908003"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "38",
+                "tmc_polyline": "116.406615,39.908003;116.406165,39.907986"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "43",
+                "tmc_polyline": "116.406165,39.907986;116.405655,39.90797"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "63",
+                "tmc_polyline": "116.405655,39.90797;116.40491,39.907949"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "9",
+                "tmc_polyline": "116.40491,39.907949;116.404802,39.907944"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "62",
+                "tmc_polyline": "116.404802,39.907944;116.404067,39.907922"
+              },
+              {
+                "tmc_status": "畅通",
+                "tmc_distance": "73",
+                "tmc_polyline": "116.404067,39.907922;116.403204,39.907895"
+              }
+            ],
+            "polyline": "116.435106,39.908872;116.435068,39.908775;116.435036,39.908732;116.434896,39.908646;116.434671,39.908641;116.433105,39.90862;116.432182,39.908603;116.430841,39.908576;116.430514,39.908571;116.430337,39.908571;116.430053,39.908571;116.429446,39.908566;116.429376,39.908566;116.428631,39.908555;116.428089,39.908545;116.427918,39.908545;116.427322,39.908534;116.427134,39.908528;116.426973,39.908528;116.426475,39.908518;116.425916,39.908507;116.425294,39.908491;116.425053,39.908485;116.424415,39.908475;116.424146,39.908469;116.423561,39.908459;116.423428,39.908453;116.423358,39.908453;116.422896,39.908448;116.422349,39.908437;116.421684,39.908421;116.421212,39.908405;116.421035,39.908405;116.420836,39.9084;116.419399,39.908373;116.419115,39.908367;116.418921,39.908362;116.418111,39.908346;116.417902,39.908335;116.417253,39.908314;116.416963,39.908308;116.415649,39.908265;116.415091,39.908249;116.414662,39.908239;116.41449,39.908233;116.413385,39.908201;116.412291,39.908169;116.412028,39.908163;116.411567,39.908153;116.411454,39.908147;116.411132,39.908137;116.4094,39.908078;116.409271,39.908072;116.408708,39.908051;116.408273,39.90803;116.408069,39.908024;116.407511,39.908013;116.406744,39.908003;116.406615,39.908003;116.406165,39.907986;116.405655,39.90797;116.40491,39.907949;116.404802,39.907944;116.404067,39.907922;116.403204,39.907895"
+          },
+          {
+            "instruction": "向西行驶496米右转",
+            "orientation": "西",
+            "step_distance": "496",
+            "cost": {
+              "duration": "55",
+              "tolls": "0",
+              "toll_distance": "0",
+              "toll_road": "",
+              "traffic_lights": "0"
+            },
+            "tmcs": [
+              {
+                "tmc_status": "未知",
+                "tmc_distance": "86",
+                "tmc_polyline": "116.403204,39.907895;116.402957,39.908115;116.402329,39.908105"
+              },
+              {
+                "tmc_status": "未知",
+                "tmc_distance": "8",
+                "tmc_polyline": "116.402329,39.908105;116.402227,39.908105"
+              },
+              {
+                "tmc_status": "未知",
+                "tmc_distance": "29",
+                "tmc_polyline": "116.402227,39.908105;116.401879,39.908094"
+              },
+              {
+                "tmc_status": "未知",
+                "tmc_distance": "124",
+                "tmc_polyline": "116.401879,39.908094;116.400425,39.908051"
+              },
+              {
+                "tmc_status": "未知",
+                "tmc_distance": "46",
+                "tmc_polyline": "116.400425,39.908051;116.399883,39.90803"
+              },
+              {
+                "tmc_status": "未知",
+                "tmc_distance": "45",
+                "tmc_polyline": "116.399883,39.90803;116.399346,39.908013"
+              },
+              {
+                "tmc_status": "未知",
+                "tmc_distance": "158",
+                "tmc_polyline": "116.399346,39.908013;116.397496,39.907954"
+              }
+            ],
+            "polyline": "116.403204,39.907895;116.402957,39.908115;116.402329,39.908105;116.402227,39.908105;116.401879,39.908094;116.400425,39.908051;116.399883,39.90803;116.399346,39.908013;116.397496,39.907954"
+          },
+          {
+            "instruction": "向北行驶137米到达目的地",
+            "orientation": "北",
+            "step_distance": "137",
+            "cost": {
+              "duration": "22",
+              "tolls": "0",
+              "toll_distance": "0",
+              "toll_road": "",
+              "traffic_lights": "0"
+            },
+            "tmcs": [
+              {
+                "tmc_status": "未知",
+                "tmc_distance": "15",
+                "tmc_polyline": "116.397496,39.907954;116.39749,39.908088"
+              },
+              {
+                "tmc_status": "未知",
+                "tmc_distance": "122",
+                "tmc_polyline": "116.39749,39.908088;116.397439,39.909186"
+              }
+            ],
+            "polyline": "116.397496,39.907954;116.39749,39.908088;116.397439,39.909186"
+          }
+        ]
+      }
+    ]
+  }
+}

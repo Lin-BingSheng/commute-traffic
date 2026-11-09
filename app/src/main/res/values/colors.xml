@@ -9,6 +9,9 @@
     <!-- 详情页紧凑列表的条目分隔线（推荐高亮底色 card_recommended 已随「推荐」标识一起删除） -->
     <color name="divider">#E0E0E0</color>
 
+    <!-- 行程单里「已填写的名称」正文色（浅色主题固定，见 themes.xml 的说明） -->
+    <color name="text_primary">#1F1F1F</color>
+
     <!-- 地图选点页：底部候选行「已选中」的底色（与主页 TonalButton 的 colorSecondaryContainer 同一档次） -->
     <color name="map_candidate_selected">#E3EDFB</color>
 

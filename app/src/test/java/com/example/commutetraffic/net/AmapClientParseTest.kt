@@ -154,6 +154,43 @@ class AmapClientParseTest {
     }
 
     @Test
+    fun parseAmapV5_polylineSegments_prefersTmcPolyline_thenFallsBackToStep() {
+        // 折线优先按 tmc 粒度（实测真实响应里 tmc_polyline 与 tmc_status 成对返回，
+        // 路况段与坐标天然一一对应，不需要按距离插值）：
+        // - 每个 tmc 一条 PolylineSegment，状态就是它自己的 tmc_status；
+        // - 某 step 的 tmc 全都缺 tmc_polyline 时，退回 step.polyline + 该 step 最堵状态；
+        // - 两者都没有 -> 丢弃。
+        val route = Route("r1", "走环线", 0, "家", "公司")
+        val json = """
+            {"status":"1","route":{"paths":[{"distance":"5000","cost":{"duration":"600"},
+              "steps":[
+                {"road_name":"A","polyline":"116.10,39.10;116.19,39.19",
+                  "tmcs":[
+                    {"tmc_status":"畅通","tmc_distance":"100","tmc_polyline":"116.100,39.100;116.101,39.101"},
+                    {"tmc_status":"严重拥堵","tmc_distance":"200","tmc_polyline":"116.101,39.101;116.102,39.102"},
+                    {"tmc_status":"拥堵","tmc_distance":"100","tmc_polyline":"116.102,39.102;116.103,39.103"}]},
+                {"road_name":"B","polyline":"116.12,39.12;116.13,39.13",
+                  "tmcs":[{"tmc_status":"缓行","tmc_distance":"100"},{"tmc_status":"拥堵","tmc_distance":"100"}]},
+                {"road_name":"C","tmcs":[]}
+              ]}]}}
+        """.trimIndent()
+        val rt = AmapClient.parseAmapV5(JSONObject(json), route)
+
+        // A 出 3 段（tmc 粒度，各按自己的状态）+ B 出 1 段（step 兜底）
+        assertEquals(4, rt.polylineSegments.size)
+        assertEquals("畅通", rt.polylineSegments[0].status)
+        assertEquals(listOf("116.100,39.100", "116.101,39.101"), rt.polylineSegments[0].points)
+        assertEquals("严重拥堵", rt.polylineSegments[1].status)
+        assertEquals("拥堵", rt.polylineSegments[2].status)
+        // B 的 tmc 都没有 tmc_polyline -> 回退 step.polyline，状态取该 step 最堵（拥堵 > 缓行）
+        assertEquals("拥堵", rt.polylineSegments[3].status)
+        assertEquals(listOf("116.12,39.12", "116.13,39.13"), rt.polylineSegments[3].points)
+
+        // tmc 统计不受折线粒度影响：A 3 段 + B 2 段 = 5 段
+        assertEquals(5, rt.segments.size)
+    }
+
+    @Test
     fun parseAmapV5_noPaths_returnsError() {
         val route = Route("r1", "走环线", 0, "家", "公司")
         val rt = AmapClient.parseAmapV5(JSONObject("{\"status\":\"1\",\"route\":{}}"), route)
