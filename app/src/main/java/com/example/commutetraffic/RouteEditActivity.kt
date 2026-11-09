@@ -494,6 +494,11 @@ class RouteEditActivity : AppCompatActivity() {
             }
         }
 
+        Toast.makeText(
+            this,
+            "DBG redraw: segs=${result?.polylineSegments?.size ?: -1} pts=${boundsPoints.size}",
+            Toast.LENGTH_SHORT
+        ).show()
         fitBounds(boundsPoints)
     }
 
