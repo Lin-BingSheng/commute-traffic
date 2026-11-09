@@ -406,11 +406,12 @@ degraded 默认 false
 >
 > 因此本模块的判据是：**坐标只能来自用户从 POI 下拉列表的选定**，不允许用文字直接 geocode 得到坐标。
 
-### 12.1 三个接口
+### 12.1 四个接口
 
 | 用途 | 请求 | 返回 |
 |---|---|---|
 | POI 搜索（核心） | `GET v3/place/text?key=&keywords=&offset=10&page=1[&city=&citylimit=true]` | JSON，`pois[]` |
+| 周边搜索（地图选点） | `GET v3/place/around?key=&location={lon,lat}&radius=500&offset=8&page=1` | JSON，`pois[]`（**与 `place/text` 同构**） |
 | 逆地理（选中后确认显示） | `GET v3/geocode/regeo?key=&location={lon,lat}` | JSON，`regeocode.formatted_address` |
 | 静态地图（按需视觉确认） | `GET v3/staticmap?key=&location={lon,lat}&zoom=16&size=400*300&markers=mid,,A:{lon,lat}` | **`image/png`（约 30KB，不是 JSON）** |
 
@@ -492,6 +493,51 @@ head      = region 非空 ? region : poi.address.trim()
 
 > fixture 目前是**构造**的（不含任何 Key）。团队拿到真实脱敏响应后可替换
 > `sample/amap_poi_zhongguancun.json`；断言只依赖上述语义，不依赖 `id` / `adcode` 细节。
+
+### 12.7 地图选点（MapView + `v3/place/around`）
+
+需求背景：POI 候选只能当「参考位置」，用户要能把点**在地图上挪准**再带回编辑页。
+
+**两把 Key，不能混用**：
+
+| 偏好键 | 服务平台 | 用途 |
+|---|---|---|
+| `amap_web_key` | Web 服务 | HTTP 接口：`place/text`、`place/around`、`regeo`、`driving`、`staticmap` |
+| `amap_android_key` | Android 平台（绑定 Package name + SHA1） | 地图 SDK 渲染：`MapsInitializer.setApiKey` / `AMapLocationClient.setApiKey` |
+
+两者都只存 SharedPreferences（App 内填写），**任何被 git 跟踪的文件里都不出现 Key 明文**。
+
+**隐私合规（顺序是硬要求）**：
+
+```
+MapsInitializer.updatePrivacyShow(ctx, true, true)
+MapsInitializer.updatePrivacyAgree(ctx, true)      // 本项目两个 SDK 均为 boolean 重载
+AMapLocationClient.updatePrivacyShow / updatePrivacyAgree（同上）
+MapsInitializer.setApiKey(androidKey)              // 必须早于 MapView 创建
+MapView(ctx).onCreate(savedInstanceState)         // 最后才创建
+```
+
+- 只在实际要显示地图时调用（不放在 `Application.onCreate`）；
+- 用户拒绝 → `privacy_agreed=false`，其余功能不受影响，选点页展示「同意」闸门页（不构建 MapView，因此不会黑屏/崩溃）。
+
+**选点页行为（`MapPickerActivity`）**：
+
+- 入参：`location`（`"lon,lat"`，可缺省）；缺省且有定位权限 → 定位位置，否则默认天安门 `116.397463,39.909187`；缩放 17；
+- 地图拖动**停止后**（`onCameraChangeFinish`）+ 400ms 防抖才发请求；拖动过程中不发；
+- 一次刷新 = `regeo`（中心点地址）+ `place/around`（500 米、8 条）**串行执行、共用一道单飞闸门**；
+- 出参：`location` / `name` / `address`，编辑页拿到后必须走 `PoiField.pick(poi)`（锁定坐标 + 回填名称），
+  不允许绕过它直接改 `selected`（否则会与「文字变动即作废坐标」的机制打架）；
+- 未配 Android Key → 显示提示文案而不是白屏；未配 Web 服务 Key → 地图可拖、可确认坐标，但不显示地址与附近地点。
+
+**`searchAround` 的 Kotlin 签名（与 `searchPoi` 对齐）**：
+
+```kotlin
+fun searchAround(location: String, radius: Int, key: String): List<PoiItem>   // 纯 Key 驱动，JVM 可测
+fun searchAround(ctx: Context, location: String, radius: Int = 500): List<PoiItem>
+```
+
+坐标一律是 `"lon,lat"` 单串，**不提供 `(lat, lng)` 重载**：高德所有接口都是经度在前，
+拆成两个 Double 参数是这类 bug 的高发点。解析复用 `parsePoiSearch`（返回结构与 `place/text` 同构）。
 
 ---
 

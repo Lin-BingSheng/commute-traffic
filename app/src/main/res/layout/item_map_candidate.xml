@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  地图选点页底部的一行候选：📍 + 名称 + 地址/副标题。
+  第一行是「地图中心点」，后面几行是 `v3/place/around` 搜到的附近地点，结构完全一样，
+  只是中心点在代码里被默认选中（背景换成 map_candidate_selected）。
+  选中态用背景色而不是背景资源：整行需要可点，但不需要 ripple（面板不会被频繁连点）。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingVertical="8dp"
+    android:paddingHorizontal="8dp"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <ImageView
+        android:id="@+id/ivCandidatePin"
+        android:src="@drawable/ic_map_pin"
+        android:tint="?attr/colorPrimary"
+        android:importantForAccessibility="no"
+        android:layout_marginEnd="8dp"
+        android:layout_width="18dp"
+        android:layout_height="18dp" />
+
+    <LinearLayout
+        android:orientation="vertical"
+        android:layout_weight="1"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content">
+
+        <TextView
+            android:id="@+id/tvCandidateName"
+            android:textSize="15sp"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:id="@+id/tvCandidateSub"
+            android:textSize="12sp"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+</LinearLayout>

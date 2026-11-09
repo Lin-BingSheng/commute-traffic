@@ -28,6 +28,16 @@ object AmapClient {
     /** 地点搜索：地址录入的唯一入口（geocode/geo 是地址标准化，不负责「找地方」）。 */
     private const val POI_URL = "https://restapi.amap.com/v3/place/text"
     private const val POI_PAGE_SIZE = 10
+
+    /**
+     * 圆形区域搜索：地图选点页拖动结束后，用中心点反查「附近有什么」。
+     * 返回结构与 `place/text` 一致，故复用 [parsePoiSearch]。
+     */
+    private const val AROUND_URL = "https://restapi.amap.com/v3/place/around"
+    /** 周边搜索半径（米）。500 米 ≈ 步行 6 分钟，正是「挪准一栋楼」需要的范围。 */
+    private const val AROUND_RADIUS = 500
+    /** 周边搜索一次最多取几个：底部面板只放得下几行，多了要滚动且更费 QPS。 */
+    private const val AROUND_PAGE_SIZE = 8
     /** 逆地理编码：选中 POI 后反查完整地址，仅用于确认显示。 */
     private const val REGEO_URL = "https://restapi.amap.com/v3/geocode/regeo"
     /** 静态地图：返回图片字节（非 JSON）。 */
@@ -117,6 +127,42 @@ object AmapClient {
     /** 关键词 -> 候选地点；Key 由 [resolveKey] 解析（App 内填写优先，其次编译期注入）。 */
     fun searchPoi(ctx: Context, keywords: String, city: String = ""): List<PoiItem> =
         searchPoi(keywords, city, resolveKey(ctx))
+
+    /**
+     * 圆形区域搜索 `v3/place/around`：以 [location]（`"lon,lat"`）为中心、[radius] 米为半径搜周边 POI。
+     *
+     * 与 [searchPoi] 的关系：**请求接口不同、返回结构相同**，所以解析直接复用 [parsePoiSearch]
+     * （`pois[]` 里同样是 name / location / address / cityname / adname / type）。
+     *
+     * 参数统一用 `"lon,lat"` 一个字符串、而不是拆成 `(lat, lng)` 两个 Double：
+     * 项目里所有坐标都是 `"lon,lat"`（[isLonLat]、[staticMapUrl]、Route.originCoord 全是这个格式），
+     * 单独开一个 (纬度, 经度) 的重载，是最容易把顺序传反的地方（高德所有接口都是「经度在前」）。
+     *
+     * 失败（Key 空 / 坐标非法 / status != 1 / 异常）一律返回空列表 —— 选点页据此只显示中心点一行，
+     * 不影响地图本身还能拖动、还能确认坐标。
+     */
+    fun searchAround(location: String, radius: Int, key: String): List<PoiItem> {
+        if (key.isBlank() || !isLonLat(location) || radius <= 0) return emptyList()
+        return try {
+            val url = "$AROUND_URL?key=$key&location=${enc(location)}" +
+                "&radius=$radius&offset=$AROUND_PAGE_SIZE&page=1"
+            val json = get(url)
+            if (json.optString("status") != "1") {
+                // 只打 info / infocode，绝不打 URL（URL 里含 Key）
+                Log.w(TAG, "searchAround fail: info=" + json.optString("info") +
+                    " infocode=" + json.optString("infocode"))
+                return emptyList()
+            }
+            parsePoiSearch(json)
+        } catch (e: Exception) {
+            Log.e(TAG, "searchAround ex", e)
+            emptyList()
+        }
+    }
+
+    /** 周边搜索；Key 由 [resolveKey] 解析。默认半径 500 米。 */
+    fun searchAround(ctx: Context, location: String, radius: Int = AROUND_RADIUS): List<PoiItem> =
+        searchAround(location, radius, resolveKey(ctx))
 
     /**
      * 纯函数：高德 `v3/place/text` JSON -> `List<PoiItem>`。

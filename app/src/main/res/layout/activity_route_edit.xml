@@ -48,13 +48,36 @@
         </RadioGroup>
 
         <!-- ============ 起点 ============ -->
-        <EditText
-            android:id="@+id/etOrigin"
-            android:hint="@string/hint_origin"
-            android:inputType="text"
-            android:imeOptions="actionSearch"
+        <!--
+          输入框右侧是「地图选点」入口（24dp 图标 / 48dp 触控区）。
+          候选列表解决「搜得到」，这个按钮解决「搜到的都不准、要自己在地图上挪」。
+          途经点这一批不加地图入口（下一批随编辑页一起改）。
+        -->
+        <LinearLayout
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            android:layout_height="wrap_content">
+
+            <EditText
+                android:id="@+id/etOrigin"
+                android:hint="@string/hint_origin"
+                android:inputType="text"
+                android:imeOptions="actionSearch"
+                android:layout_weight="1"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content" />
+
+            <ImageButton
+                android:id="@+id/btnPickOrigin"
+                android:src="@drawable/ic_map_pin"
+                android:tint="?attr/colorOnSurfaceVariant"
+                android:contentDescription="@string/map_picker_pick_desc"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:padding="12dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvOriginStatus"
@@ -76,13 +99,31 @@
             android:layout_marginBottom="12dp" />
 
         <!-- ============ 终点 ============ -->
-        <EditText
-            android:id="@+id/etDest"
-            android:hint="@string/hint_dest"
-            android:inputType="text"
-            android:imeOptions="actionSearch"
+        <LinearLayout
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            android:layout_height="wrap_content">
+
+            <EditText
+                android:id="@+id/etDest"
+                android:hint="@string/hint_dest"
+                android:inputType="text"
+                android:imeOptions="actionSearch"
+                android:layout_weight="1"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content" />
+
+            <ImageButton
+                android:id="@+id/btnPickDest"
+                android:src="@drawable/ic_map_pin"
+                android:tint="?attr/colorOnSurfaceVariant"
+                android:contentDescription="@string/map_picker_pick_desc"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:padding="12dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvDestStatus"

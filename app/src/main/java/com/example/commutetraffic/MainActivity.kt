@@ -26,6 +26,7 @@ import com.example.commutetraffic.model.DIR_HOME
 import com.example.commutetraffic.model.DIR_WORK
 import com.example.commutetraffic.model.Route
 import com.example.commutetraffic.net.AmapClient
+import com.example.commutetraffic.util.AmapSdk
 import com.example.commutetraffic.util.Prefs
 import com.example.commutetraffic.util.RouteMirror
 import com.example.commutetraffic.util.ScheduleUtils
@@ -48,8 +49,11 @@ class MainActivity : AppCompatActivity() {
         binding.lookHome.setOnClickListener { RouteDetailActivity.start(this, DIR_HOME) }
 
         requestNotifyPermission()
-        // 精准闹钟在 Android 13+ 默认是拒绝的，未授权时引导用户去系统设置打开（只提示一次）
-        maybeRequestExactAlarm()
+        // 首次启动先问地图隐私（高德 SDK 的硬性要求）。它自己是一个对话框，
+        // 如果在同一次 onCreate 里再弹「精准闹钟」的，两个框会叠在一起 —— 所以让位一次，
+        // 精准闹钟的引导下次启动再弹（它不影响本次排程，只是延后提示）。
+        val privacyDialogShown = maybeShowPrivacyDialog()
+        if (!privacyDialogShown) maybeRequestExactAlarm()
         // 进入就排好两个方向的闹钟（已排过也无妨，会覆盖）
         ScheduleUtils.scheduleAll(this)
     }
@@ -162,7 +166,7 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * 设置入口。AlertDialog 最多只有 正/负/中 三个按钮，而这里需要 4 个入口
-     * （上班时间 / 下班时间 / 高德 Key / 关闭），故改用列表选择（setItems）+「关闭」负按钮。
+     * （上班时间 / 下班时间 / 高德 Key / 地图 Key），故改用列表选择（setItems）+「关闭」负按钮。
      */
     private fun openSettings() {
         val (wh, wm) = Prefs.getWorkTime(this)
@@ -170,7 +174,8 @@ class MainActivity : AppCompatActivity() {
         val items = arrayOf(
             getString(R.string.settings_work_time, fmt(wh, wm)),
             getString(R.string.settings_home_time, fmt(hh, hm)),
-            getString(R.string.settings_amap_key)
+            getString(R.string.settings_amap_key),
+            getString(R.string.settings_map_key)
         )
         AlertDialog.Builder(this)
             .setTitle(R.string.settings_title)
@@ -187,6 +192,7 @@ class MainActivity : AppCompatActivity() {
                         openSettings()
                     }
                     2 -> openAmapKeyDialog()
+                    3 -> openMapKeyDialog()
                 }
             }
             .setNegativeButton(R.string.settings_close, null)
@@ -245,6 +251,79 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton(R.string.btn_cancel, null)
             .show()
+    }
+
+    /**
+     * 地图 Key（Android 平台）填写弹窗。
+     *
+     * 与 [openAmapKeyDialog] 分开的原因不是洁癖：这两个 Key 的「服务平台」不同
+     * （Web 服务 / Android 平台），填错了搜索能用一个地图全黑，说明文字必须各写一套。
+     * 这里没有「编译期注入」的兜底值，所以掩码只显示 App 内这一份。
+     */
+    private fun openMapKeyDialog() {
+        val view = layoutInflater.inflate(R.layout.dialog_map_key, null)
+        val tvCurrent = view.findViewById<TextView>(R.id.tvMapKeyCurrent)
+        val tvHelp = view.findViewById<TextView>(R.id.tvMapKeyHelp)
+        val etKey = view.findViewById<EditText>(R.id.etMapKey)
+
+        // 把真实包名填进说明：绑定 Key 时必须原样抄到高德控制台，让用户自己去「设置 → 关于」里找太折腾
+        tvHelp.text = getString(R.string.map_key_help, packageName)
+
+        val current = Prefs.getAmapAndroidKey(this)
+        tvCurrent.text = if (current.isNotBlank())
+            getString(R.string.map_key_current, TrafficUtils.maskKey(current))
+        else
+            getString(R.string.map_key_current_none)
+
+        AlertDialog.Builder(this)
+            .setTitle(R.string.map_key_title)
+            .setView(view)
+            .setPositiveButton(R.string.map_key_save) { _, _ ->
+                val typed = etKey.text.toString().trim()
+                if (typed.isEmpty()) {
+                    Toast.makeText(this, R.string.map_key_unchanged, Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                Prefs.setAmapAndroidKey(this, typed)
+                Toast.makeText(
+                    this,
+                    getString(R.string.map_key_saved, TrafficUtils.maskKey(typed)),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            .setNeutralButton(R.string.map_key_clear) { _, _ ->
+                Prefs.setAmapAndroidKey(this, "")
+                Toast.makeText(this, R.string.map_key_cleared, Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
+    }
+
+    /**
+     * 首次启动的高德隐私同意。只弹一次（拒绝也不再打扰，用户可以在选点页重新同意）。
+     *
+     * 「不同意」的后果只有一条：地图选点不可用；POI 搜索 / 路线规划 / 通知全部照常
+     * —— 因为那些走的是 App 自己的 HTTP 请求与本地算法，不经过高德的 SDK。
+     *
+     * @return 本次是否真的弹了（用于让「精准闹钟」对话框错开，避免两框叠加）
+     */
+    private fun maybeShowPrivacyDialog(): Boolean {
+        if (Prefs.isPrivacyPrompted(this)) return false
+        Prefs.setPrivacyPrompted(this, true)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.privacy_title)
+            .setMessage(R.string.privacy_message)
+            .setPositiveButton(R.string.privacy_agree) { _, _ ->
+                // 落盘 + 立刻把同意状态同步给 SDK（此时还没创建任何地图对象，顺序是安全的）
+                AmapSdk.agreePrivacy(this)
+            }
+            .setNegativeButton(R.string.privacy_disagree) { _, _ ->
+                Prefs.setPrivacyAgreed(this, false)
+            }
+            // 合规弹窗必须明确选一个，不允许点外部/返回键绕过
+            .setCancelable(false)
+            .show()
+        return true
     }
 
     private fun pickTime(h: Int, m: Int, cb: (Int, Int) -> Unit) {

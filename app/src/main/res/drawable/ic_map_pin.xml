@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  地图标记（Material 「place」标准 path，24dp）。
+  两处用：编辑页起点/终点右侧的 24dp 入口按钮；地图选点页屏幕中央的固定标记（40dp）。
+
+  为什么 tint 不写在这里、而写在用它的视图上：
+  中央标记要按状态在绿/红之间切换（查不到地址时变红），只能运行时 setImageTintList；
+  如果 drawable 自带 android:tint，视图再 tint 一层会叠色（灰底再染绿 = 脏绿）。
+  所以这里只保留白色填充，着色交给使用方：
+  - 编辑页按钮：android:tint="?attr/colorOnSurfaceVariant"
+  - 中央标记：代码里用 ImageViewCompat.setImageTintList
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M12,2C8.13,2 5,5.13 5,9c0,5.25 7,13 7,13s7,-7.75 7,-13c0,-3.87 -3.13,-7 -7,-7zM12,11.5c-1.38,0 -2.5,-1.12 -2.5,-2.5s1.12,-2.5 2.5,-2.5 2.5,1.12 2.5,2.5 -1.12,2.5 -2.5,2.5z" />
+</vector>

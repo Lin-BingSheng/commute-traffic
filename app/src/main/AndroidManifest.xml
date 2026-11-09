@@ -3,6 +3,15 @@
 
     <!-- 联网调用高德 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 高德地图 / 定位 SDK 需要：地图底图下载要判断网络与 Wi-Fi 状态 -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!--
+      地图选点的定位按钮。运行时只申请这两个（见 MapPickerActivity），用户拒绝时
+      地图照样能手动拖动选点，不崩、不白屏。
+    -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Android 13+ 通知权限 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Android 12+ 精准闹钟 -->
@@ -33,6 +42,21 @@
 
         <activity
             android:name=".RouteDetailActivity"
+            android:exported="false" />
+
+        <!-- 地图选点：地图占满顶部栏与底部面板之间的空间，选完把 "lng,lat" 回传给编辑页 -->
+        <activity
+            android:name=".MapPickerActivity"
+            android:exported="false" />
+
+        <!--
+          高德定位 SDK 的后台定位服务。
+          Maven 上发的是 **jar**（没有 AndroidManifest），不像 aar 会自动合并清单，
+          所以这里必须自己声明；漏了它定位会一直失败（但地图拖动不受影响）。
+        -->
+        <service
+            android:name="com.amap.api.location.APSService"
+            android:enabled="true"
             android:exported="false" />
 
         <!-- 定时触发：到点拉取路况并推送 -->

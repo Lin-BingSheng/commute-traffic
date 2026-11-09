@@ -68,6 +68,15 @@ android {
         // AGP 8.x 默认关闭 BuildConfig 生成；本项目用 buildConfigField 注入 AMAP_WEB_KEY，必须开启
         buildConfig = true
     }
+    packaging {
+        // 高德在 Maven 上发的是 **jar 而不是 aar**：.so 在 jar 里的 lib/<abi>/ 下，
+        // 被 AGP 当作 java resource 打进 APK 的同一路径。AGP 8 默认 useLegacyPackaging=false
+        // （即 android:extractNativeLibs="false"），安装时不解压、而 jar 里的 .so 又没做
+        // 16KB 页对齐，dlopen 可能失败 —— 表现就是地图黑屏 / UnsatisfiedLinkError。
+        // 打开后由安装器把这些 .so 解压到 lib 目录，走传统加载路径。
+        // 注意：本机无 SDK 无法验证，CI 首次构建请留意 APK 里是否存在 lib/arm64-v8a/libAMapSDK_MAP_*.so。
+        jniLibs.useLegacyPackaging = true
+    }
     testOptions {
         // 单元测试跑在 JVM 上；让未 mock 的 android 方法返回默认值而非抛错，
         // 使我们能在无真机/模拟器的情况下测 MockClient / parseAmapV5 / TrafficUtils 等纯逻辑。
@@ -80,6 +89,35 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("com.google.android.material:material:1.11.0")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
+
+    // ----------------------------------------------------------------------
+    // 高德地图（3D）+ 定位 SDK
+    //
+    // **只引 3dmap 一个，没有单独引 com.amap.api:location** —— 这不是漏写，是必须的：
+    // 把 10.0.600 的 jar 下下来解开可以数出来，它内部已经带了完整的定位 SDK：
+    //   com/amap/api/location/AMapLocationClient.class        （含 static setApiKey / updatePrivacyShow / updatePrivacyAgree）
+    //   com/amap/api/location/AMapLocationClientOption.class  （含 setOnceLocation / setLocationMode / isOnceLocationLatest）
+    //   com/amap/api/location/AMapLocationListener.class、APSService.class 等，共 22 个公开类
+    // 而 com.amap.api:location:6.4.3 里有 336 个类，其中 32 个与 3dmap 同名（22 个上面的公开类
+    // + 10 个 com/loc/* 内部类）。两个一起 implementation，AGP 会在 checkDebugDuplicateClasses
+    // 阶段直接失败：`Duplicate class com.amap.api.location.AMapLocation found in modules ...`。
+    // 高德官方工单对同类问题的答复也是「放心把 com.amap.api:location 删掉」（3dmap 9.3.0 起就有这个重叠）。
+    // 若将来确实要单独升级定位 SDK，只能二选一，并保证 3dmap 内嵌的那份被替换（本项目不需要）。
+    //
+    // 为什么不用文档里的 latest.integration：
+    //   1. 动态版本让 CI 构建不可复现，且多一次 maven-metadata 请求，国内网络更易超时；
+    //   2. 本机没有 SDK / Gradle，无法「先跑通再锁版本」，只能一次到位锁死。
+    // 为什么是 10.0.600：这是 Maven Central 上 com.amap.api:3dmap 的 latest（2024-03-18 发布，
+    // 之后没有新版本），也是目前能取到的最新一版。
+    //
+    // 已用 class 解析脚本核对过下列签名，与代码里的调用逐一对齐（不是凭记忆写的）：
+    //   MapsInitializer.setApiKey(String)
+    //   MapsInitializer.updatePrivacyShow(Context, boolean, boolean)
+    //   MapsInitializer.updatePrivacyAgree(Context, boolean)     // 没有 AMapPrivacyAgreeStatus 枚举重载
+    //   MapView.onCreate(Bundle) / onResume / onPause / onDestroy / onSaveInstanceState(Bundle)
+    //   AMap.setOnCameraChangeListener、CameraUpdateFactory.newLatLngZoom(LatLng, float)、CameraPosition.target
+    // ----------------------------------------------------------------------
+    implementation("com.amap.api:3dmap:10.0.600")
 
     // 单元测试（JVM，无需真机/模拟器）：JUnit4 + 真实 org.json
     // （org.json:json 覆盖 android.jar 里的 org.json stub，否则 parseAmapV5 会因 "not mocked" 失效）

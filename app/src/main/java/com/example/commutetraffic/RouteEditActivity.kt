@@ -1,5 +1,7 @@
 package com.example.commutetraffic
 
+import android.app.Activity
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.os.Handler
@@ -11,6 +13,8 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.ItemTouchHelper
@@ -88,6 +92,29 @@ class RouteEditActivity : AppCompatActivity() {
     /** 静态地图请求令牌：重新选定 / 重新加载时自增，用于丢弃过期回填 */
     private var mapToken = 0
 
+    /**
+     * 起点 / 终点的「地图选点」回传。
+     *
+     * 拿到结果后**必须走 [PoiField.pick]**（而不是直接改 `selected`）：
+     * 它会 programmatic setText（跳过 TextWatcher，不触发搜索）+ 锁定坐标 + 回填状态 + 反查地址。
+     * 若只改 `selected` 不改文字，下一次输入就会按「文字变了 → 坐标作废」把坐标清掉。
+     */
+    private val originMapPicker = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
+        val poi = poiFromPicker(result.data) ?: return@registerForActivityResult
+        if (this::originField.isInitialized) originField.pick(poi)
+    }
+
+    private val destMapPicker = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
+        val poi = poiFromPicker(result.data) ?: return@registerForActivityResult
+        if (this::destField.isInitialized) destField.pick(poi)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityRouteEditBinding.inflate(layoutInflater)
@@ -129,6 +156,10 @@ class RouteEditActivity : AppCompatActivity() {
         destField.attach()
         wpField.attach()
 
+        // 地图选点：入口只给起点 / 终点（途经点这一批不加，避免和「可加多个」的交互纠缠）
+        binding.btnPickOrigin.setOnClickListener { openMapPicker(originMapPicker, originField) }
+        binding.btnPickDest.setOnClickListener { openMapPicker(destMapPicker, destField) }
+
         if (editingId != null) {
             val existing = RouteStore.load(this).firstOrNull { it.id == editingId }
             if (existing != null) restoreExisting(existing)
@@ -149,6 +180,46 @@ class RouteEditActivity : AppCompatActivity() {
         if (this::wpField.isInitialized) wpField.cancel()
         if (this::binding.isInitialized) binding.ivMap.setImageBitmap(null)
         super.onDestroy()
+    }
+
+    // =====================================================================
+    // 地图选点（起点 / 终点）
+    // =====================================================================
+
+    /**
+     * 打开地图选点页。带上当前已锁定的坐标作为初始中心，用户就不用从默认点开始挪。
+     * 没锁定坐标（或旧数据的非法坐标）时不传，让选点页自己决定中心（定位 / 天安门）。
+     */
+    private fun openMapPicker(launcher: ActivityResultLauncher<Intent>, field: PoiField) {
+        val intent = Intent(this, MapPickerActivity::class.java)
+        val current = field.selected?.location.orEmpty()
+        if (AmapClient.isLonLat(current)) {
+            intent.putExtra(MapPickerActivity.EXTRA_LOCATION, current)
+        }
+        launcher.launch(intent)
+    }
+
+    /**
+     * 选点页回传 -> [PoiItem]。
+     *
+     * 只认 `location`（唯一必须项）：坐标不合法就当作取消，绝不用半截数据去覆盖已有选择。
+     * 名称 / 地址可能为空（例如只配了地图 Key、没配 Web 服务 Key），此时退回「地图选点」，
+     * 保证输入框里不会出现空白。
+     */
+    private fun poiFromPicker(data: Intent?): PoiItem? {
+        if (data == null) return null
+        val location = data.getStringExtra(MapPickerActivity.EXTRA_LOCATION).orEmpty()
+        if (!AmapClient.isLonLat(location)) return null
+        val name = data.getStringExtra(MapPickerActivity.EXTRA_NAME).orEmpty().trim()
+        val address = data.getStringExtra(MapPickerActivity.EXTRA_ADDRESS).orEmpty().trim()
+        return PoiItem(
+            name = name.ifBlank { getString(R.string.map_picker_unnamed) },
+            location = location,
+            address = address,
+            cityName = "",
+            district = "",
+            type = ""
+        )
     }
 
     // =====================================================================

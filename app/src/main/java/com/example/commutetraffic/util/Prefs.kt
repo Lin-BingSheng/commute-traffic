@@ -13,6 +13,12 @@ object Prefs {
     private const val EXACT_ALARM_PROMPTED = "exact_alarm_prompted"
     // 高德 Web 服务 Key：App 内运行时填写并持久化（闹钟冷启动进程也能读到）
     private const val AMAP_WEB_KEY = "amap_web_key"
+    // 高德 Android 平台 Key：只给地图 SDK（MapView）用，与上面的 Web 服务 Key 是两套东西
+    private const val AMAP_ANDROID_KEY = "amap_android_key"
+    // 是否同意高德隐私政策（决定地图/定位相关功能可用性）
+    private const val PRIVACY_AGREED = "privacy_agreed"
+    // 是否已经问过一次（拒绝后不再每次启动都弹，避免骚扰；用户可从地图选点页重新同意）
+    private const val PRIVACY_PROMPTED = "privacy_prompted"
 
     private fun sp(ctx: Context): SharedPreferences =
         ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
@@ -53,4 +59,36 @@ object Prefs {
     /** 保存 Key；会自动去掉首尾空白，传空串即清空（下次走 mock 模拟数据）。 */
     fun setAmapKey(ctx: Context, key: String) =
         sp(ctx).edit().putString(AMAP_WEB_KEY, key.trim()).apply()
+
+    /**
+     * 高德 **Android 平台** Key（地图 SDK 用），未配置返回空串。
+     *
+     * 与 [getAmapKey] 是两个不同服务平台的 Key，不能混用：
+     * - [getAmapKey] 是「Web 服务」Key，走 HTTP 接口（POI 搜索 / 逆地理 / 路线规划）；
+     * - 本方法是「Android 平台」Key，绑定 Package name + SHA1，只给 MapView 渲染地图用。
+     */
+    fun getAmapAndroidKey(ctx: Context): String =
+        sp(ctx).getString(AMAP_ANDROID_KEY, "") ?: ""
+
+    fun setAmapAndroidKey(ctx: Context, key: String) =
+        sp(ctx).edit().putString(AMAP_ANDROID_KEY, key.trim()).apply()
+
+    /**
+     * 是否已同意高德隐私政策。
+     *
+     * 默认 false：高德 SDK 要求「先声明同意、再初始化」，未同意时绝不允许构造 MapView
+     * （否则地图不显示甚至直接崩）。未同意不影响 POI 搜索 / 路线规划 / 通知等其余功能。
+     */
+    fun isPrivacyAgreed(ctx: Context): Boolean =
+        sp(ctx).getBoolean(PRIVACY_AGREED, false)
+
+    fun setPrivacyAgreed(ctx: Context, agreed: Boolean) =
+        sp(ctx).edit().putBoolean(PRIVACY_AGREED, agreed).apply()
+
+    /** 是否已经弹过一次隐私对话框：用户拒绝后不再每次启动都打扰（可在选点页重新同意）。 */
+    fun isPrivacyPrompted(ctx: Context): Boolean =
+        sp(ctx).getBoolean(PRIVACY_PROMPTED, false)
+
+    fun setPrivacyPrompted(ctx: Context, prompted: Boolean) =
+        sp(ctx).edit().putBoolean(PRIVACY_PROMPTED, prompted).apply()
 }

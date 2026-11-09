@@ -49,6 +49,31 @@
     <string name="map_ok">上图标记点即「%1$s」；位置不对请重新搜索选择</string>
     <string name="map_busy">正在处理别的请求，稍等一下再点</string>
 
+    <!-- ============ 地图选点（MapPickerActivity） ============ -->
+    <string name="map_picker_title">选点</string>
+    <string name="map_picker_back">返回</string>
+    <string name="map_picker_pick_desc">用地图选点</string>
+    <string name="map_picker_confirm">确认选点</string>
+    <string name="map_picker_locate">定位到当前位置</string>
+    <string name="map_picker_center_marker">中心标记（指向地图中心）</string>
+    <string name="map_picker_querying">正在查询这个位置的地址…</string>
+    <string name="map_picker_no_address">这个位置查不到地址，仍可直接确认坐标</string>
+    <string name="map_picker_no_web_key">未配置高德 Key（Web 服务），地图可以拖动和确认，但不显示地址与附近地点</string>
+    <!-- 中心点附近没有足够近的 POI 时，用它当名称；不写「位置」是因为它会被回填进起点/终点输入框 -->
+    <string name="map_picker_unnamed">地图选点</string>
+    <string name="map_picker_locate_fail">定位失败，可手动拖动地图选点</string>
+    <string name="map_picker_locate_denied">未授权定位，可手动拖动地图选点</string>
+    <string name="map_picker_map_fail">地图初始化失败，请检查地图 Key（Android 平台）与网络</string>
+    <string name="map_picker_map_fail_title">地图加载失败</string>
+    <string name="map_picker_not_ready">地图还没准备好，稍等一下再确认</string>
+    <!-- 隐私闸门：用户拒绝过（或首次进入时在设置里没同意），进入选点页看到的就是这一屏 -->
+    <string name="map_picker_need_privacy_title">需要同意隐私政策</string>
+    <string name="map_picker_need_privacy_msg">地图选点要显示地图、获取当前位置，需要先同意高德的隐私政策。不同意也不影响其他功能（地点搜索、路线规划、到点提醒都照常可用）。</string>
+    <string name="map_picker_privacy_agree">同意并继续</string>
+    <string name="map_picker_gate_back">返回</string>
+    <string name="map_picker_need_key_title">地图 Key 未配置</string>
+    <string name="map_picker_need_key_msg">还没有填写地图 Key（Android 平台），请到 设置 → 地图 Key 填写</string>
+
     <string name="btn_save">保存</string>
     <string name="btn_cancel">取消</string>
     <string name="btn_delete">删除</string>
@@ -76,6 +101,8 @@
     <string name="settings_work_time">设置上班时间（当前 %1$s）</string>
     <string name="settings_home_time">设置下班时间（当前 %1$s）</string>
     <string name="settings_amap_key">高德 Key</string>
+    <!-- 与上面那个「高德 Key」是两把不同的 Key（服务平台不同），文案里必须说清，否则用户一定填错 -->
+    <string name="settings_map_key">地图 Key（Android 平台）</string>
     <string name="settings_close">关闭</string>
 
     <!-- 高德 Key 输入弹窗 -->
@@ -91,6 +118,24 @@
     <string name="amap_key_cleared">已清空 Key，改为使用模拟数据</string>
     <string name="amap_key_cleared_fallback">已清空 App 内 Key，继续使用编译期注入的 Key：%1$s</string>
     <string name="amap_key_unchanged">未填写新 Key，配置未改动</string>
+
+    <!-- 地图 Key（Android 平台）输入弹窗：与上面 Web 服务 Key 刻意分成两个弹窗，避免填串 -->
+    <string name="map_key_title">地图 Key（Android 平台）</string>
+    <string name="map_key_current">当前已配置：%1$s</string>
+    <string name="map_key_current_none">当前未配置，地图选点不可用</string>
+    <string name="map_key_hint">粘贴 Android 平台 Key（留空则不改动）</string>
+    <string name="map_key_help">这个 Key 和上面的「高德 Key」不是同一个：那个是 Web 服务 Key（搜索 / 路线 / 逆地理），这个是 Android 平台 Key（地图显示）。创建时必须选「Android 平台」，并绑定本应用的 Package name（%1$s）与签名 SHA1，否则地图会黑屏。</string>
+    <string name="map_key_save">保存</string>
+    <string name="map_key_clear">清空</string>
+    <string name="map_key_saved">已保存地图 Key：%1$s</string>
+    <string name="map_key_cleared">已清空地图 Key，地图选点将不可用</string>
+    <string name="map_key_unchanged">未填写新 Key，配置未改动</string>
+
+    <!-- 首次启动的地图隐私同意（拒绝不影响其他功能） -->
+    <string name="privacy_title">地图与定位的隐私说明</string>
+    <string name="privacy_message">地图选点功能使用高德地图 / 定位服务，需要你同意高德的隐私政策后，才能显示地图、获取当前位置。\n\n不同意也不影响其他功能：地点搜索、路线规划、到点提醒都照常可用，只是不能使用地图选点（仍可从搜索结果里选地点）。</string>
+    <string name="privacy_agree">同意</string>
+    <string name="privacy_disagree">不同意</string>
 
     <string name="notif_channel_name">通勤路况</string>
     <string name="notif_channel_desc">到点推送各候选路线的实时拥堵情况</string>

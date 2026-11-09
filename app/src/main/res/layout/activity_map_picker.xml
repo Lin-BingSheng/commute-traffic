@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  地图选点页。结构（从上到下）：顶部栏 / 地图（占据剩余全部空间）/ 底部候选 + 确认。
+
+  两个刻意的结构决定：
+
+  1) 地图**不是**覆盖整屏、而是「顶部栏与底部面板之间填满」。原因不是省事：
+     高德的相机中心 = MapView 视图中心，中央标记必须钉在 MapView 中心才能保证
+     「标记尖端指的位置」与「取到的经纬度」严格一致。若地图铺满整屏、把标记放到整屏中心，
+     底部面板会盖住标记，用户根本看不到自己在选哪里。
+
+  2) MapView **不在**这个布局里，由 MapPickerActivity 在「已同意隐私 + 已配置 Key」之后
+     用代码创建。原因：直接在 XML 里写 <com.amap.api.maps.MapView>，只要页面一 inflate
+     就会构造 SDK 对象 —— 未同意隐私时这是黑屏 / 崩溃的来源，而这段逻辑没法在布局里表达。
+
+  闸门页（gateRoot）与内容页（contentRoot）叠在同一个 FrameLayout 里，二选一可见：
+  未同意隐私 / 未配 Key 时只显示前者，不创建任何地图对象。
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/colorSurface">
+
+    <LinearLayout
+        android:id="@+id/contentRoot"
+        android:orientation="vertical"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <!-- ============ 顶部栏 ============ -->
+        <LinearLayout
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="?attr/colorSurface"
+            android:paddingHorizontal="4dp"
+            android:elevation="2dp"
+            android:layout_width="match_parent"
+            android:layout_height="56dp">
+
+            <ImageButton
+                android:id="@+id/btnBack"
+                android:src="@drawable/ic_arrow_back"
+                android:tint="?attr/colorOnSurfaceVariant"
+                android:contentDescription="@string/map_picker_back"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:padding="12dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp" />
+
+            <TextView
+                android:text="@string/map_picker_title"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:layout_weight="1"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
+
+        <!-- ============ 地图 ============ -->
+        <FrameLayout
+            android:id="@+id/mapContainer"
+            android:layout_weight="1"
+            android:layout_width="match_parent"
+            android:layout_height="0dp">
+
+            <!--
+              中心标记：layout_gravity=center 让**图片中心**落在 MapView 中心，
+              translationY 在代码里按「尖端在 24 视图里的 y=22」再上移，使尖端对准中心点。
+              见 MapPickerActivity#alignCenterMarker。
+            -->
+            <ImageView
+                android:id="@+id/ivCenterMarker"
+                android:src="@drawable/ic_map_pin"
+                android:contentDescription="@string/map_picker_center_marker"
+                android:layout_gravity="center"
+                android:layout_width="40dp"
+                android:layout_height="40dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnLocate"
+                style="@style/Widget.Material3.Button.IconButton"
+                android:contentDescription="@string/map_picker_locate"
+                app:icon="@drawable/ic_my_location"
+                app:iconGravity="textStart"
+                app:iconTint="?attr/colorPrimary"
+                app:backgroundTint="?attr/colorSurface"
+                android:layout_gravity="end|bottom"
+                android:layout_margin="16dp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+        </FrameLayout>
+
+        <!-- ============ 底部：候选 + 确认 ============ -->
+        <LinearLayout
+            android:orientation="vertical"
+            android:background="?attr/colorSurface"
+            android:padding="12dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <!--
+              固定 180dp 而不是 wrap_content：候选最多 1 + 8 行，wrap_content 会把地图挤成一条缝；
+              内容少时固定高度也不会难看（面板本来就是一整块）。超出部分在这里滚动。
+            -->
+            <ScrollView
+                android:id="@+id/svCandidates"
+                android:scrollbars="vertical"
+                android:layout_width="match_parent"
+                android:layout_height="180dp">
+
+                <LinearLayout
+                    android:id="@+id/llCandidates"
+                    android:orientation="vertical"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+            </ScrollView>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnConfirm"
+                style="@style/Widget.Material3.Button"
+                android:text="@string/map_picker_confirm"
+                android:layout_marginTop="8dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- ============ 闸门页：未同意隐私 / 未配地图 Key ============ -->
+    <LinearLayout
+        android:id="@+id/gateRoot"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:visibility="gone"
+        android:padding="24dp"
+        android:background="?attr/colorSurface"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <TextView
+            android:id="@+id/tvGateTitle"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:gravity="center"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:id="@+id/tvGateMessage"
+            android:textSize="14sp"
+            android:gravity="center"
+            android:lineSpacingExtra="4dp"
+            android:layout_marginTop="12dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnGateAgree"
+            style="@style/Widget.Material3.Button"
+            android:text="@string/map_picker_privacy_agree"
+            android:visibility="gone"
+            android:layout_marginTop="20dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnGateBack"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:text="@string/map_picker_gate_back"
+            android:layout_marginTop="4dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+</FrameLayout>
