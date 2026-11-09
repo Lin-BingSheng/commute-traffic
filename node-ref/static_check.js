@@ -305,8 +305,28 @@ for (const f of ktFiles) {
   });
 }
 
+// 高德 SDK 相机调用形状守卫：本机没有 Android SDK / Gradle，编译不了，
+// 这几个调用的形状只能靠文本锁住，被误改时好及时报错。
+{
+  const f = ktFiles.find((p) => path.basename(p) === 'RouteEditActivity.kt');
+  if (!f) problems.push('未找到 RouteEditActivity.kt');
+  else {
+    const src = fs.readFileSync(f, 'utf8');
+    for (const shape of [
+      'newLatLngBounds(bounds, visibleW, visibleH, 0)',
+      'fromScreenLocation(Point(cx, anchorY))',
+      'getCameraPosition().zoom',
+    ]) {
+      if (!src.includes(shape)) problems.push(`RouteEditActivity.kt: 缺少高德 SDK 相机调用 ${shape}`);
+    }
+    for (const shape of ['newLatLngBoundsRect', 'extraNorth', 'FALLBACK_TOP_RATIO']) {
+      if (src.includes(shape)) problems.push(`RouteEditActivity.kt: 出现已废弃的高德 SDK 写法 ${shape}`);
+    }
+  }
+}
+
 console.log(`扫描：${ktFiles.length} 个主源 .kt，${testKt.length} 个测试 .kt，${layouts.length} 个 layout`);
-if (problems.length === 0) console.log('✅ 静态自检通过：R.* / binding.* / AmapClient 调用签名 / 日志脱敏 全部无问题');
+if (problems.length === 0) console.log('✅ 静态自检通过：R.* / binding.* / AmapClient 调用签名 / 高德 SDK 相机调用形状 / 日志脱敏 全部无问题');
 else {
   console.error(`❌ 发现 ${problems.length} 个问题：`);
   problems.forEach((p) => console.error('  - ' + p));

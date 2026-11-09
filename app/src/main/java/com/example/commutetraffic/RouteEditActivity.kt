@@ -501,13 +501,31 @@ class RouteEditActivity : AppCompatActivity() {
      *
      * 顶部行程单卡片和底部面板会盖住地图一截，遮挡高度要等控件量完布局才准，
      * 太早问拿到的是 0，所以先等两个容器都布局完，再交给 [applyBounds] 算缩放和中心。
-     * 只有一个点时没范围可算，直接把地图挪过去、给个合适的倍数就行。
+     * 只有一个点时没范围可算缩放，但仍要和多点一样把落点挪到可见区中心，
+     * 不然这个点会停在控件中心、被顶部卡片压住。
      */
     private fun fitBounds(points: List<LatLng>) {
         val map = aMap ?: return
         if (points.isEmpty()) return
         if (points.size == 1) {
-            map.animateCamera(CameraUpdateFactory.newLatLngZoom(points[0], 15f))
+            // 遮挡高度要等布局量完才准，所以单点也等两个容器布局完再挪相机：
+            // 先把点摆到控件中心，再把镜像屏幕点设成新中心，画面下移后这个点落到可见区中心。
+            binding.overlayRoot.doOnLayout {
+                binding.mapContainer.doOnLayout {
+                    try {
+                        val mapH = binding.mapContainer.height
+                        val cx = binding.mapContainer.width / 2
+                        val cy = (overlappedTopPx() + mapH - overlappedBottomPx()) / 2
+                        val anchorY = mapH - cy
+                        map.moveCamera(CameraUpdateFactory.newLatLngZoom(points[0], 15f))
+                        map.projection.fromScreenLocation(Point(cx, anchorY))?.let { target ->
+                            map.moveCamera(CameraUpdateFactory.newLatLngZoom(target, map.getCameraPosition().zoom))
+                        }
+                    } catch (e: Exception) {
+                        // 地图未就绪时相机更新可能抛异常：不影响已画出的标记
+                    }
+                }
+            }
             return
         }
         val bounds = try {
@@ -537,36 +555,61 @@ class RouteEditActivity : AppCompatActivity() {
      */
     private fun applyBounds(map: AMap, bounds: LatLngBounds) {
         if (destroyed) return
+        val mapW = binding.mapContainer.width
+        val mapH = binding.mapContainer.height
+        val cardH = overlappedTopPx()
+        val panelH = overlappedBottomPx()
+        val gutter = dp(SIDE_GUTTER_DP)
+        val visibleW = mapW - 2 * gutter
+        val visibleH = mapH - cardH - panelH - 2 * gutter
+        // 可见区被算成非正数时，拿它给地图算缩放没有意义，此时一步都不做，直接放弃本次校正
+        if (visibleW <= 0 || visibleH <= 0) return
+        val cx = mapW / 2
+        val cy = (cardH + mapH - panelH) / 2
+        val anchorY = mapH - cy
+
+        val geom = "DBG fit2: mw=$mapW mh=$mapH ch=$cardH ph=$panelH cx=$cx cy=$cy vw=$visibleW vh=$visibleH ay=$anchorY"
+        val fmt4 = { v: Double -> java.lang.String.format(java.util.Locale.US, "%.4f", v) }
+        // 诊断值都先接进局部变量，全部算完再一次性打印，避免多处 Toast 排队。
+        // 异常或回退时没读到的值留成 na、fb 置 1，真机截图里能一眼分辨走的是哪条路。
+        var z1 = "na"
+        var tgt = "na"
+        var z2 = "na"
+        var ctr2 = "na"
+        var fb = 0
         try {
-            val mapW = binding.mapContainer.width
-            val mapH = binding.mapContainer.height
-            val cardH = overlappedTopPx()
-            val panelH = overlappedBottomPx()
-            val gutter = dp(SIDE_GUTTER_DP)
-            val visibleW = mapW - 2 * gutter
-            val visibleH = mapH - cardH - panelH - 2 * gutter
-            val cx = mapW / 2
-            val cy = (cardH + mapH - panelH) / 2
-            val anchorY = mapH - cy
-
-            Toast.makeText(
-                this,
-                "DBG fit2: mw=$mapW mh=$mapH ch=$cardH ph=$panelH cx=$cx cy=$cy vw=$visibleW vh=$visibleH ay=$anchorY",
-                Toast.LENGTH_LONG
-            ).show()
-
             // 让地图按可见区尺寸算缩放，路线会居中在整块控件的中心
             map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, visibleW, visibleH, 0))
-
             // 读刚算出的缩放，取控件中心北侧等距的镜像点 anchorY 对应的经纬度设成新相机中心：
             // 画面随之整体下移，路线中心正好从控件中心落到可见区中心 cy。
             // 读缩放和算经纬度都必须在相机更新之后，所以两步都用同步的 moveCamera。
             val zoom = map.getCameraPosition().zoom
-            val target = map.projection.fromScreenLocation(Point(cx, anchorY)) ?: return
-            map.moveCamera(CameraUpdateFactory.newLatLngZoom(target, zoom))
+            z1 = fmt4(zoom.toDouble())
+            val target = map.projection.fromScreenLocation(Point(cx, anchorY))
+            if (target == null) {
+                // 投影拿不到镜像点经纬度时，退回把 bounds 中心设成相机中心：
+                // 缩放已经定好，至少保证路线完整可见，不会只完成第一步就被卡片遮住。
+                fb = 1
+                tgt = "null"
+                val center = map.getCameraPosition().target
+                map.moveCamera(CameraUpdateFactory.newLatLngZoom(center, zoom))
+            } else {
+                tgt = "${fmt4(target.latitude)},${fmt4(target.longitude)}"
+                map.moveCamera(CameraUpdateFactory.newLatLngZoom(target, zoom))
+            }
+            // 第二步之后再读缩放与最终中心，一次调用接住两个值
+            val cam2 = map.getCameraPosition()
+            z2 = fmt4(cam2.zoom.toDouble())
+            ctr2 = "${fmt4(cam2.target.latitude)},${fmt4(cam2.target.longitude)}"
         } catch (e: Exception) {
-            // 点几乎重合 / 地图未就绪时相机更新可能抛异常：不影响已画出的线
+            // 点几乎重合 / 地图未就绪时相机更新可能抛异常：不影响已画出的线，诊断里标记成回退
+            fb = 1
         }
+        Toast.makeText(
+            this,
+            "$geom\nz1=$z1 tgt=$tgt z2=$z2 ctr2=$ctr2 fb=$fb",
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     /**
@@ -783,9 +826,6 @@ class RouteEditActivity : AppCompatActivity() {
 
         /** 左右留白（dp）：给地图手势区留出余量。 */
         private const val SIDE_GUTTER_DP = 20
-
-        /** 浮层/面板之外再留的上下余量（dp），避免标记紧贴 UI 边缘。 */
-        private const val VERTICAL_MARGIN_DP = 12
 
         /** 途经点圆点直径（dp）。比起点/终点的 18dp 大，序号才看得清。 */
         private const val WAYPOINT_ICON_DP = 40

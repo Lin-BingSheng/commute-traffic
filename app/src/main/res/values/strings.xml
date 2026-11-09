@@ -35,8 +35,6 @@
     <string name="wp_none">还没有途经点：输入关键词后从下拉选中即可添加</string>
     <string name="wp_added">已添加 %1$d 个途经点</string>
     <string name="wp_list_summary">已添加 %1$d 个途经点 · 拖动左侧把手可调整顺序</string>
-    <string name="wp_drag_handle_desc">拖动调整途经点顺序</string>
-    <string name="wp_remove_desc">删除这个途经点</string>
     <string name="wp_duplicate">「%1$s」已经在途经点里了</string>
 
     <!-- 静态地图确认（按需加载，避免搜索时额外占用 QPS） -->
