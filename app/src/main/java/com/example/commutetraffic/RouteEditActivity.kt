@@ -10,6 +10,7 @@ import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.Toast
@@ -517,6 +518,7 @@ class RouteEditActivity : AppCompatActivity() {
     private fun fitBounds(points: List<LatLng>) {
         val map = aMap ?: return
         if (points.isEmpty()) return
+        Log.i("RouteEdit", "fitBounds: points=${points.size} mapH=${binding.mapContainer.height} overlayH=${binding.overlayRoot.height}")
         if (points.size == 1) {
             map.animateCamera(CameraUpdateFactory.newLatLngZoom(points[0], 15f))
             return
@@ -575,6 +577,12 @@ class RouteEditActivity : AppCompatActivity() {
             val padded = LatLngBounds(
                 LatLng(sw.latitude - extraSouth, sw.longitude),
                 LatLng(ne.latitude + extraNorth, ne.longitude)
+            )
+            Log.i(
+                "RouteEdit",
+                "applyBounds: mapH=$mapH cardH=$cardH panelH=$panelH usable=$usable " +
+                    "latSpan=$latSpan extraNorth=$extraNorth extraSouth=$extraSouth " +
+                    "sw=${sw.latitude},${sw.longitude} ne=${ne.latitude},${ne.longitude}"
             )
             map.animateCamera(CameraUpdateFactory.newLatLngBounds(padded, dp(SIDE_GUTTER_DP)))
         } catch (e: Exception) {
