@@ -23,6 +23,16 @@ android {
         versionCode = 1
         versionName = "1.0"
         buildConfigField("String", "AMAP_WEB_KEY", "\"$amapKey\"")
+
+        // 只保留 arm64-v8a。
+        // 高德地图 SDK 自带两份 so：arm64-v8a 19.9MB + armeabi-v7a 13.4MB，
+        // 两份都打进去 APK 会到 24MB；只留 arm64 能降到约 14MB。
+        // minSdk 26（Android 8.0）意味着目标是 2017 年后的设备，这一档 arm64 已全面普及，
+        // 保留 32 位包的收益极小、体积代价却接近一半。
+        // 如果哪天要支持老设备，把 "armeabi-v7a" 加回下面的列表即可。
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     // 固定签名：CI 从 GitHub Secrets 还原 keystore 后通过环境变量传入。
