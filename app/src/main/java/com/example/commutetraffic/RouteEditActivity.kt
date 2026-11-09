@@ -539,37 +539,44 @@ class RouteEditActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * 把整条路线塞进「浮层卡片与底部面板之间」的可见区。
+     *
+     * **不用 `CameraUpdateFactory.newLatLngBoundsRect`**：真机实测在 10.0.600 上传入
+     * `top = 728px`（浮层实际高度）后，路线仍然钻到卡片下方、终点跑出画面——参数不生效。
+     * （方法本身存在、签名顺序也经官方文档核对过，就是不按预期工作。）
+     *
+     * 改用「扩展边界」这种更原始但确定有效的做法：把 bounds 的**北边界往北多扩一段**，
+     * 等价于地图多显示一截北侧区域，原有内容自然被推到下方。扩多少按遮挡高度占可用区的
+     * 比例算：`extra = latSpan × cardH / (mapH − cardH)`。
+     * 小范围路线（几公里内）用线性近似足够，不必解墨卡托投影。
+     */
     private fun applyBounds(map: AMap, bounds: LatLngBounds) {
         if (destroyed) return
         try {
-            val topPx = overlappedTopPx()
-            val bottomPx = overlappedBottomPx()
-            if (topPx <= 0) {
-                // 拿不到浮层高度时**不能**退回「四边等距」：顶部浮层是卡片（约 190dp）+ 按钮区
-                // （约 60dp），等距 120px 在 3x 屏上只有 40dp，远远不够，路线会被卡片压住。
-                // 兜底改成「左右窄、顶部给足」的非对称留白。
-                map.animateCamera(
-                    CameraUpdateFactory.newLatLngBoundsRect(
-                        bounds,
-                        dp(FALLBACK_SIDE_DP),
-                        dp(FALLBACK_SIDE_DP),
-                        dp(FALLBACK_TOP_DP),
-                        dp(FALLBACK_SIDE_DP)
-                    )
-                )
-                return
+            val sw = bounds.southwest
+            val ne = bounds.northeast
+            val latSpan = ne.latitude - sw.latitude
+            val mapH = binding.mapContainer.height
+            val cardH = overlappedTopPx()
+            val panelH = overlappedBottomPx()
+
+            // 量不到尺寸时用兜底比例：浮层约占 38%（728/1917），够把内容推出卡片下方。
+            val usable = (mapH - cardH - panelH).takeIf { it > 0 }
+                ?: (mapH.takeIf { it > 0 }?.times(0.62)?.toInt() ?: 0)
+            val (extraNorth, extraSouth) = if (usable > 0 && latSpan > 0) {
+                val rTop = cardH.toDouble() / usable
+                val rBottom = panelH.toDouble() / usable
+                (latSpan * rTop.coerceIn(0.0, 1.5)) to (latSpan * rBottom.coerceIn(0.0, 1.5))
+            } else {
+                latSpan * FALLBACK_TOP_RATIO to 0.0
             }
-            val side = dp(SIDE_GUTTER_DP)
-            val margin = dp(VERTICAL_MARGIN_DP)
-            map.animateCamera(
-                CameraUpdateFactory.newLatLngBoundsRect(
-                    bounds,
-                    side,                  // left
-                    side,                  // right
-                    topPx + margin,        // top：浮层实际压住的高度 + 余量
-                    bottomPx + margin      // bottom：面板实际压住的高度（当前布局为 0）+ 余量
-                )
+
+            val padded = LatLngBounds(
+                LatLng(sw.latitude - extraSouth, sw.longitude),
+                LatLng(ne.latitude + extraNorth, ne.longitude)
             )
+            map.animateCamera(CameraUpdateFactory.newLatLngBounds(padded, dp(SIDE_GUTTER_DP)))
         } catch (e: Exception) {
             // 极端情况下（点几乎重合 / 地图未就绪）相机更新可能抛异常：不影响已画出的线
         }
@@ -788,8 +795,11 @@ class RouteEditActivity : AppCompatActivity() {
         private const val OUTLINE_WIDTH_PX = 26f
 
         /** 拿不到浮层高度时的兜底留白（dp）：左右窄、顶部给足卡片+按钮区。 */
-        private const val FALLBACK_SIDE_DP = 16
-        private const val FALLBACK_TOP_DP = 130
+        /**
+         * 量不到容器高度时，北边界额外扩展的比例（相对路线本身的纬度跨度）。
+         * 0.62 是按真机实测推的：浮层 728px / 可用区 1189px ≈ 0.61，取 0.62 略留余量。
+         */
+        private const val FALLBACK_TOP_RATIO = 0.62
 
         /** 左右留白（dp）：给地图手势区留出余量。 */
         private const val SIDE_GUTTER_DP = 20
