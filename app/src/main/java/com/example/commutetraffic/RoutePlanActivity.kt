@@ -206,12 +206,19 @@ class RoutePlanActivity : AppCompatActivity() {
         touchHelper.attachToRecyclerView(binding.rvPoints)
     }
 
-    private inner class PointAdapter : RecyclerView.Adapter<PointAdapter.VH>() {
+    /**
+     * 行程单一行（起点/途经/终点共用）。
+     *
+     * 刻意放在 Activity 层级而不是 Adapter 内部：如果写成 `Adapter<PointAdapter.VH>` 并在
+     * Adapter 体内声明 `class VH`，Kotlin 会报 "Class is not allowed here"（泛型参数里自引用
+     * 内部嵌套类导致声明位置被误判）。挪到外面就没有这个问题。
+     */
+    class PointVH(val b: ItemRoutePointBinding) : RecyclerView.ViewHolder(b.root)
 
-        class VH(val b: ItemRoutePointBinding) : RecyclerView.ViewHolder(b.root)
+    private inner class PointAdapter : RecyclerView.Adapter<PointVH>() {
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val vh = VH(ItemRoutePointBinding.inflate(layoutInflater, parent, false))
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PointVH {
+            val vh = PointVH(ItemRoutePointBinding.inflate(layoutInflater, parent, false))
             val b = vh.b
 
             b.tvPointName.setOnClickListener {
@@ -252,7 +259,7 @@ class RoutePlanActivity : AppCompatActivity() {
 
         override fun getItemCount(): Int = points.size
 
-        override fun onBindViewHolder(holder: VH, position: Int) {
+        override fun onBindViewHolder(holder: PointVH, position: Int) {
             val b = holder.b
             val point = points[position]
             val last = points.size - 1
@@ -334,7 +341,7 @@ class RoutePlanActivity : AppCompatActivity() {
 
         binding.rvPoints.post {
             if (destroyed || editingPos != pos) return@post
-            val vh = binding.rvPoints.findViewHolderForAdapterPosition(pos) as? PointAdapter.VH ?: return@post
+            val vh = binding.rvPoints.findViewHolderForAdapterPosition(pos) as? PointVH ?: return@post
             vh.b.etPointName.requestFocus()
             vh.b.etPointName.setSelection(vh.b.etPointName.text.length)
             val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
@@ -406,7 +413,7 @@ class RoutePlanActivity : AppCompatActivity() {
 
     private fun renderResults(pos: Int, list: List<PoiItem>) {
         if (editingPos != pos) return
-        val vh = binding.rvPoints.findViewHolderForAdapterPosition(pos) as? PointAdapter.VH ?: return
+        val vh = binding.rvPoints.findViewHolderForAdapterPosition(pos) as? PointVH ?: return
         val b = vh.b
         b.llPointResults.removeAllViews()
         if (list.isEmpty()) {
@@ -431,12 +438,12 @@ class RoutePlanActivity : AppCompatActivity() {
     }
 
     private fun hideResults(pos: Int) {
-        val vh = binding.rvPoints.findViewHolderForAdapterPosition(pos) as? PointAdapter.VH ?: return
+        val vh = binding.rvPoints.findViewHolderForAdapterPosition(pos) as? PointVH ?: return
         vh.b.llPointResults.visibility = View.GONE
     }
 
     private fun showRowStatus(pos: Int, text: String, colorRes: Int) {
-        val vh = binding.rvPoints.findViewHolderForAdapterPosition(pos) as? PointAdapter.VH ?: return
+        val vh = binding.rvPoints.findViewHolderForAdapterPosition(pos) as? PointVH ?: return
         vh.b.tvPointStatus.text = text
         vh.b.tvPointStatus.visibility = View.VISIBLE
         vh.b.tvPointStatus.setTextColor(ContextCompat.getColor(this, colorRes))
@@ -445,7 +452,7 @@ class RoutePlanActivity : AppCompatActivity() {
     /** 退出搜索态（清空输入）时恢复这一行原本的「已保存的位置 / 未选坐标」提示。 */
     private fun showBaseStatus(pos: Int) {
         if (pos !in points.indices) return
-        val vh = binding.rvPoints.findViewHolderForAdapterPosition(pos) as? PointAdapter.VH ?: return
+        val vh = binding.rvPoints.findViewHolderForAdapterPosition(pos) as? PointVH ?: return
         renderPointStatus(vh.b, points[pos])
     }
 
@@ -723,7 +730,7 @@ class RoutePlanActivity : AppCompatActivity() {
     private fun commitActiveText() {
         val pos = editingPos
         if (pos !in points.indices) return
-        val vh = binding.rvPoints.findViewHolderForAdapterPosition(pos) as? PointAdapter.VH
+        val vh = binding.rvPoints.findViewHolderForAdapterPosition(pos) as? PointVH
         if (vh != null) {
             val text = vh.b.etPointName.text.toString().trim()
             val old = points[pos]
