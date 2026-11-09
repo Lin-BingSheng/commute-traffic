@@ -16,6 +16,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.doOnLayout
 import com.amap.api.maps.AMap
 import com.amap.api.maps.CameraUpdateFactory
 import com.amap.api.maps.MapView
@@ -528,8 +529,14 @@ class RouteEditActivity : AppCompatActivity() {
             return
         }
         // 遮挡高度依赖实测：onCreate 里首次 redrawMap 时控件还没测量（height = 0）。
-        // post 保证在 measure/layout 之后再算；已布局完成时也只延后一帧，肉眼无感。
-        binding.mapContainer.post { applyBounds(map, bounds) }
+        // 用 doOnLayout 等两个容器**都完成布局**再算——只用 post 不够：post 只保证「下一帧」，
+        // 不保证 overlayRoot 已经量出高度，量不到就会走兜底、把顶部留白算小（用户实测终点被卡片髡）。
+        // 已布局完成时 doOnLayout 会立即回调，肉眼无感。
+        binding.overlayRoot.doOnLayout {
+            binding.mapContainer.doOnLayout {
+                applyBounds(map, bounds)
+            }
+        }
     }
 
     private fun applyBounds(map: AMap, bounds: LatLngBounds) {
@@ -538,9 +545,17 @@ class RouteEditActivity : AppCompatActivity() {
             val topPx = overlappedTopPx()
             val bottomPx = overlappedBottomPx()
             if (topPx <= 0) {
-                // 拿不到浮层高度（布局未完成 / 浮层不可见）：退回四边等距，绝不因为算不出边距而崩
+                // 拿不到浮层高度时**不能**退回「四边等距」：顶部浮层是卡片（约 190dp）+ 按钮区
+                // （约 60dp），等距 120px 在 3x 屏上只有 40dp，远远不够，路线会被卡片压住。
+                // 兜底改成「左右窄、顶部给足」的非对称留白。
                 map.animateCamera(
-                    CameraUpdateFactory.newLatLngBounds(bounds, FALLBACK_BOUNDS_PADDING_PX)
+                    CameraUpdateFactory.newLatLngBoundsRect(
+                        bounds,
+                        dp(FALLBACK_SIDE_DP),
+                        dp(FALLBACK_SIDE_DP),
+                        dp(FALLBACK_TOP_DP),
+                        dp(FALLBACK_SIDE_DP)
+                    )
                 )
                 return
             }
@@ -772,8 +787,9 @@ class RouteEditActivity : AppCompatActivity() {
         /** 折线白色描边宽度（像素）。比彩线宽 10px，两侧各露出约 5px 的白边。 */
         private const val OUTLINE_WIDTH_PX = 26f
 
-        /** 拿不到浮层高度（布局未完成）时的兜底：四边等距留白（像素）。 */
-        private const val FALLBACK_BOUNDS_PADDING_PX = 120
+        /** 拿不到浮层高度时的兜底留白（dp）：左右窄、顶部给足卡片+按钮区。 */
+        private const val FALLBACK_SIDE_DP = 16
+        private const val FALLBACK_TOP_DP = 130
 
         /** 左右留白（dp）：给地图手势区留出余量。 */
         private const val SIDE_GUTTER_DP = 20

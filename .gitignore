@@ -22,3 +22,6 @@ app/src/main/res/values/secrets.xml
 .signing/
 *.keystore
 *.jks
+
+# 临时分析产物（如从 Maven 下的 SDK jar、反编译输出），不入库
+.tmp/
