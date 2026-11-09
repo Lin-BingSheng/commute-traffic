@@ -430,6 +430,7 @@ class RouteEditActivity : AppCompatActivity() {
      */
     private fun redrawMap(result: RouteTraffic?) {
         val map = aMap ?: return
+        Toast.makeText(this, "DBG redraw: segs=${result?.polylineSegments?.size ?: -1}", Toast.LENGTH_SHORT).show()
         map.clear()
 
         val boundsPoints = ArrayList<LatLng>()
@@ -519,6 +520,11 @@ class RouteEditActivity : AppCompatActivity() {
         val map = aMap ?: return
         if (points.isEmpty()) return
         Log.e("RouteEdit", "fitBounds: points=${points.size} mapH=${binding.mapContainer.height} overlayH=${binding.overlayRoot.height}")
+        Toast.makeText(
+            this,
+            "DBG fit: pts=${points.size} mapH=${binding.mapContainer.height} ovH=${binding.overlayRoot.height}",
+            Toast.LENGTH_LONG
+        ).show()
         if (points.size == 1) {
             map.animateCamera(CameraUpdateFactory.newLatLngZoom(points[0], 15f))
             return
