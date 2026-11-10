@@ -6,7 +6,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Point
 import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
@@ -500,7 +499,8 @@ class RouteEditActivity : AppCompatActivity() {
      * 让整条路线自动落进地图上看得见的那块区域。
      *
      * 顶部行程单卡片和底部面板会盖住地图一截，遮挡高度要等控件量完布局才准，
-     * 太早问拿到的是 0，所以先等两个容器都布局完，再交给 [applyBounds] 算缩放和中心。
+     * 太早问拿到的是 0，所以先等两个容器都布局完，再用 post 延后一帧等地图内部状态就位，
+     * 再交给 [applyBounds] 算缩放和中心；单点分支同样用 [shiftedNorth] 做像素偏移校正。
      * 只有一个点时没范围可算缩放，但仍要和多点一样把落点挪到可见区中心，
      * 不然这个点会停在控件中心、被顶部卡片压住。
      */
@@ -508,21 +508,23 @@ class RouteEditActivity : AppCompatActivity() {
         val map = aMap ?: return
         if (points.isEmpty()) return
         if (points.size == 1) {
-            // 遮挡高度要等布局量完才准，所以单点也等两个容器布局完再挪相机：
-            // 先把点摆到控件中心，再把镜像屏幕点设成新中心，画面下移后这个点落到可见区中心。
+            // 遮挡高度要等布局量完才准，所以单点也等两个容器布局完、再 post 延后一帧；
+            // 之后用纯数学的 Web Mercator 像素偏移，把这个点从控件中心挪到可见区中心。
             binding.overlayRoot.doOnLayout {
                 binding.mapContainer.doOnLayout {
-                    try {
-                        val mapH = binding.mapContainer.height
-                        val cx = binding.mapContainer.width / 2
-                        val cy = (overlappedTopPx() + mapH - overlappedBottomPx()) / 2
-                        val anchorY = mapH - cy
-                        map.moveCamera(CameraUpdateFactory.newLatLngZoom(points[0], 15f))
-                        map.projection.fromScreenLocation(Point(cx, anchorY))?.let { target ->
-                            map.moveCamera(CameraUpdateFactory.newLatLngZoom(target, map.getCameraPosition().zoom))
+                    binding.mapContainer.post {
+                        if (destroyed) return@post
+                        try {
+                            val mapH = binding.mapContainer.height
+                            val cy = (overlappedTopPx() + mapH - overlappedBottomPx()) / 2
+                            val d = cy.toDouble() - mapH / 2.0
+                            val zoom = 15f
+                            val center = points[0]
+                            val shifted = shiftedNorth(center, zoom, d)
+                            map.moveCamera(CameraUpdateFactory.newLatLngZoom(shifted, zoom))
+                        } catch (e: Exception) {
+                            // 地图未就绪时相机更新可能抛异常：不影响已画出的标记
                         }
-                    } catch (e: Exception) {
-                        // 地图未就绪时相机更新可能抛异常：不影响已画出的标记
                     }
                 }
             }
@@ -536,10 +538,14 @@ class RouteEditActivity : AppCompatActivity() {
             return
         }
         // 遮挡高度要等控件量完布局才准，首次重绘时高度还是 0；
-        // doOnLayout 在已完成布局时会立即回调，肉眼无感。
+        // doOnLayout 只保证 View 测量完成，不保证地图 surface / 相机内部状态就位，
+        // 所以最内层再 post 一帧，在已完成布局时也只是延后一帧，肉眼无感。
         binding.overlayRoot.doOnLayout {
             binding.mapContainer.doOnLayout {
-                applyBounds(map, bounds)
+                binding.mapContainer.post {
+                    if (destroyed) return@post
+                    applyBounds(map, bounds)
+                }
             }
         }
     }
@@ -547,11 +553,14 @@ class RouteEditActivity : AppCompatActivity() {
     /**
      * 把整条路线摆进顶部卡片和底部面板之间那块看得见的区域。
      *
-     * 先按可见区的宽高让地图自己算缩放：整块控件比可见区高不少，若按控件尺寸算，
-     * 路线会被放到控件正中、北端正好钻进卡片底下。缩放定好后，路线中心停在控件
-     * 中心 mapH/2，可见区中心 cy 在它南侧。把屏幕点 s 对应的经纬度设成相机中心时，
-     * 画面会整体平移 mapH/2 - s；要让路线中心从 mapH/2 挪到 cy，s 得取 mapH - cy，
-     * 也就是控件中心北侧等距的镜像点。取这个偏北的点当新中心，路线才会相对下移。
+     * 第一步按可见区宽高用四参 newLatLngBounds 让地图自己算缩放，此时路线中心落在整块
+     * 控件的中心 mapH/2。第二步要让画面内容下移 d = cy - mapH/2 像素（cy 为可见区中心），
+     * 等价于把相机中心向北移动 d 像素对应的纬度：[shiftedNorth] 用 Web Mercator 把中心点
+     * 换算成世界像素 y、减去 d 再反算回纬度，全程只做纯数学运算，不依赖任何地图渲染状态。
+     *
+     * 不用 SDK 的屏幕点反算：投影矩阵由地图渲染线程维护，MapView 刚创建、首帧尚未渲染时
+     * 矩阵仍是初始无效值，反算会返回荒谬经纬度，把相机带到没有瓦片的区域导致白屏；
+     * 而相机位置的读取是同步可靠的，缩放与目标点都从这里拿。
      */
     private fun applyBounds(map: AMap, bounds: LatLngBounds) {
         if (destroyed) return
@@ -564,52 +573,77 @@ class RouteEditActivity : AppCompatActivity() {
         val visibleH = mapH - cardH - panelH - 2 * gutter
         // 可见区被算成非正数时，拿它给地图算缩放没有意义，此时一步都不做，直接放弃本次校正
         if (visibleW <= 0 || visibleH <= 0) return
-        val cx = mapW / 2
         val cy = (cardH + mapH - panelH) / 2
-        val anchorY = mapH - cy
 
-        val geom = "DBG fit2: mw=$mapW mh=$mapH ch=$cardH ph=$panelH cx=$cx cy=$cy vw=$visibleW vh=$visibleH ay=$anchorY"
+        val fmt2 = { v: Double -> java.lang.String.format(java.util.Locale.US, "%.2f", v) }
         val fmt4 = { v: Double -> java.lang.String.format(java.util.Locale.US, "%.4f", v) }
-        // 诊断值都先接进局部变量，全部算完再一次性打印，避免多处 Toast 排队。
-        // 异常或回退时没读到的值留成 na、fb 置 1，真机截图里能一眼分辨走的是哪条路。
+        // 诊断值全部拼进同一行、关键值排在最前，真机 Toast 不换行就能一次读全。
+        // 异常或回退时没读到的值留成 na、fb 置 1，一眼分辨走的是哪条路。
         var z1 = "na"
-        var tgt = "na"
-        var z2 = "na"
-        var ctr2 = "na"
+        var dText = "na"
+        var lat2 = "na"
         var fb = 0
+        fun showDiag() {
+            Toast.makeText(
+                this@RouteEditActivity,
+                "fit2 z=$z1 d=$dText lat=$lat2 fb=$fb",
+                Toast.LENGTH_LONG
+            ).show()
+        }
         try {
-            // 让地图按可见区尺寸算缩放，路线会居中在整块控件的中心
+            // 先按可见区尺寸算缩放：路线中心会落在整块控件的中心 mapH/2
             map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, visibleW, visibleH, 0))
-            // 读刚算出的缩放，取控件中心北侧等距的镜像点 anchorY 对应的经纬度设成新相机中心：
-            // 画面随之整体下移，路线中心正好从控件中心落到可见区中心 cy。
-            // 读缩放和算经纬度都必须在相机更新之后，所以两步都用同步的 moveCamera。
-            val zoom = map.getCameraPosition().zoom
-            z1 = fmt4(zoom.toDouble())
-            val target = map.projection.fromScreenLocation(Point(cx, anchorY))
-            if (target == null) {
-                // 投影拿不到镜像点经纬度时，退回把 bounds 中心设成相机中心：
-                // 缩放已经定好，至少保证路线完整可见，不会只完成第一步就被卡片遮住。
+            val cam = map.getCameraPosition()
+            val zoom = cam.zoom
+            val target = cam.target
+            // 缩放必须是有限值且落在 SDK 合法区间，目标点也不能为空；否则不做二次校正，
+            // 退到默认缩放把路线摆出来，仍然显示诊断 Toast。
+            if (zoom.isNaN() || zoom.isInfinite() || zoom < 3f || zoom > 20f || target == null) {
                 fb = 1
-                tgt = "null"
-                val center = map.getCameraPosition().target
-                map.moveCamera(CameraUpdateFactory.newLatLngZoom(center, zoom))
-            } else {
-                tgt = "${fmt4(target.latitude)},${fmt4(target.longitude)}"
-                map.moveCamera(CameraUpdateFactory.newLatLngZoom(target, zoom))
+                map.moveCamera(CameraUpdateFactory.newLatLngZoom(bounds.center, 13f))
+                showDiag()
+                return
             }
-            // 第二步之后再读缩放与最终中心，一次调用接住两个值
+            z1 = fmt2(zoom.toDouble())
+            val d = cy.toDouble() - mapH / 2.0
+            dText = Math.round(d).toString()
+            // 可见区中心几乎与控件中心重合时无需校正，避免多余的相机跳变
+            if (Math.abs(d) >= 1.0) {
+                val shifted = shiftedNorth(target, zoom, d)
+                map.moveCamera(CameraUpdateFactory.newLatLngZoom(shifted, zoom))
+            }
+            // 第二步之后再读一次最终相机，拿到实际生效的中心纬度
             val cam2 = map.getCameraPosition()
-            z2 = fmt4(cam2.zoom.toDouble())
-            ctr2 = "${fmt4(cam2.target.latitude)},${fmt4(cam2.target.longitude)}"
+            cam2.target?.let { lat2 = fmt4(it.latitude) }
         } catch (e: Exception) {
             // 点几乎重合 / 地图未就绪时相机更新可能抛异常：不影响已画出的线，诊断里标记成回退
             fb = 1
         }
-        Toast.makeText(
-            this,
-            "$geom\nz1=$z1 tgt=$tgt z2=$z2 ctr2=$ctr2 fb=$fb",
-            Toast.LENGTH_LONG
-        ).show()
+        showDiag()
+    }
+
+    /**
+     * 把相机中心向北平移 shiftPx 个屏幕像素对应的纬度（Web Mercator）。
+     *
+     * 不用 SDK 的屏幕点反算：投影矩阵由渲染线程维护，MapView 刚创建时还没就绪，
+     * 此时反算会返回无效经纬度，把地图带到没有瓦片的区域。世界像素边长由缩放级别和
+     * 屏幕密度共同决定，这里先正算中心点的世界像素 y，向北平移 shiftPx 再反算回纬度。
+     *
+     * 量纲必须对齐：shiftPx（调用方传进来的 d）来自 View 的宽高，是设备像素；而标准的
+     * 256 * 2^zoom 是密度无关像素，必须再乘上 density 换算成设备像素，否则 d 会被
+     * 放大 density 倍，相机中心会被推离真实位置十几公里。
+     *
+     * @param center  当前相机中心（第一步缩放定下后的目标点）
+     * @param zoom    当前缩放级别
+     * @param shiftPx 需要向北平移的屏幕像素数（设备像素）
+     */
+    private fun shiftedNorth(center: LatLng, zoom: Float, shiftPx: Double): LatLng {
+        val world = 256.0 * Math.pow(2.0, zoom.toDouble()) * resources.displayMetrics.density.toDouble()
+        val latRad = Math.toRadians(center.latitude)
+        val yn = (1.0 - Math.log(Math.tan(latRad) + 1.0 / Math.cos(latRad)) / Math.PI) / 2.0
+        val yPx = yn * world - shiftPx
+        val lat = Math.toDegrees(Math.atan(Math.sinh(Math.PI * (1.0 - 2.0 * yPx / world))))
+        return LatLng(lat.coerceIn(-85.0, 85.0), center.longitude)
     }
 
     /**

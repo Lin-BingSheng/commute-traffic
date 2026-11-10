@@ -305,28 +305,82 @@ for (const f of ktFiles) {
   });
 }
 
-// 高德 SDK 相机调用形状守卫：本机没有 Android SDK / Gradle，编译不了，
+// 高德 SDK 相机与 Mercator 偏移形状守卫：本机没有 Android SDK / Gradle，编译不了，
 // 这几个调用的形状只能靠文本锁住，被误改时好及时报错。
+// 最终版不再依赖 MapView 首帧的投影矩阵：先用四参 newLatLngBounds 按可见区定缩放，
+// 再用纯数学 Web Mercator 正反算把相机中心向北偏移 d 像素；相机操作统一 post 延后一帧。
+// 下面「必须存在」逐条锁住新算法，「必须不存在」逐条禁止旧投影反算与废弃写法。
 {
   const f = ktFiles.find((p) => path.basename(p) === 'RouteEditActivity.kt');
   if (!f) problems.push('未找到 RouteEditActivity.kt');
   else {
     const src = fs.readFileSync(f, 'utf8');
+    const countOf = (s) => src.split(s).length - 1;
+
+    // 必须存在：新算法的关键形状，缺一条都说明被回退或漏改
     for (const shape of [
       'newLatLngBounds(bounds, visibleW, visibleH, 0)',
-      'fromScreenLocation(Point(cx, anchorY))',
-      'getCameraPosition().zoom',
+      'getCameraPosition()',
+      'Math.sinh',
+      'Math.log(Math.tan',
+      'coerceIn(-85.0, 85.0)',
+      'visibleW <= 0 || visibleH <= 0',
+      'resources.displayMetrics.density',
     ]) {
-      if (!src.includes(shape)) problems.push(`RouteEditActivity.kt: 缺少高德 SDK 相机调用 ${shape}`);
+      if (!src.includes(shape)) problems.push(`RouteEditActivity.kt: 缺少高德 SDK 相机/Mercator 形状 ${shape}`);
     }
-    for (const shape of ['newLatLngBoundsRect', 'extraNorth', 'FALLBACK_TOP_RATIO']) {
+    // 出现次数下限：shiftedNorth 1 处定义 + 2 处调用；多点 / 单点各有一处 post 与销毁守卫
+    for (const [shape, min] of [
+      ['shiftedNorth(', 3],
+      ['binding.mapContainer.post {', 2],
+      ['if (destroyed) return@post', 2],
+    ]) {
+      const n = countOf(shape);
+      if (n < min) problems.push(`RouteEditActivity.kt: ${shape} 出现 ${n} 次，应至少 ${min} 次`);
+    }
+
+    // 量纲修正必须真的落在 shiftedNorth 函数体内：全文搜 resources.displayMetrics.density
+    // 会被 dp() / circleIcon() 里的既有用法掩盖（51af01b 就有这两处），那样守卫会空过。
+    // 这里按大括号配平切出函数体再判一次，才锁得住「world 乘 density」这条修正。
+    const defIdx = src.indexOf('private fun shiftedNorth(');
+    if (defIdx < 0) {
+      problems.push('RouteEditActivity.kt: 未找到 shiftedNorth 定义');
+    } else {
+      const open = src.indexOf('{', defIdx);
+      let depth = 0, end = open;
+      for (let i = open; i < src.length; i++) {
+        if (src[i] === '{') depth++;
+        else if (src[i] === '}' && --depth === 0) { end = i; break; }
+      }
+      const fnBody = src.slice(open, end + 1);
+      if (!fnBody.includes('resources.displayMetrics.density')) {
+        problems.push('RouteEditActivity.kt: shiftedNorth 内缺少 resources.displayMetrics.density 量纲修正（d 是设备像素，world 必须乘 density）');
+      }
+    }
+
+    // 必须不存在：旧投影反算 / 废弃写法，出现即回归
+    // 注意不要用裸子串 'Point(' —— 会命中模型构造 RoutePoint("", "")
+    for (const shape of [
+      'fromScreenLocation',
+      'android.graphics.Point',
+      'Point(cx,',
+      'anchorY',
+      'newLatLngBoundsRect',
+      'extraNorth',
+      'FALLBACK_TOP_RATIO',
+    ]) {
       if (src.includes(shape)) problems.push(`RouteEditActivity.kt: 出现已废弃的高德 SDK 写法 ${shape}`);
+    }
+    // 英文 projection 字样（大小写不敏感）：KDoc 里是中文「投影矩阵」，不会误伤；
+    // 命中说明又引入了 SDK 投影对象（fromScreenLocation 的宿主）
+    if (/projection/i.test(src)) {
+      problems.push('RouteEditActivity.kt: 出现 projection 字样（旧投影反算写法回归？）');
     }
   }
 }
 
 console.log(`扫描：${ktFiles.length} 个主源 .kt，${testKt.length} 个测试 .kt，${layouts.length} 个 layout`);
-if (problems.length === 0) console.log('✅ 静态自检通过：R.* / binding.* / AmapClient 调用签名 / 高德 SDK 相机调用形状 / 日志脱敏 全部无问题');
+if (problems.length === 0) console.log('✅ 静态自检通过：R.* / binding.* / AmapClient 调用签名 / 高德 SDK 相机与 Mercator 偏移形状 / 日志脱敏 全部无问题');
 else {
   console.error(`❌ 发现 ${problems.length} 个问题：`);
   problems.forEach((p) => console.error('  - ' + p));
