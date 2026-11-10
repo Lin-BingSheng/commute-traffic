@@ -1057,6 +1057,77 @@ function rhsExpression(src, at) {
   }
 }
 
+// ===========================================================================
+// 闹钟「0 条候选路线」守卫
+// ===========================================================================
+// 为什么值得锁：那个空判断删掉之后一切照常运行 —— 不崩、不报错、lint 不吭声，
+// 只是每天到点推一条「路况没取到，点开重试」，点进去却是「这个方向还没有候选路线」
+// 的空页。通知是「不打开 App、只等通知」这种主要用法的唯一出口，坏了没人会发现。
+
+{
+  const f = ktFiles.find((p) => path.basename(p) === 'AlarmReceiver.kt');
+  if (!f) {
+    problems.push('未找到 AlarmReceiver.kt');
+  } else {
+    const src = stripKotlinComments(fs.readFileSync(f, 'utf8'));
+
+    // 不钉死函数名：处理放在 handleAlarm（现在这样）或直接写在 onReceive 里都算通过，
+    // 但「0 条路线」那个判断必须落在某个**函数体**内，才能整段切出来看它到底做了什么。
+    let body = null;
+    for (const sig of ['private fun handleAlarm(', 'override fun onReceive(']) {
+      const b = fnBody(src, sig);
+      if (b && /routes\.isEmpty\(\)/.test(b)) { body = b; break; }
+    }
+
+    if (!body) {
+      problems.push('AlarmReceiver.kt: 没有任何函数体里出现 routes.isEmpty() 判断（0 条候选路线会继续走到 notifyDirection，推一条「路况没取到」，点进去是空页）');
+    } else {
+      // 必须是**单独一条带大括号的分支**，不能是 `if (routes.isEmpty()) emptyList() else …`
+      // 那种表达式写法 —— 后者正是老代码的形状：它只是算出了空列表，代码照样往下
+      // 走到 notifyDirection。所以要求 `if (routes.isEmpty())` 后面紧跟的就是 `{`：
+      // 不满足时报的是「写法不对」，而不是让后面几条检查拿着别人的花括号瞎判断。
+      const IF_TEST = 'if (routes.isEmpty())';
+      const ifIdx = body.indexOf(IF_TEST);
+      const isBlock = ifIdx >= 0 && /^\s*\{/.test(body.slice(ifIdx + IF_TEST.length));
+      const emptyIf = isBlock ? fnBody(body, IF_TEST) : null;
+      if (!emptyIf) {
+        problems.push('AlarmReceiver.kt: routes.isEmpty() 没有写成带大括号的独立分支（旧写法 `if (routes.isEmpty()) emptyList() else …` 只是算出空列表，代码仍会走到 notifyDirection，必须改成提前退出）');
+      } else {
+        if (!/pending\.finish\(\)/.test(emptyIf)) {
+          problems.push('AlarmReceiver.kt: routes.isEmpty() 分支里没有 pending.finish()（goAsync 收不了尾，系统要等到超时才认为广播处理完）');
+        }
+        // 这一条是核心：0 条候选路线时不许发通知。
+        if (/notifyDirection/.test(emptyIf)) {
+          problems.push('AlarmReceiver.kt: routes.isEmpty() 分支里仍然调了 notifyDirection（0 条候选路线没有「失败」，推「路况没取到」是假话，点进去是空页）');
+        }
+        if (!/cancelDirection/.test(emptyIf)) {
+          problems.push('AlarmReceiver.kt: routes.isEmpty() 分支里没有 cancelDirection（把某方向的路线删光后，通知栏里那条旧通知还挂着，点进去也是空页）');
+        }
+        // 必须真的「退出」：分支内有 return，或者分支结束后紧跟 else / return。
+        // 少了这一步，isEmpty() 只是白算一次，代码照样往下走到 notifyDirection。
+        // 注意 (?!@)：`return@post` 之类的局部返回不算退出这个函数/行为分支。
+        const at = body.indexOf(emptyIf);
+        const afterIf = body.slice(at + emptyIf.length).trimStart();
+        const exits = /(^|[^\w.])return(?![@\w])/.test(emptyIf) ||
+          /^else\b/.test(afterIf) || /^return(?![@\w])/.test(afterIf);
+        if (!exits) {
+          problems.push('AlarmReceiver.kt: routes.isEmpty() 分支结束后没有退出（缺 return / else），0 条候选路线照样会走到 notifyDirection');
+        }
+      }
+      // 反方向也拦一下：别为了让上面几条变绿，直接把发通知整段删掉。
+      if (!/notifyDirection/.test(body)) {
+        problems.push('AlarmReceiver.kt: 找不到 notifyDirection 调用（有路线时也不推通知了？）');
+      }
+      // reschedule 必须在 finally 里，这不是洁癖：上面那条提前 return 只有在 finally 里
+      // 排闹钟时才安全；一旦挪到 try 末尾，0 条路线的用户可以永久收不到任何提醒，
+      // 而且这种缺失完全静默（用户只会以为「今天就是没推」，不会去查）。
+      if (!/finally\s*\{[^}]*ScheduleUtils\.reschedule\(/.test(body)) {
+        problems.push('AlarmReceiver.kt: ScheduleUtils.reschedule 不在 finally 里（0 条路线提前 return 会把下一次闹钟一起跳过，此后永久静默）');
+      }
+    }
+  }
+}
+
 console.log(`扫描：${ktFiles.length} 个主源 .kt，${testKt.length} 个测试 .kt，${layouts.length} 个 layout`);
 if (problems.length === 0) console.log('✅ 静态自检通过：R.* / binding.* / AmapClient 调用签名 / SDK 原生相机路径 / 日志脱敏 全部无问题');
 else {

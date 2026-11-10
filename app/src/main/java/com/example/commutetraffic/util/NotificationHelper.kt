@@ -75,4 +75,20 @@ object NotificationHelper {
         val mgr = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         mgr.notify(NOTIF_ID_BASE + direction, builder.build())
     }
+
+    /**
+     * 撤掉某个方向已经挂在通知栏里的那条通知。
+     *
+     * 为什么需要：用户把某个方向的候选路线删光以后，通知栏里可能还留着昨天到点推的那条。
+     * 那条点进去是详情页，而详情页此刻只会说「这个方向还没有候选路线，先去主页添加」——
+     * 等于一条挂在通知栏上的空页入口，而且它自己不会消失（不会自动过期，用户不点就一直在）。
+     * 所以「0 条候选路线」那条路径上要主动撤一次。
+     *
+     * 不调 ensureChannel：撤通知跟渠道无关。为了撤一条旧通知去建一个渠道，
+     * 只会在系统设置里平白多出一个空渠道，用户还以为是垃圾推送开了口子。
+     */
+    fun cancelDirection(ctx: Context, direction: Int) {
+        val mgr = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        mgr.cancel(NOTIF_ID_BASE + direction)
+    }
 }

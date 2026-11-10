@@ -18,7 +18,7 @@
 | `verify_iter2.js` | 严过关（QA 第 2 轮）独立对抗性验证：推荐位置 / 文案逐字 / 三边一致性 / Kotlin 单测期望值与 JS 镜像比对 / 色带不变量 |
 | `qa_ext_check.js` | QA 扩展断言（PRD 5 条 + 降级约定 + 样例） |
 | `contract.md` | 安卓与 Node 共守的算法 / 常量 / 输出契约（单一真相源） |
-| `static_check.js` | 本机无 Gradle 时的静态自检（退出码 0 = 通过）：`R.*` / `binding.*` 引用 / `AmapClient` 调用签名 / 日志脱敏 / **高德 SDK 相机调用形状** / **线路编辑页通栏面板与地图标记规格** |
+| `static_check.js` | 本机无 Gradle 时的静态自检（退出码 0 = 通过）：`R.*` / `binding.*` 引用 / `AmapClient` 调用签名 / 日志脱敏 / **高德 SDK 相机调用形状** / **线路编辑页通栏面板与地图标记规格** / **详情页标题必须来自 strings.xml** / **闹钟 0 条候选路线不推通知** |
 | `package.json` | 零依赖声明 + `scripts`（`test` / `run`） |
 | `sample/amap_v5_sample.json` | 高德 v5 驾车路径规划响应**构造**样例（`step.tmcs` 单一层级） |
 | `sample/amap_v5_real.json` | 高德 v5 **真实**响应（望京→天安门，19595 米 / 4833 秒 / 18 step / 196 tmc；已确认不含 Key） |
