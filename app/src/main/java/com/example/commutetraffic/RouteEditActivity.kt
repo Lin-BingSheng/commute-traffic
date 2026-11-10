@@ -98,11 +98,12 @@ class RouteEditActivity : AppCompatActivity() {
     private var mapLoaded = false
 
     /**
-     * 地图未就绪时暂存的相机操作：onMapLoaded 回调触发时取最新一份执行后清空。
+     * 地图未就绪时暂存的相机操作：[runWhenMapReady] 在地图未就绪时先存这里，
+     * onMapLoaded 回调触发后执行最新一份并清空。
      * 重绘会多次调 [fitBounds]、每次覆盖旧 action —— 这是有意的：
-     * onMapLoaded 只触发一次，执行的自然是最新也最完整的那份 bounds。
+     * onMapLoaded 只触发一次，执行的自然是最新也最完整的那份操作。
      */
-    private var pendingCamera: (() -> Unit)? = null
+    private var pendingAction: (() -> Unit)? = null
 
     /** 自定义圆点标记缓存（按颜色资源 id），避免每次重绘都新建 bitmap */
     private val iconCache = HashMap<Int, BitmapDescriptor>()
@@ -208,12 +209,26 @@ class RouteEditActivity : AppCompatActivity() {
         map.uiSettings.isZoomControlsEnabled = false
         map.uiSettings.isScaleControlsEnabled = false
         binding.tvMapNotice.visibility = View.GONE
-        // 地图引擎就绪前所有相机更新都会静默失败（相机停在 SDK 默认位置），
-        // 所以这里不再先设一个初始中心，只注册就绪回调，把首次相机操作交给 onMapLoaded 后执行。
+        // 把顶部卡片的遮挡变成布局问题：地图控件从卡片下沿开始，控件边界就是可见区，
+        // 相机层因此不需要任何可见区偏移补偿，SDK 两参适配直接对准可见区。
+        // 只加 topMargin，不动 height / bottom，地图仍在卡片下方铺满到页面底部。
+        binding.overlayRoot.doOnLayout {
+            if (destroyed) return@doOnLayout
+            val cardH = binding.overlayRoot.height
+            if (cardH > 0) {
+                val lp = binding.mapContainer.layoutParams
+                if (lp is FrameLayout.LayoutParams && lp.topMargin != cardH) {
+                    lp.topMargin = cardH
+                    binding.mapContainer.layoutParams = lp
+                }
+            }
+        }
+        // 地图引擎就绪前所有相机更新都会被静默忽略（相机停在 SDK 默认位置），
+        // 所以这里不设初始中心，只注册就绪回调，把暂存的相机操作交给 onMapLoaded 执行。
         map.setOnMapLoadedListener {
             mapLoaded = true
-            val action = pendingCamera
-            pendingCamera = null
+            val action = pendingAction
+            pendingAction = null
             if (!destroyed) action?.invoke()
         }
         redrawMap(traffic)
@@ -515,47 +530,23 @@ class RouteEditActivity : AppCompatActivity() {
     /**
      * 让整条路线自动落进地图上看得见的那块区域。
      *
-     * 顶部行程单卡片和底部面板会盖住地图一截，遮挡高度要等控件量完布局才准，
-     * 太早问拿到的是 0，所以先等两个容器都布局完，再用 post 延后一帧，
-     * 再交给 [applyBounds] 算缩放和中心；单点分支同样用 [shiftedNorth] 做像素偏移校正。
-     * 相机更新必须等 onMapLoaded：MapView 刚创建、引擎未就绪时 moveCamera 会静默失败、
-     * 相机停在 SDK 默认位置 —— 未就绪时把整段相机操作存进 [pendingCamera]，
-     * 由 onMapLoaded 回调取最新一份执行。
-     * 只有一个点时没范围可算缩放，但仍要和多点一样把落点挪到可见区中心，
-     * 不然这个点会停在控件中心、被顶部卡片压住。
+     * 遮挡已经变成布局问题：地图控件只占可见区（[setupMapIfReady] 里按卡片实测高度给
+     * mapContainer 设 topMargin，卡片区域不渲染地图），控件边界就是可见区边界。
+     * 所以相机层不需要任何可见区偏移计算：多点直接用 SDK 两参
+     * newLatLngBounds(bounds, padding) 一句话让地图自己适配缩放和居中，零数学；
+     * 单点没有范围可算，直接按固定缩放定位。
+     * 相机指令必须等 onMapLoaded：[runWhenMapReady] 在引擎未就绪时先存起来，
+     * 就绪后执行最新一份（onMapLoaded 冷启动可能过早，[applyFit] 再用动画回调里的
+     * onCancel 做有限重试）。
      */
     private fun fitBounds(points: List<LatLng>) {
         val map = aMap ?: return
         if (points.isEmpty()) return
         if (points.size == 1) {
-            // 遮挡高度要等布局量完才准，所以单点也等两个容器布局完、再 post 延后一帧；
-            // 之后用纯数学的 Web Mercator 像素偏移，把这个点从控件中心挪到可见区中心。
-            val action = {
-                binding.overlayRoot.doOnLayout {
-                    binding.mapContainer.doOnLayout {
-                        binding.mapContainer.post {
-                            if (destroyed) return@post
-                            try {
-                                val mapH = binding.mapContainer.height
-                                val cy = (overlappedTopPx() + mapH - overlappedBottomPx()) / 2
-                                val d = cy.toDouble() - mapH / 2.0
-                                val zoom = 15f
-                                val center = points[0]
-                                val shifted = shiftedNorth(center, zoom, d)
-                                map.moveCamera(CameraUpdateFactory.newLatLngZoom(shifted, zoom))
-                            } catch (e: Exception) {
-                                // 地图未就绪时相机更新可能抛异常：不影响已画出的标记
-                            }
-                        }
-                    }
-                }
+            // 单点没有范围可算，直接按固定缩放定位；仍要等地图就绪，否则指令会被引擎忽略
+            runWhenMapReady {
+                map.moveCamera(CameraUpdateFactory.newLatLngZoom(points[0], SINGLE_POINT_ZOOM))
             }
-            // 引擎未就绪时 moveCamera 会静默失败，先存不执行，等 onMapLoaded 回调取这份最新 action
-            if (!mapLoaded) {
-                pendingCamera = action
-                return
-            }
-            action.invoke()
             return
         }
         val bounds = try {
@@ -565,177 +556,65 @@ class RouteEditActivity : AppCompatActivity() {
         } catch (e: Exception) {
             return
         }
-        // 遮挡高度要等控件量完布局才准，首次重绘时高度还是 0；
-        // doOnLayout 只保证 View 测量完成，不保证地图 surface / 相机内部状态就位，
-        // 所以最内层再 post 一帧，在已完成布局时也只是延后一帧，肉眼无感。
-        val action = {
-            binding.overlayRoot.doOnLayout {
-                binding.mapContainer.doOnLayout {
-                    binding.mapContainer.post {
-                        if (destroyed) return@post
-                        applyBounds(map, bounds)
-                    }
-                }
-            }
-        }
-        // 引擎未就绪时 moveCamera 会静默失败，先存不执行，等 onMapLoaded 回调取这份最新 action
+        runWhenMapReady { applyFit(map, bounds) }
+    }
+
+    /**
+     * 地图未就绪时先把相机操作存起来，onMapLoaded 回调后执行最新一份。
+     *
+     * 重绘会多次调 [fitBounds]，每次覆盖 [pendingAction] 是有意的：
+     * onMapLoaded 只触发一次，执行的自然是最新也最完整的那份操作。
+     */
+    private fun runWhenMapReady(action: () -> Unit) {
         if (!mapLoaded) {
-            pendingCamera = action
+            pendingAction = action
             return
         }
-        action.invoke()
+        action()
     }
 
     /**
-     * 把整条路线摆进顶部卡片和底部面板之间那块看得见的区域。
+     * 用 SDK 两参 newLatLngBounds 让地图自己适配整条路线。
      *
-     * newLatLngBounds 四参在 10.0.600 真机上不生效（zoom 停在 SDK 默认整数、中心恒在默认
-     * 位置，从未移到路线范围），所以缩放改为自己按 Web Mercator 反推：整条路线恰好铺满
-     * 可见区时所需的世界宽度 world = min(可见宽·360/经度跨度, 可见高/Mercator y 跨度)，
-     * 而 world = 256·2^zoom·density，解出 zoom 后用已验证生效的 newLatLngZoom 把相机移到
-     * 路线中心。第二步要让画面内容下移 d = cy - mapH/2 像素（cy 为可见区中心），
-     * 等价于把相机中心向北移动 d 像素对应的纬度：[shiftedNorth] 用 Web Mercator 把中心点
-     * 换算成世界像素 y、减去 d 再反算回纬度，全程只做纯数学运算，不依赖任何地图渲染状态。
-     *
-     * 不用 SDK 的屏幕点反算：MapView 刚创建、引擎未就绪时那套反算会返回无效经纬度，
-     * 把地图带到没有瓦片的区域；而相机位置的读取是同步可靠的，缩放与目标点都从这里拿。
-     * 相机更新本身也必须等 onMapLoaded：引擎未就绪时 moveCamera 会静默失败、
-     * 相机停在 SDK 默认位置 —— 本函数只由 [fitBounds] 在就绪后（或 onMapLoaded 回调里）调用。
+     * 引擎未真正就绪时相机动画会被取消，所以用 animateCamera + 回调做有限重试：
+     * onCancel 就 [FIT_RETRY_MS] 后再试，最多 [MAX_FIT_RETRY] 次。
+     * 重试期间来新的 [fitBounds] 会重新走这一条链，旧尝试的 destroyed 判断会拦住越界执行。
      */
-    private fun applyBounds(map: AMap, bounds: LatLngBounds) {
+    private fun applyFit(map: AMap, bounds: LatLngBounds, attempt: Int = 0) {
         if (destroyed) return
-        val mapW = binding.mapContainer.width
-        val mapH = binding.mapContainer.height
-        val cardH = overlappedTopPx()
-        val panelH = overlappedBottomPx()
-        val gutter = dp(SIDE_GUTTER_DP)
-        val visibleW = mapW - 2 * gutter
-        val visibleH = mapH - cardH - panelH - 2 * gutter
-        // 可见区被算成非正数时，拿它给地图算缩放没有意义，此时一步都不做，直接放弃本次校正
-        if (visibleW <= 0 || visibleH <= 0) return
-        val cy = (cardH + mapH - panelH) / 2
-
-        val fmt2 = { v: Double -> java.lang.String.format(java.util.Locale.US, "%.2f", v) }
-        val fmt4 = { v: Double -> java.lang.String.format(java.util.Locale.US, "%.4f", v) }
-        // 诊断值全部拼进同一行、关键值排在最前，真机 Toast 不换行就能一次读全。
-        // 异常或回退时没读到的值留成 na、fb 置 1，一眼分辨走的是哪条路。
-        var z1 = "na"
-        var dText = "na"
-        var lat2 = "na"
-        var fb = 0
-        fun showDiag() {
-            Toast.makeText(
-                this@RouteEditActivity,
-                "fit2 z=$z1 d=$dText lat=$lat2 fb=$fb",
-                Toast.LENGTH_LONG
-            ).show()
-        }
+        val pad = dp(FIT_PADDING_DP)
         try {
-            // newLatLngBounds 四参在 10.0.600 真机上不生效（zoom 停在 SDK 默认、中心不动），
-            // 缩放改为自己按 Web Mercator 反推：整条路线恰好铺进可见区时
-            // world = min(可见宽·360/经度跨度, 可见高/Mercator y 跨度)，而 world = 256·2^zoom·density。
-            val sw = bounds.southwest
-            val ne = bounds.northeast
-            val center = LatLng((sw.latitude + ne.latitude) / 2.0, (sw.longitude + ne.longitude) / 2.0)
-            val spanLng = ((ne.longitude - sw.longitude + 360.0) % 360.0).coerceAtLeast(1e-9)
-            val spanYn = (mercatorYn(sw.latitude) - mercatorYn(ne.latitude)).coerceAtLeast(1e-12)
-            val worldNeeded = minOf(
-                visibleW.toDouble() * 360.0 / spanLng,
-                visibleH.toDouble() / spanYn
+            map.animateCamera(
+                CameraUpdateFactory.newLatLngBounds(bounds, pad),
+                FIT_ANIM_MS,
+                object : AMap.CancelableCallback {
+                    override fun onFinish() {
+                        showDiag("pad=$pad t=$attempt fb=0")
+                    }
+
+                    override fun onCancel() {
+                        if (attempt < MAX_FIT_RETRY && !destroyed) {
+                            binding.mapContainer.postDelayed(
+                                { applyFit(map, bounds, attempt + 1) },
+                                FIT_RETRY_MS
+                            )
+                            showDiag("pad=$pad t=$attempt fb=2")
+                        } else {
+                            showDiag("pad=$pad t=$attempt fb=1")
+                        }
+                    }
+                }
             )
-            var zoomNeeded = (Math.log(worldNeeded / (256.0 * resources.displayMetrics.density)) / Math.log(2.0)).toFloat()
-            zoomNeeded = (zoomNeeded - 0.15f).coerceIn(3f, 20f)   // 留 0.15 级余量，路线不贴边被裁
-            map.moveCamera(CameraUpdateFactory.newLatLngZoom(center, zoomNeeded))
-            val cam = map.getCameraPosition()
-            val zoom = cam.zoom
-            val target = cam.target
-            if (zoom.isNaN() || zoom.isInfinite() || zoom < 3f || zoom > 20f || target == null) {
-                // 读数异常说明地图状态不可靠，第一步已把路线中心设进视野，
-                // 此时不再二次改动相机，避免把画面推到错误位置。
-                fb = 1
-                showDiag()
-                return
-            }
-            z1 = fmt2(zoom.toDouble())
-            val d = cy.toDouble() - mapH / 2.0
-            dText = Math.round(d).toString()
-            // 可见区中心几乎与控件中心重合时无需校正，避免多余的相机跳变
-            if (Math.abs(d) >= 1.0) {
-                val shifted = shiftedNorth(target, zoom, d)
-                map.moveCamera(CameraUpdateFactory.newLatLngZoom(shifted, zoom))
-            }
-            // 第二步之后再读一次最终相机，拿到实际生效的中心纬度
-            val cam2 = map.getCameraPosition()
-            cam2.target?.let { lat2 = fmt4(it.latitude) }
         } catch (e: Exception) {
-            // 点几乎重合 / 地图未就绪时相机更新可能抛异常：不影响已画出的线，诊断里标记成回退
-            fb = 1
+            showDiag("pad=$pad t=$attempt fb=1")
         }
-        showDiag()
     }
 
-    /**
-     * 把相机中心向北平移 shiftPx 个屏幕像素对应的纬度（Web Mercator）。
-     *
-     * 不用 SDK 的屏幕点反算：MapView 刚创建、引擎未就绪时那套反算会返回无效经纬度，
-     * 把地图带到没有瓦片的区域。世界像素边长由缩放级别和
-     * 屏幕密度共同决定，这里先用 [mercatorYn] 正算中心点的归一化 y，
-     * 向北平移 shiftPx 再反算回纬度。
-     *
-     * 量纲必须对齐：shiftPx（调用方传进来的 d）来自 View 的宽高，是设备像素；而标准的
-     * 256 * 2^zoom 是密度无关像素，必须再乘上 density 换算成设备像素，否则 d 会被
-     * 放大 density 倍，相机中心会被推离真实位置十几公里。
-     *
-     * @param center  当前相机中心（第一步缩放定下后的目标点）
-     * @param zoom    当前缩放级别
-     * @param shiftPx 需要向北平移的屏幕像素数（设备像素）
-     */
-    private fun shiftedNorth(center: LatLng, zoom: Float, shiftPx: Double): LatLng {
-        val world = 256.0 * Math.pow(2.0, zoom.toDouble()) * resources.displayMetrics.density.toDouble()
-        val yn = mercatorYn(center.latitude)
-        val yPx = yn * world - shiftPx
-        val lat = Math.toDegrees(Math.atan(Math.sinh(Math.PI * (1.0 - 2.0 * yPx / world))))
-        return LatLng(lat.coerceIn(-85.0, 85.0), center.longitude)
+    /** 单行诊断 Toast：只拼关键值，真机不换行就能一次读全。 */
+    private fun showDiag(text: String) {
+        Toast.makeText(this, "fit2 $text", Toast.LENGTH_LONG).show()
     }
 
-    /** Web Mercator 归一化 y（0=北极，1=南极），向南增大。 */
-    private fun mercatorYn(latDeg: Double): Double {
-        val r = Math.toRadians(latDeg.coerceIn(-85.0, 85.0))
-        return (1.0 - Math.log(Math.tan(r) + 1.0 / Math.cos(r)) / Math.PI) / 2.0
-    }
-
-    /**
-     * 顶部浮层（[ActivityRouteEditBinding.overlayRoot]：返回键 + 行程单卡片 + 操作按钮）
-     * 实际压住地图的高度（像素）。按「浮层底边 - 地图顶边」实测，不做常量估算。
-     * 返回 0 表示还没布局完成（或浮层不可见），调用方据此走兜底路径。
-     */
-    private fun overlappedTopPx(): Int {
-        if (binding.overlayRoot.height <= 0 || binding.mapContainer.height <= 0) return 0
-        val mapLoc = IntArray(2)
-        val overlayLoc = IntArray(2)
-        binding.mapContainer.getLocationInWindow(mapLoc)
-        binding.overlayRoot.getLocationInWindow(overlayLoc)
-        return (overlayLoc[1] + binding.overlayRoot.height - mapLoc[1]).coerceAtLeast(0)
-    }
-
-    /**
-     * 底部面板（[ActivityRouteEditBinding.bottomPanel]）压住地图的高度（像素）。
-     *
-     * **当前布局里面板是地图区域的兄弟节点（在地图下方，不覆盖地图），所以这里通常算出 0** ——
-     * 仍然实测而不是写死 0：将来若把面板改成浮在地图上（或加了底部导航栏），这里会自动生效，
-     * 不会又出现「终点被底部面板压住」。
-     */
-    private fun overlappedBottomPx(): Int {
-        if (binding.bottomPanel.height <= 0 || binding.mapContainer.height <= 0) return 0
-        val mapLoc = IntArray(2)
-        val panelLoc = IntArray(2)
-        binding.mapContainer.getLocationInWindow(mapLoc)
-        binding.bottomPanel.getLocationInWindow(panelLoc)
-        val mapBottom = mapLoc[1] + binding.mapContainer.height
-        return (mapBottom - panelLoc[1]).coerceAtLeast(0)
-    }
-
-    /** 布局里写的 dp 值 -> 像素（地图 SDK 的宽度/边距都是像素）。 */
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     /**
@@ -916,8 +795,20 @@ class RouteEditActivity : AppCompatActivity() {
         /** 折线白色描边宽度（像素）。比彩线宽 10px，两侧各露出约 5px 的白边。 */
         private const val OUTLINE_WIDTH_PX = 26f
 
-        /** 左右留白（dp）：给地图手势区留出余量。 */
-        private const val SIDE_GUTTER_DP = 20
+        /** 路线适配的边距（dp）：交给 SDK 两参 newLatLngBounds 的 padding，路线不贴屏幕边。 */
+        private const val FIT_PADDING_DP = 24
+
+        /** 适配动画时长（ms）。SDK 的 animateCamera 第二参是 long，必须是 Long 字面量。 */
+        private const val FIT_ANIM_MS = 300L
+
+        /** 适配重试上限：引擎未就绪时动画会被取消，onCancel 后再试，最多 3 次。 */
+        private const val MAX_FIT_RETRY = 3
+
+        /** 适配重试间隔（ms）。 */
+        private const val FIT_RETRY_MS = 500L
+
+        /** 单点定位缩放：没有范围可算，直接给一个街区级的固定倍数。 */
+        private const val SINGLE_POINT_ZOOM = 15f
 
         /** 途经点圆点直径（dp）。比起点/终点的 18dp 大，序号才看得清。 */
         private const val WAYPOINT_ICON_DP = 40

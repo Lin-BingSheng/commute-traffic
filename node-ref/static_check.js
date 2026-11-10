@@ -305,96 +305,84 @@ for (const f of ktFiles) {
   });
 }
 
-// 高德 SDK 相机与 Mercator 偏移形状守卫：本机没有 Android SDK / Gradle，编译不了，
+// 高德 SDK 相机调用形状守卫：本机没有 Android SDK / Gradle，编译不了，
 // 这几个调用的形状只能靠文本锁住，被误改时好及时报错。
-// 最终版不再依赖 MapView 首帧的投影矩阵：先用四参 newLatLngBounds 按可见区定缩放，
-// 再用纯数学 Web Mercator 正反算把相机中心向北偏移 d 像素；相机操作统一 post 延后一帧。
-// 2026-11-10 真机实证（f2e6abd/ac4f953）：MapView 刚创建时 moveCamera 会静默失败、相机停在 SDK
-// 默认位置（北京 zoom 10），post 一帧不够 —— 相机更新必须等 setOnMapLoadedListener 回调，
-// 未就绪时把整段相机操作存进 pendingCamera，回调触发时执行最新那份。
-// 同日第二次实证（ac4f953 冷热启动）：四参 newLatLngBounds(bounds,w,h,pad) 在 10.0.600 真机上
-// 就绪后也不生效（zoom 恒为默认整数 10.00、中心恒在北京），而 newLatLngZoom 生效 ——
-// 缩放改为自己按 Web Mercator 反推 world = min(可见宽·360/经度跨度, 可见高/y跨度)，全部走 newLatLngZoom。
-// 下面「必须存在」逐条锁住新算法，「必须不存在」逐条禁止旧投影反算与无效/废弃写法。
+//
+// 2026-11-10 多轮真机实证得到的最终方案（SDK 原生优先）：
+// 1. 遮挡问题用布局解决：给 mapContainer 设 topMargin = 浮层卡片实测高度，地图控件边界就是可见区边界；
+// 2. 相机用官方两参 newLatLngBounds(bounds, padding) 让 SDK 自己算缩放与居中，
+//    不再自写 Web Mercator 缩放/纬度偏移（那套在 10.0.600 上既多余又易错，已删净）；
+// 3. 未就绪时先存 pendingAction，onMapLoaded 后执行最新一份；
+// 4. 引擎未真正就绪时动画会被取消，靠 animateCamera 的 onCancel 有限重试。
+//
+// 「必须存在」锁住 SDK 原生调用路径；「必须不存在」同时禁止旧投影反算、不存在的 API、
+// 以及已删除的自写数学回潮（用户明确要求：优先用 SDK 能力，不要自己重写）。
 {
   const f = ktFiles.find((p) => path.basename(p) === 'RouteEditActivity.kt');
   if (!f) problems.push('未找到 RouteEditActivity.kt');
   else {
     const src = fs.readFileSync(f, 'utf8');
-    const countOf = (s) => src.split(s).length - 1;
 
-    // 必须存在：新算法的关键形状，缺一条都说明被回退或漏改
+    // 必须存在：SDK 原生相机路径 + 布局避让 + 就绪门控
     for (const shape of [
-      'newLatLngZoom(center, zoomNeeded)',
-      'worldNeeded',
-      '- 0.15f',
-      'getCameraPosition()',
-      'Math.sinh',
-      'Math.log(Math.tan',
-      'coerceIn(-85.0, 85.0)',
-      'visibleW <= 0 || visibleH <= 0',
-      'resources.displayMetrics.density',
+      'newLatLngBounds(bounds, pad)',
+      'animateCamera(',
+      'AMap.CancelableCallback',
+      'override fun onCancel()',
+      'runWhenMapReady',
+      'pendingAction',
+      'topMargin = cardH',
       'setOnMapLoadedListener',
-      'pendingCamera',
-      'mapLoaded',
     ]) {
-      if (!src.includes(shape)) problems.push(`RouteEditActivity.kt: 缺少高德 SDK 相机/Mercator 形状 ${shape}`);
-    }
-    // 出现次数下限：shiftedNorth 1 处定义 + 2 处调用；多点 / 单点各有一处 post 与销毁守卫
-    for (const [shape, min] of [
-      ['shiftedNorth(', 3],
-      ['mercatorYn(', 4],
-      ['binding.mapContainer.post {', 2],
-      ['if (destroyed) return@post', 2],
-    ]) {
-      const n = countOf(shape);
-      if (n < min) problems.push(`RouteEditActivity.kt: ${shape} 出现 ${n} 次，应至少 ${min} 次`);
+      if (!src.includes(shape)) problems.push(`RouteEditActivity.kt: 缺少 SDK 原生相机路径 ${shape}`);
     }
 
-    // 量纲修正必须真的落在 shiftedNorth 函数体内：全文搜 resources.displayMetrics.density
-    // 会被 dp() / circleIcon() 里的既有用法掩盖（51af01b 就有这两处），那样守卫会空过。
-    // 这里按大括号配平切出函数体再判一次，才锁得住「world 乘 density」这条修正。
-    const defIdx = src.indexOf('private fun shiftedNorth(');
-    if (defIdx < 0) {
-      problems.push('RouteEditActivity.kt: 未找到 shiftedNorth 定义');
+    // applyFit 函数体内必须真的走两参 newLatLngBounds + animateCamera：
+    // 防止函数壳子还在、内部被换回 moveCamera 或四参版而空过。
+    const fitIdx = src.indexOf('private fun applyFit(');
+    if (fitIdx < 0) {
+      problems.push('RouteEditActivity.kt: 未找到 applyFit 定义');
     } else {
-      const open = src.indexOf('{', defIdx);
+      const open = src.indexOf('{', fitIdx);
       let depth = 0, end = open;
       for (let i = open; i < src.length; i++) {
         if (src[i] === '{') depth++;
         else if (src[i] === '}' && --depth === 0) { end = i; break; }
       }
       const fnBody = src.slice(open, end + 1);
-      if (!fnBody.includes('resources.displayMetrics.density')) {
-        problems.push('RouteEditActivity.kt: shiftedNorth 内缺少 resources.displayMetrics.density 量纲修正（d 是设备像素，world 必须乘 density）');
+      for (const inner of ['animateCamera(', 'newLatLngBounds(bounds, pad)']) {
+        if (!fnBody.includes(inner)) problems.push(`RouteEditActivity.kt: applyFit 内缺少 ${inner}`);
       }
     }
 
-    // 必须不存在：旧投影反算 / 废弃写法，出现即回归
+    // 必须不存在：旧投影反算 / 不存在的 API / 已删的自写数学，出现即回归
     // 注意不要用裸子串 'Point(' —— 会命中模型构造 RoutePoint("", "")
-    // bounds.center / getCenter( 的依据：本机 .tmp/3dmap.jar 解出的
-    // com/amap/api/maps/model/LatLngBounds.class 常量池里只有 northeast / southwest / latitude 等符号，
-    // 高德 10.0.600 并没有 getCenter()，Kotlin 的 Java-getter 属性语法 .center 也就无从映射
-    // （CI 42743829114 在 compileDebugKotlin 报过 Unresolved reference: center）。
-    // 这一对专门防止再按「Java / Google Maps 惯例猜 SDK API」造成同类回归。
+    // bounds.center/getCenter( 依据：.tmp/3dmap.jar 的 LatLngBounds.class 常量池只有
+    // northeast/southwest/latitude，没有 getCenter()（CI 42743829114 报过 Unresolved reference: center）。
+    // 四参 newLatLngBounds(bounds, visibleW, ...) 收窄到带 visibleW 的特征串，
+    // 这样注释里提「四参版不生效」的说明文字不会误伤。
     for (const shape of [
       'fromScreenLocation',
       'android.graphics.Point',
       'Point(cx,',
       'anchorY',
       'newLatLngBoundsRect',
-      'extraNorth',
-      'FALLBACK_TOP_RATIO',
+      'newLatLngBounds(bounds, visibleW',
       'bounds.center',
       'getCenter(',
       'DEFAULT_CENTER',
-      // 带调用括号才能匹配：KDoc/行内注释里「newLatLngBounds 四参不生效」的说明不带括号，不应误伤
-      'newLatLngBounds(',
+      'shiftedNorth',
+      'mercatorYn',
+      'worldNeeded',
+      'zoomNeeded',
+      'spanYn',
+      'overlappedTopPx',
+      'overlappedBottomPx',
+      'SIDE_GUTTER_DP',
     ]) {
-      if (src.includes(shape)) problems.push(`RouteEditActivity.kt: 出现已废弃 / 不存在的高德 SDK 写法 ${shape}`);
+      if (src.includes(shape)) problems.push(`RouteEditActivity.kt: 出现已废弃/不存在/自写数学的写法 ${shape}`);
     }
-    // 英文 projection 字样（大小写不敏感）：KDoc 里是中文「投影矩阵」，不会误伤；
-    // 命中说明又引入了 SDK 投影对象（fromScreenLocation 的宿主）
+    // 英文 projection 字样（大小写不敏感）：命中说明又引入了 SDK 投影对象
     if (/projection/i.test(src)) {
       problems.push('RouteEditActivity.kt: 出现 projection 字样（旧投影反算写法回归？）');
     }
@@ -402,7 +390,7 @@ for (const f of ktFiles) {
 }
 
 console.log(`扫描：${ktFiles.length} 个主源 .kt，${testKt.length} 个测试 .kt，${layouts.length} 个 layout`);
-if (problems.length === 0) console.log('✅ 静态自检通过：R.* / binding.* / AmapClient 调用签名 / 高德 SDK 相机与 Mercator 偏移形状 / 日志脱敏 全部无问题');
+if (problems.length === 0) console.log('✅ 静态自检通过：R.* / binding.* / AmapClient 调用签名 / SDK 原生相机路径 / 日志脱敏 全部无问题');
 else {
   console.error(`❌ 发现 ${problems.length} 个问题：`);
   problems.forEach((p) => console.error('  - ' + p));
