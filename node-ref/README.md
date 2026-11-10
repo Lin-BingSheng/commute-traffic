@@ -120,6 +120,10 @@ npm run run   # 等价于 node index.js
    0 字节，写到了 `PortableGit/data/local/tmp/`）。**跨 shell 的命令，路径一律走盘符形式，
    或显式关掉路径改写**（`MSYS_NO_PATHCONV=1`）；并且要知道「命令说成功了」不等于
    「事情做成了」。
+   - 参数描述的是**另一端**的路径时（`adb` / `ssh` / `docker exec` / `kubectl exec`），
+     加 `MSYS_NO_PATHCONV=1` 前缀。MSYS 会把 `/data/local/tmp/ui.xml` 改写成
+     `…/PortableGit/data/local/tmp/ui.xml`，而**命令照样返回成功**。注意这一条**不能用
+     「改用盘符路径」来规避** —— 盘符路径在设备上本来就没有意义，这是它和前三条不同源的地方。
 
    文本证据怎么才拿得到：本机实测（PowerShell 7.6.9，控制台代码页 936）—— `node ...`
    直接跑中文正常；一旦变成 `node ... 2>&1 | Select-Object` 这类**管道**，PS 会按 936 把
