@@ -641,6 +641,13 @@ function fnBody(src, signature) {
   //    谁把布局里那条看着像冗余的 android:tint="?attr/colorOnSurfaceVariant" 顺手删掉，
   //    这三个按钮就白底白图、彻底看不见 —— 不报错、不崩溃、check 还照样绿。
   //
+  //    为什么 `app:icon`（MaterialButton 的图标位）比 `android:src` 更值得盯：
+  //    ImageView 漏写 tint 至少还是「白图标贴浅底」的可见痕迹；而 `app:icon` 走的是
+  //    MaterialButton 自己的 iconTint 逻辑，M3 的 `Widget.Material3.Button.*` 各变体
+  //    **并不总是给 iconTint 兜底**，某些按钮下图标直接不可见 —— 且 IDE 预览、lint、
+  //    本脚本三处都不会报。所以引用形式必须三种都认：
+  //    `android:src` / `android:background` / `app:icon`（漏一种就漏判一类）。
+  //
   //    这里写成**通用规则**而不是硬编码三个 id：本页以后新增图标也会被自动覆盖。
   //    只扫本页布局（activity_route_edit.xml），**刻意不跨页扫** —— 别的页面存在
   //    代码侧上色（MapPickerActivity.kt:398 `ImageViewCompat.setImageTintList` 给
@@ -670,7 +677,11 @@ function fnBody(src, signature) {
     while ((t = elementRe.exec(editCode))) {
       const tagName = t[1];
       const attrs = t[2] || '';
-      const ref = /android:(?:src|background)\s*=\s*"@drawable\/([A-Za-z0-9_]+)"/.exec(attrs);
+      // 引用形式有三种，缺一种就会漏判：
+      //   android:src / android:background（ImageView / ImageButton）
+      //   app:icon（MaterialButton 的图标位）—— 仓库里 ic_my_location 就是走这条，
+      //   漏掉 app:icon 的话「MaterialButton + 白图标 + 没写 app:iconTint」会静默放过
+      const ref = /(?:android:(?:src|background)|app:icon)\s*=\s*"@drawable\/([A-Za-z0-9_]+)"/.exec(attrs);
       if (!ref) continue;
       const icon = ref[1];
       if (!whiteVectors.has(icon)) continue;   // 不是白色占位图标，不管
