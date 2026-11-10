@@ -417,8 +417,12 @@ for (const f of ktFiles) {
  * 反过来，判「必须出现 X」时注释也可能把真缺失掩成假通过。
  * 所以「代码形状」类断言一律在去注释后的文本上做。
  *
- * 只处理行注释与块注释；字符串字面量里的 // （如 http://）可能被误截断，
- * 但这只影响「不得出现」类判断的搜索范围（截断后更短，不会凭空造出匹配），安全。
+ * 只处理行注释与块注释。已知边界（工程师核对过）：
+ *   · URL 字面量安全 —— `https://restapi.amap.com` 里 `//` 前是冒号没有空白，
+ *     不会被第 3 条规则当行注释切掉；
+ *   · 只有两种极端写法会被误伤：「字符串里出现『空格 + //』」和「字符串里出现 /*」。
+ *     真要拿含 URL / 查询串的文件（如 AmapClient.kt）做代码形状断言，
+ *     请改用 fnBody() 切函数体后判，别依赖这里的全局替换。
  */
 function stripKotlinComments(s) {
   return s
@@ -428,7 +432,7 @@ function stripKotlinComments(s) {
 }
 
 /**
- * 取某个函数的开标签本身（`<ImageView ... >`），不含任何子元素。
+ * 取某个 `@+id/xxx` 所在控件的**开标签本身**（`<ImageView ... >`），不含任何子元素。
  * 属性级检查（layout_width / margin / padding / elevation）必须只看开标签，
  * 否则子控件的 margin 会被误当成父容器的 margin —— 那是最典型的守卫误报来源。
  */
@@ -627,6 +631,60 @@ function fnBody(src, signature) {
   }
 
   // -------------------------------------------------------------------------
+  // ⑭ 白色填充的矢量图必须有上色来源，否则就是「浅底 + 白图标」= 看不见。
+  //
+  //    仓库既有约定（不是为某个图标临时发明的规则，验证过全仓库现状都满足）：
+  //    `fillColor = @android:color/white` 只是占位，真正颜色由承载控件给 ——
+  //    ic_arrow_back / ic_add / ic_swap_vert 自己不带 tint，靠 ImageButton 的 android:tint；
+  //    ic_my_location 在 MaterialButton 上靠 app:iconTint。
+  //    静默失效场景：90b9d52 把 ic_add / ic_swap_vert 的自带 tint 删掉、统一由 ImageView 上色后，
+  //    谁把布局里那条看着像冗余的 android:tint="?attr/colorOnSurfaceVariant" 顺手删掉，
+  //    这三个按钮就白底白图、彻底看不见 —— 不报错、不崩溃、check 还照样绿。
+  //
+  //    这里写成**通用规则**而不是硬编码三个 id：本页以后新增图标也会被自动覆盖。
+  //    只扫本页布局（activity_route_edit.xml），**刻意不跨页扫** —— 别的页面存在
+  //    代码侧上色（MapPickerActivity.kt:398 `ImageViewCompat.setImageTintList` 给
+  //    ivCenterMarker 运行时改绿/红），静态 XML 扫描看不见代码，跨页扫必然假报。
+  //    上色来源三选一即可：drawable 自带 android:tint / 控件 android:tint / app:tint|app:iconTint。
+  //
+  //    注意：判断「drawable 是否自带 tint」必须去 XML 注释 —— ic_map_pin.xml 的注释里
+  //    逐字写着 `android:tint="?attr/colorOnSurfaceVariant"`（解释为什么 tint 不写在这里），
+  //    用原文 grep 会把注释当属性，误判成「自带 tint」，把没上色的图标放过去。
+  // -------------------------------------------------------------------------
+  {
+    const drawDir = path.join(RES, 'drawable');
+    const stripXmlComments = (s) => s.replace(/<!--[\s\S]*?-->/g, '');
+    const whiteVectors = new Set();
+    const ownTint = new Set();
+    for (const n of fs.readdirSync(drawDir).filter((x) => x.endsWith('.xml'))) {
+      const s = fs.readFileSync(path.join(drawDir, n), 'utf8');
+      // 「矢量图 + 白色填充」= 颜色必须由外部提供
+      if (!/<vector\b/.test(s) || !/@android:color\/white/.test(s)) continue;
+      const name = path.basename(n, '.xml');
+      whiteVectors.add(name);
+      if (/android:tint\s*=/.test(stripXmlComments(s))) ownTint.add(name);
+    }
+    const editCode = stripXmlComments(edit);
+    const elementRe = /<([A-Za-z0-9_.]+)((?:\s+[A-Za-z0-9_:.-]+\s*=\s*"[^"]*")*)\s*\/?>/g;
+    let t;
+    while ((t = elementRe.exec(editCode))) {
+      const tagName = t[1];
+      const attrs = t[2] || '';
+      const ref = /android:(?:src|background)\s*=\s*"@drawable\/([A-Za-z0-9_]+)"/.exec(attrs);
+      if (!ref) continue;
+      const icon = ref[1];
+      if (!whiteVectors.has(icon)) continue;   // 不是白色占位图标，不管
+      if (ownTint.has(icon)) continue;         // 来源①：图标自带（已去注释判定）
+      if (/android:tint\s*=/.test(attrs)) continue;          // 来源②：控件 android:tint
+      if (/app:(?:tint|iconTint)\s*=/.test(attrs)) continue;  // 来源③：Material 的 app:tint / app:iconTint
+      problems.push(
+        `activity_route_edit.xml: <${tagName}> 引用 @drawable/${icon}（白色填充矢量图）却没有上色来源` +
+        `（图标自带 tint / android:tint / app:iconTint 三选一）—— 浅底白图标会彻底看不见`
+      );
+    }
+  }
+
+  // -------------------------------------------------------------------------
   // ⑥ cardRoot 只是三行的竖向容器了：不许再挂着圆角卡片底色与投影。
   //    这两样是「贴纸感」的根源 —— 圆角 + 左右留白 + 6dp 投影叠在 colorSurface 上。
   // -------------------------------------------------------------------------
@@ -686,7 +744,10 @@ function fnBody(src, signature) {
   if (!actFile) {
     problems.push('未找到 RouteEditActivity.kt');
   } else {
-    const src = fs.readFileSync(actFile, 'utf8');
+    // 只在这段「面板 + 标记」守卫里用去注释文本：本文件的注释故意写了
+    // doOnLayout / scaledDensity 这些被禁写法的名字来解释原因，
+    // 在原文上判「不得出现」会被这些说明文字假阳。相机守卫那段不受影响。
+    const src = stripKotlinComments(fs.readFileSync(actFile, 'utf8'));
 
     // 面板改名必须整条链路一起改：XML 改了 topPanel、代码还在 binding.overlayRoot 就编译失败。
     // 这里是「补 1 — 代码侧绑定名」：布局侧由 ① 的 @+id/overlayRoot 锁，

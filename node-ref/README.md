@@ -18,7 +18,7 @@
 | `verify_iter2.js` | 严过关（QA 第 2 轮）独立对抗性验证：推荐位置 / 文案逐字 / 三边一致性 / Kotlin 单测期望值与 JS 镜像比对 / 色带不变量 |
 | `qa_ext_check.js` | QA 扩展断言（PRD 5 条 + 降级约定 + 样例） |
 | `contract.md` | 安卓与 Node 共守的算法 / 常量 / 输出契约（单一真相源） |
-| `static_check.js` | 本机无 Gradle 时的「编译期符号」自检：`R.*` / `binding.*` / 调用签名 / 日志脱敏（退出码 0 = 通过） |
+| `static_check.js` | 本机无 Gradle 时的静态自检（退出码 0 = 通过）：`R.*` / `binding.*` 引用 / `AmapClient` 调用签名 / 日志脱敏 / **高德 SDK 相机调用形状** / **线路编辑页通栏面板与地图标记规格** |
 | `package.json` | 零依赖声明 + `scripts`（`test` / `run`） |
 | `sample/amap_v5_sample.json` | 高德 v5 驾车路径规划响应**构造**样例（`step.tmcs` 单一层级） |
 | `sample/amap_v5_real.json` | 高德 v5 **真实**响应（望京→天安门，19595 米 / 4833 秒 / 18 step / 196 tmc；已确认不含 Key） |
@@ -89,6 +89,22 @@ npm run run   # 等价于 node index.js
   ① 未配 Key（走 mock）；② 真实调用失败（地理编码失败 / `status != "1"` / 配额 / 网络）回退 mock。
   纯函数内的 mock / parse 结果本身恒为 `false`，`true` 由安卓侧 `AmapClient` 在包装 mock 兜底时置位；
   通知/详情的降级提示由展示层（NotificationHelper / RouteDetailActivity）负责，不在纯函数内。
+
+## 静态自检的写法约定（`static_check.js`）
+
+在这个仓库里，`static_check.js` 是唯一的自动防线，所以它的**断言方式**本身要经得起推敲。
+两条已经踩过坑、必须遵守的约定：
+
+1. **「某函数体内必须含 X」一律用大括号配平切出函数体再判**（`fnBody()`），
+   不要整文件 `includes()`。整文件匹配会被注释里的说明文字掩盖成假通过。
+2. **「代码里不得出现 X」先去掉注释再判**（`stripKotlinComments()`）。
+   本仓库的注释**故意**写着被禁写法的名字来解释原因（例如
+   「必须用持续监听而不是一次性的 `doOnLayout`」「跟随 `scaledDensity` 会把数字放大」），
+   裸子串匹配会立刻假阳。同理，判断 drawable 是否自带 `android:tint` 前要去掉 XML 注释 ——
+   `ic_map_pin.xml` 的注释里就逐字写着 `android:tint="?attr/colorOnSurfaceVariant"`。
+
+两条都做过**双向**负测：只写注释必须仍通过（防假阳），删掉真码只留注释必须仍失败（防假通过）。
+改守卫时请保持这两条，否则守卫会从「防线」变成「噪音」。
 
 ## 验证边界
 
