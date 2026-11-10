@@ -360,6 +360,11 @@ for (const f of ktFiles) {
 
     // 必须不存在：旧投影反算 / 废弃写法，出现即回归
     // 注意不要用裸子串 'Point(' —— 会命中模型构造 RoutePoint("", "")
+    // bounds.center / getCenter( 的依据：本机 .tmp/3dmap.jar 解出的
+    // com/amap/api/maps/model/LatLngBounds.class 常量池里只有 northeast / southwest / latitude 等符号，
+    // 高德 10.0.600 并没有 getCenter()，Kotlin 的 Java-getter 属性语法 .center 也就无从映射
+    // （CI 42743829114 在 compileDebugKotlin 报过 Unresolved reference: center）。
+    // 这一对专门防止再按「Java / Google Maps 惯例猜 SDK API」造成同类回归。
     for (const shape of [
       'fromScreenLocation',
       'android.graphics.Point',
@@ -368,8 +373,10 @@ for (const f of ktFiles) {
       'newLatLngBoundsRect',
       'extraNorth',
       'FALLBACK_TOP_RATIO',
+      'bounds.center',
+      'getCenter(',
     ]) {
-      if (src.includes(shape)) problems.push(`RouteEditActivity.kt: 出现已废弃的高德 SDK 写法 ${shape}`);
+      if (src.includes(shape)) problems.push(`RouteEditActivity.kt: 出现已废弃 / 不存在的高德 SDK 写法 ${shape}`);
     }
     // 英文 projection 字样（大小写不敏感）：KDoc 里是中文「投影矩阵」，不会误伤；
     // 命中说明又引入了 SDK 投影对象（fromScreenLocation 的宿主）

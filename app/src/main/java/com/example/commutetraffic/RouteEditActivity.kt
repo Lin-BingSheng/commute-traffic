@@ -596,11 +596,10 @@ class RouteEditActivity : AppCompatActivity() {
             val cam = map.getCameraPosition()
             val zoom = cam.zoom
             val target = cam.target
-            // 缩放必须是有限值且落在 SDK 合法区间，目标点也不能为空；否则不做二次校正，
-            // 退到默认缩放把路线摆出来，仍然显示诊断 Toast。
             if (zoom.isNaN() || zoom.isInfinite() || zoom < 3f || zoom > 20f || target == null) {
+                // 读数异常说明地图状态不可靠，第一步的 newLatLngBounds 已经把整条路线设进视野，
+                // 此时不再二次改动相机，避免把画面推到错误位置。
                 fb = 1
-                map.moveCamera(CameraUpdateFactory.newLatLngZoom(bounds.center, 13f))
                 showDiag()
                 return
             }
