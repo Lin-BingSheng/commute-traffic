@@ -631,7 +631,8 @@ class TrafficUtilsTest {
     @Test
     fun roadsLine_fiveRoads_truncatedWithHiddenCount() {
         // 9 + 2 + 7 = 18 放得下两段；再加「翔安隧道 500米」（7）→ 27 > 24，停在这里。
-        // 没显示的 3 段压成「等 3 处」，N 必须是「没显示的处数」，不是总处数。
+        // 没显示的 3 段压成「另 3 处」，N 必须是「没显示的处数」，不是总处数。
+        // 后缀也要留地方：18 + 2 + 3.5 = 23.5 <= 24，所以两段都能留下。
         val list = roadList(
             "天马山隧道" to 1200,
             "海翔大道" to 800,
@@ -641,14 +642,86 @@ class TrafficUtilsTest {
         )
         val (text, truncated) = TrafficUtils.roadsLine(list, expanded = false)
         assertTrue(truncated)
-        assertEquals("天马山隧道 1.2公里 · 海翔大道 800米 · 等 3 处", text)
-        assertTrue("截断时末尾必须是「等 N 处」", text.endsWith("等 3 处"))
+        assertEquals("天马山隧道 1.2公里 · 海翔大道 800米 · 另 3 处", text)
+        assertTrue(
+            "截断后整行宽度必须仍 <= 预算（否则照样折行，等于这个函数白做）：${TrafficUtils.displayWidth(text)}",
+            TrafficUtils.displayWidth(text) <= TrafficUtils.ROADS_LINE_MAX_WIDTH
+        )
     }
 
     @Test
-    fun roadsLine_longFirstRoadEatsBudget_onlyFirstKept() {
-        // 第一段 15 字路名 = 15 + 0.5 + 3.5 = 19，再放一段要 2 + 7 = 9 → 28 > 24，后面两段全藏起来。
-        // 第一段再长也要留住：留空串等于这一行白占位置，用户还不知道是哪一段堵。
+    fun roadsLine_suffixWidthCountedInBudget_dropsLastSegment() {
+        // 这条是 review 抓到的漏洞：累加阶段两段正好占满 24.0，但截断后还要挂「 · 另 1 处」（3.5），
+        // 拼上去 29.5 就折行了。修法是判定要截断后从末尾往回丢，直到整行真的放得下。
+        val list = roadList(
+            "沪昆高速上海段北侧辅道" to 1200,   // 11 + 0.5 + 3.5 = 15
+            "海翔大道" to 800,                  // 7
+            "仙岳路" to 1500                    // 7
+        )
+        // 15 + 2 + 7 = 24.0（不超），所以累加阶段会留下两段；算上后缀就超，必须丢成一段
+        val (text, truncated) = TrafficUtils.roadsLine(list, expanded = false)
+        assertTrue(truncated)
+        assertEquals("沪昆高速上海段北侧辅道 1.2公里 · 另 2 处", text)
+        assertTrue(
+            "算上后缀后仍须 <= 预算：${TrafficUtils.displayWidth(text)}",
+            TrafficUtils.displayWidth(text) <= TrafficUtils.ROADS_LINE_MAX_WIDTH
+        )
+    }
+
+    @Test
+    fun roadsLine_reviewCounterexample_fitsInOneLine() {
+        // review 给的真实反例（改之前会输出 24.5 宽的两段文本）：
+        // ["道 800米", "集桥大沧环门路道海道 300米", "道 800米"]
+        val list = roadList("道" to 800, "集桥大沧环门路道海道" to 300, "道" to 800)
+        val (text, truncated) = TrafficUtils.roadsLine(list, expanded = false)
+        assertTrue(truncated)
+        assertEquals("道 800米 · 另 2 处", text)
+        assertTrue(
+            "反例也必须落在一行内：${TrafficUtils.displayWidth(text)}",
+            TrafficUtils.displayWidth(text) <= TrafficUtils.ROADS_LINE_MAX_WIDTH
+        )
+    }
+
+    @Test
+    fun roadsLine_truncatedTextNeverExceedsBudget() {
+        // 不变量（穷举里已按 1~6 段 × 1~12 字 × 1~12 米全跑过）：只要 truncated 为真，
+        // 整行宽度就必须 <= 预算。这里挑几组代表值钉在单测里，CI 每次都会复查。
+        val cases = listOf(
+            roadList("天马山隧道" to 1200, "海翔大道" to 800, "翔安隧道" to 500),
+            roadList("道" to 800, "集桥大沧环门路道海道" to 300, "道" to 800),
+            roadList("环岛路" to 300, "仙岳路" to 1500, "海翔大道" to 800, "翔安隧道" to 500),
+            roadList("一二三四五六七八九十壹" to 999, "海翔大道" to 800)
+        )
+        for (list in cases) {
+            val (text, truncated) = TrafficUtils.roadsLine(list, expanded = false)
+            if (truncated) {
+                assertTrue(
+                    "截断后超预算：${text} = ${TrafficUtils.displayWidth(text)}",
+                    TrafficUtils.displayWidth(text) <= TrafficUtils.ROADS_LINE_MAX_WIDTH
+                )
+            }
+        }
+    }
+
+    @Test
+    fun roadsLine_suffixSaysAnotherNotDeng() {
+        // 「等 N 处」会被读成「总共 N 处」（苹果、香蕉等 3 种水果），而这里的意思是「还有 N 处没显示」。
+        // 「另 N 处」没有这个歧义，N=1 时也通顺，所以后缀只能用「另」。
+        val list = roadList(
+            "天马山隧道" to 1200, "海翔大道" to 800, "翔安隧道" to 500,
+            "环岛路" to 300, "仙岳路" to 1500
+        )
+        val (text, truncated) = TrafficUtils.roadsLine(list, expanded = false)
+        assertTrue(truncated)
+        assertTrue("后缀必须是「另 N 处」，实际：$text", text.endsWith("另 3 处"))
+        assertFalse("不许再用「等 N 处」，实际：$text", text.contains("等 "))
+    }
+
+    @Test
+    fun roadsLine_firstSegmentOverBudget_isKeptAndMayFold() {
+        // 首段 15 字路名 = 19 宽；再加后缀 5.5 → 24.5，超了。
+        // 但这里**必须**保留首段：截成空串等于这一行白占位置，用户还不知道是哪一段堵。
+        // 代价是这一行会折成两行 —— 这是唯一允许折行的例外，比「看不见哪段堵」划算。
         val list = roadList(
             "沪昆高速上海段北侧辅道应急车道" to 1200,
             "海翔大道" to 800,
@@ -656,7 +729,8 @@ class TrafficUtilsTest {
         )
         val (text, truncated) = TrafficUtils.roadsLine(list, expanded = false)
         assertTrue(truncated)
-        assertEquals("沪昆高速上海段北侧辅道应急车道 1.2公里 · 等 2 处", text)
+        assertEquals("沪昆高速上海段北侧辅道应急车道 1.2公里 · 另 2 处", text)
+        assertTrue("首段必须留着", text.startsWith("沪昆高速上海段北侧辅道应急车道"))
     }
 
     @Test

@@ -318,17 +318,24 @@ object TrafficUtils {
      *
      * - `expanded = true`：全部路段，` · ` 连接，每段 `{路名} {里程}`（路名与米数之间一个空格）。
      * - `expanded = false`：按**起点→终点**顺序（= [RouteTraffic.congestedRoads] 的原始顺序，
-     *   解析层已按首次出现排序，这里**不许再排**）逐段累加，累计宽度超过 [maxWidth] 就停在上一段，
-     *   末尾追加 ` · 等 N 处`（N = 没显示出来的处数）。宽度口径见 [ROADS_LINE_MAX_WIDTH]。
+     *   解析层已按首次出现排序，这里**不许再排**）逐段累加，放不下就截断，
+     *   末尾追加 ` · 另 N 处`（N = 没显示出来的处数）。宽度口径见 [ROADS_LINE_MAX_WIDTH]。
      * - 空列表 → `""` + false（调用方据此把整行收起）。
      *
      * 为什么要截断而不是让它自然折行：这一页的价值是「几条路线的色带上下紧挨、一眼横向对比
      * 红色分布」。只要有一条路线的路段行折成两行，三条色带的间距就被拉散了 —— 真机实测
      * 折叠 81.2dp / 全展开 146.5dp，差出来的就是这种感觉。所以默认只给一行，想全看的人自己点。
      *
+     * **截断时后缀的宽度必须算进预算**（这一条踩过坑）：先按段落宽度累加决定留下几段，
+     * 但截断之后还要挂 ` · 另 N 处`，它的宽度（` · ` 2 + `另 N 处` 3.5 ≈ 5.5）没算进去的话，
+     * 就会出现「算出来没超 24，拼上后缀变成 24.5」—— 照样折行，而折行正是这个函数要避免的事。
+     * 所以判定要截断之后，从末尾**逐段往回丢**、N 相应加一，直到「正文 + 后缀」真的放得下。
+     * 不采用「构建时统一预留一个常数」的写法：那会让本来正好放得下两段的正常情况退化成只放一段。
+     *
      * **第一段无条件保留**：第一段单独就超预算（路名很长）时也不截成空串 —— 空串等于这一行
      * 白占位置，用户还看不出是哪一段堵。这时「是否被截断」仍按「有没有段落被藏起来」算，
      * 所以只有一段时不会给展开箭头：点开看到的内容一模一样，给箭头是骗人。
+     * 这种「首段自己就超预算」的情况是唯一允许这一行折两行的例外，代价换的是「能看见哪段堵」。
      *
      * 纯函数、无 android.* 依赖，可单独跑 JVM 单测（`TrafficUtilsTest`）。
      *
@@ -353,8 +360,19 @@ object TrafficUtils {
             width += add
         }
         if (kept.size == parts.size) return kept.joinToString(ROADS_SEP) to false
-        val hidden = parts.size - kept.size
-        return (kept.joinToString(ROADS_SEP) + ROADS_SEP + "等 $hidden 处") to true
+
+        // 要截断了：后缀 ` · 另 N 处` 也要占地方，所以从末尾逐段丢掉，直到整行真的放得下。
+        // 循环里每次都按当前 hidden 重新拼文本再量：N 从 9 变 10 会多半个字宽，不能只量一次。
+        var hidden = parts.size - kept.size
+        var text: String
+        while (true) {
+            text = kept.joinToString(ROADS_SEP) + ROADS_SEP + "另 $hidden 处"
+            // 至少保留第一段：只剩一段还放不下，就只能让它折行（见 KDoc 的例外说明）
+            if (displayWidth(text) <= maxWidth || kept.size <= 1) break
+            kept.removeAt(kept.size - 1)
+            hidden++
+        }
+        return text to true
     }
 
     /**
@@ -523,10 +541,13 @@ object TrafficUtils {
 
     /**
      * 估算一行的显示宽度（汉字/全角 = 1，ASCII = 0.5；按 UTF-16 码元逐个计数，与 JS 的 charCodeAt 循环一致）。
-     * 只用于第 1 行的截断判定（阈值 [NAME_LINE_MAX_WIDTH]），**不参与任何输出**。
-     * 与 node-ref/index.js: displayWidth 逐字对应。
+     * 用于第 1 行（[NAME_LINE_MAX_WIDTH]）与详情页路段清单（[ROADS_LINE_MAX_WIDTH]）的截断判定，
+     * **不参与任何输出**。与 node-ref/index.js: displayWidth 逐字对应。
+     *
+     * `internal` 而不是 `private`：单测要验证「截断后的文本宽度真的 ≤ 预算」，
+     * 那条不变量如果不能在测试里直接量，就只能靠肉眼核对字符串，等于没锁。
      */
-    private fun displayWidth(s: String): Double {
+    internal fun displayWidth(s: String): Double {
         var w = 0.0
         for (c in s) w += if (c.code < 0x80) 0.5 else 1.0
         return w
