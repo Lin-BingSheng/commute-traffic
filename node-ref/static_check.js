@@ -309,10 +309,13 @@ for (const f of ktFiles) {
 // 这几个调用的形状只能靠文本锁住，被误改时好及时报错。
 // 最终版不再依赖 MapView 首帧的投影矩阵：先用四参 newLatLngBounds 按可见区定缩放，
 // 再用纯数学 Web Mercator 正反算把相机中心向北偏移 d 像素；相机操作统一 post 延后一帧。
-// 2026-11-10 真机实证（f2e6abd）：MapView 刚创建时 moveCamera 会静默失败、相机停在 SDK
+// 2026-11-10 真机实证（f2e6abd/ac4f953）：MapView 刚创建时 moveCamera 会静默失败、相机停在 SDK
 // 默认位置（北京 zoom 10），post 一帧不够 —— 相机更新必须等 setOnMapLoadedListener 回调，
 // 未就绪时把整段相机操作存进 pendingCamera，回调触发时执行最新那份。
-// 下面「必须存在」逐条锁住新算法，「必须不存在」逐条禁止旧投影反算与废弃写法。
+// 同日第二次实证（ac4f953 冷热启动）：四参 newLatLngBounds(bounds,w,h,pad) 在 10.0.600 真机上
+// 就绪后也不生效（zoom 恒为默认整数 10.00、中心恒在北京），而 newLatLngZoom 生效 ——
+// 缩放改为自己按 Web Mercator 反推 world = min(可见宽·360/经度跨度, 可见高/y跨度)，全部走 newLatLngZoom。
+// 下面「必须存在」逐条锁住新算法，「必须不存在」逐条禁止旧投影反算与无效/废弃写法。
 {
   const f = ktFiles.find((p) => path.basename(p) === 'RouteEditActivity.kt');
   if (!f) problems.push('未找到 RouteEditActivity.kt');
@@ -322,7 +325,9 @@ for (const f of ktFiles) {
 
     // 必须存在：新算法的关键形状，缺一条都说明被回退或漏改
     for (const shape of [
-      'newLatLngBounds(bounds, visibleW, visibleH, 0)',
+      'newLatLngZoom(center, zoomNeeded)',
+      'worldNeeded',
+      '- 0.15f',
       'getCameraPosition()',
       'Math.sinh',
       'Math.log(Math.tan',
@@ -338,6 +343,7 @@ for (const f of ktFiles) {
     // 出现次数下限：shiftedNorth 1 处定义 + 2 处调用；多点 / 单点各有一处 post 与销毁守卫
     for (const [shape, min] of [
       ['shiftedNorth(', 3],
+      ['mercatorYn(', 4],
       ['binding.mapContainer.post {', 2],
       ['if (destroyed) return@post', 2],
     ]) {
@@ -382,6 +388,8 @@ for (const f of ktFiles) {
       'bounds.center',
       'getCenter(',
       'DEFAULT_CENTER',
+      // 带调用括号才能匹配：KDoc/行内注释里「newLatLngBounds 四参不生效」的说明不带括号，不应误伤
+      'newLatLngBounds(',
     ]) {
       if (src.includes(shape)) problems.push(`RouteEditActivity.kt: 出现已废弃 / 不存在的高德 SDK 写法 ${shape}`);
     }

@@ -589,14 +589,17 @@ class RouteEditActivity : AppCompatActivity() {
     /**
      * 把整条路线摆进顶部卡片和底部面板之间那块看得见的区域。
      *
-     * 第一步按可见区宽高用四参 newLatLngBounds 让地图自己算缩放，此时路线中心落在整块
-     * 控件的中心 mapH/2。第二步要让画面内容下移 d = cy - mapH/2 像素（cy 为可见区中心），
+     * newLatLngBounds 四参在 10.0.600 真机上不生效（zoom 停在 SDK 默认整数、中心恒在默认
+     * 位置，从未移到路线范围），所以缩放改为自己按 Web Mercator 反推：整条路线恰好铺满
+     * 可见区时所需的世界宽度 world = min(可见宽·360/经度跨度, 可见高/Mercator y 跨度)，
+     * 而 world = 256·2^zoom·density，解出 zoom 后用已验证生效的 newLatLngZoom 把相机移到
+     * 路线中心。第二步要让画面内容下移 d = cy - mapH/2 像素（cy 为可见区中心），
      * 等价于把相机中心向北移动 d 像素对应的纬度：[shiftedNorth] 用 Web Mercator 把中心点
      * 换算成世界像素 y、减去 d 再反算回纬度，全程只做纯数学运算，不依赖任何地图渲染状态。
      *
      * 不用 SDK 的屏幕点反算：MapView 刚创建、引擎未就绪时那套反算会返回无效经纬度，
      * 把地图带到没有瓦片的区域；而相机位置的读取是同步可靠的，缩放与目标点都从这里拿。
-     * 但相机更新本身也必须等 onMapLoaded：引擎未就绪时 moveCamera 会静默失败、
+     * 相机更新本身也必须等 onMapLoaded：引擎未就绪时 moveCamera 会静默失败、
      * 相机停在 SDK 默认位置 —— 本函数只由 [fitBounds] 在就绪后（或 onMapLoaded 回调里）调用。
      */
     private fun applyBounds(map: AMap, bounds: LatLngBounds) {
@@ -628,13 +631,26 @@ class RouteEditActivity : AppCompatActivity() {
             ).show()
         }
         try {
-            // 先按可见区尺寸算缩放：路线中心会落在整块控件的中心 mapH/2
-            map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, visibleW, visibleH, 0))
+            // newLatLngBounds 四参在 10.0.600 真机上不生效（zoom 停在 SDK 默认、中心不动），
+            // 缩放改为自己按 Web Mercator 反推：整条路线恰好铺进可见区时
+            // world = min(可见宽·360/经度跨度, 可见高/Mercator y 跨度)，而 world = 256·2^zoom·density。
+            val sw = bounds.southwest
+            val ne = bounds.northeast
+            val center = LatLng((sw.latitude + ne.latitude) / 2.0, (sw.longitude + ne.longitude) / 2.0)
+            val spanLng = ((ne.longitude - sw.longitude + 360.0) % 360.0).coerceAtLeast(1e-9)
+            val spanYn = (mercatorYn(sw.latitude) - mercatorYn(ne.latitude)).coerceAtLeast(1e-12)
+            val worldNeeded = minOf(
+                visibleW.toDouble() * 360.0 / spanLng,
+                visibleH.toDouble() / spanYn
+            )
+            var zoomNeeded = (Math.log(worldNeeded / (256.0 * resources.displayMetrics.density)) / Math.log(2.0)).toFloat()
+            zoomNeeded = (zoomNeeded - 0.15f).coerceIn(3f, 20f)   // 留 0.15 级余量，路线不贴边被裁
+            map.moveCamera(CameraUpdateFactory.newLatLngZoom(center, zoomNeeded))
             val cam = map.getCameraPosition()
             val zoom = cam.zoom
             val target = cam.target
             if (zoom.isNaN() || zoom.isInfinite() || zoom < 3f || zoom > 20f || target == null) {
-                // 读数异常说明地图状态不可靠，第一步的 newLatLngBounds 已经把整条路线设进视野，
+                // 读数异常说明地图状态不可靠，第一步已把路线中心设进视野，
                 // 此时不再二次改动相机，避免把画面推到错误位置。
                 fb = 1
                 showDiag()
@@ -661,9 +677,10 @@ class RouteEditActivity : AppCompatActivity() {
     /**
      * 把相机中心向北平移 shiftPx 个屏幕像素对应的纬度（Web Mercator）。
      *
-     * 不用 SDK 的屏幕点反算：投影矩阵由渲染线程维护，MapView 刚创建时还没就绪，
-     * 此时反算会返回无效经纬度，把地图带到没有瓦片的区域。世界像素边长由缩放级别和
-     * 屏幕密度共同决定，这里先正算中心点的世界像素 y，向北平移 shiftPx 再反算回纬度。
+     * 不用 SDK 的屏幕点反算：MapView 刚创建、引擎未就绪时那套反算会返回无效经纬度，
+     * 把地图带到没有瓦片的区域。世界像素边长由缩放级别和
+     * 屏幕密度共同决定，这里先用 [mercatorYn] 正算中心点的归一化 y，
+     * 向北平移 shiftPx 再反算回纬度。
      *
      * 量纲必须对齐：shiftPx（调用方传进来的 d）来自 View 的宽高，是设备像素；而标准的
      * 256 * 2^zoom 是密度无关像素，必须再乘上 density 换算成设备像素，否则 d 会被
@@ -675,11 +692,16 @@ class RouteEditActivity : AppCompatActivity() {
      */
     private fun shiftedNorth(center: LatLng, zoom: Float, shiftPx: Double): LatLng {
         val world = 256.0 * Math.pow(2.0, zoom.toDouble()) * resources.displayMetrics.density.toDouble()
-        val latRad = Math.toRadians(center.latitude)
-        val yn = (1.0 - Math.log(Math.tan(latRad) + 1.0 / Math.cos(latRad)) / Math.PI) / 2.0
+        val yn = mercatorYn(center.latitude)
         val yPx = yn * world - shiftPx
         val lat = Math.toDegrees(Math.atan(Math.sinh(Math.PI * (1.0 - 2.0 * yPx / world))))
         return LatLng(lat.coerceIn(-85.0, 85.0), center.longitude)
+    }
+
+    /** Web Mercator 归一化 y（0=北极，1=南极），向南增大。 */
+    private fun mercatorYn(latDeg: Double): Double {
+        val r = Math.toRadians(latDeg.coerceIn(-85.0, 85.0))
+        return (1.0 - Math.log(Math.tan(r) + 1.0 / Math.cos(r)) / Math.PI) / 2.0
     }
 
     /**
