@@ -9,6 +9,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.Spannable
+import android.text.SpannableStringBuilder
+import android.text.style.RelativeSizeSpan
 import android.util.Log
 import android.view.View
 import android.widget.EditText
@@ -69,10 +72,60 @@ class MainActivity : AppCompatActivity() {
         refreshKeyStatus()
         val routes = RouteStore.load(this)
         val workRoutes = routes.filter { it.direction == DIR_WORK }
+        val homeRoutes = routes.filter { it.direction == DIR_HOME }
         fillContainer(binding.workContainer, workRoutes)
-        fillContainer(binding.homeContainer, routes.filter { it.direction == DIR_HOME })
+        fillContainer(binding.homeContainer, homeRoutes)
         // 上班侧一条都没有时，「反向复制」没有输入，露出来只会让人困惑
         binding.mirrorFromWork.visibility = if (workRoutes.isEmpty()) View.GONE else View.VISIBLE
+
+        // 入口按钮的显隐与标题里的数量在这里集中决定，避免两处各说各话
+        // （标题说「3 条」但按钮藏着，或按钮露着但没得看）。
+        //
+        // 0 条候选路线时隐藏入口：此时点进去必然落到空页（detail_no_routes），
+        // 而主页此刻唯一该做的动作是「+ 添加候选路线」。按钮随第一条路线出现，
+        // 因果可见，可发现性不丢（第一条路线出现的同时按钮就出现）。
+        binding.lookWork.visibility = if (workRoutes.isEmpty()) View.GONE else View.VISIBLE
+        binding.lookHome.visibility = if (homeRoutes.isEmpty()) View.GONE else View.VISIBLE
+
+        bindTitle(binding.tvWorkTitle, R.string.title_work, R.string.title_work_count, workRoutes.size)
+        bindTitle(binding.tvHomeTitle, R.string.title_home, R.string.title_home_count, homeRoutes.size)
+    }
+
+    /**
+     * 分组标题：数量只在「多于一眼可数」时才有信息量。
+     *
+     * - N=0：标题写「· 0 条」很怪，且此时入口按钮已隐藏，数量没有意义 -> 回落 [baseRes]；
+     * - N=1：下面只有一张卡，用户自己就数完了 -> 回落 [baseRes]；
+     * - N>=2：用 [countRes]（「上班路线 · 3 条」）—— 这个数量正是旁边「看全部路况」
+     *   按钮的范围定义，不写出来，用户就不知道「全部」是多少。
+     *
+     * 为什么「· N 条」用**放大**（[RelativeSizeSpan]）而不是加粗：
+     * 标题本身已经是 bold（activity_main.xml 的 textStyle="bold"），在粗体文本上再套
+     * StyleSpan(BOLD) 是**视觉空操作** —— 数字一点变化都没有，等于写了一段不起作用的代码。
+     * 也不能反过来把标题降成常规字重来凸显数字：分组标题是 16sp、路线名是 15sp bold，
+     * 标题一降档就变成「儿子比爸爸粗」，下面某一条路线看起来比它所属的分组还重，
+     * 而分组标题是这个页面唯一的层级锚点（灰卡底色 + 字重共同划出「这一组」）。
+     * 所以层级不动，只把数量放大 [COUNT_EMPHASIS_SCALE] 倍：读起来是
+     * 「上班路线 · 3 条（略大）」，父级仍然更重，数字也跳出来了。
+     */
+    private fun bindTitle(tv: TextView, baseRes: Int, countRes: Int, count: Int) {
+        if (count < 2) {
+            tv.text = getString(baseRes)
+            return
+        }
+        val base = getString(baseRes)
+        val full = getString(countRes, count)
+        val styled = SpannableStringBuilder(full)
+        // 只在「前缀确实是标题本体」时放大后缀，避免以后改译文时把整句都放大了
+        if (full.startsWith(base) && base.length < full.length) {
+            styled.setSpan(
+                RelativeSizeSpan(COUNT_EMPHASIS_SCALE),
+                base.length,
+                full.length,
+                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
+        tv.text = styled
     }
 
     /**
@@ -393,5 +446,14 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "MainActivity"
+
+        /**
+         * 「· N 条」相对标题本体的放大倍数。
+         *
+         * 1.15 是「看得出来但不抢戏」的一档：16sp × 1.15 ≈ 18.4sp，和 20sp 的页头标题
+         * 还差一档，不会出现分组标题比页面标题更大的倒挂；再小（如 1.05）在 16sp 上只有
+         * 0.8sp 的差，肉眼基本看不出，就白做了。
+         */
+        private const val COUNT_EMPHASIS_SCALE = 1.15f
     }
 }

@@ -35,9 +35,11 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
 
+        <!-- 重新查询一次（进页面时已自动查过一次）。文案是「刷新」而不是「看一眼」：
+             用户此刻就在看路况，只有「再查一次」这个动作说得通。 -->
         <Button
             android:id="@+id/btnRefresh"
-            android:text="@string/btn_look_now"
+            android:text="@string/btn_detail_refresh"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp" />

@@ -2,7 +2,8 @@
 <!--
   主页按钮层级（Material 3）：
   - 「+ 添加候选路线」= FilledButton（主操作，每个方向唯一）；
-  - 「看一眼」= TonalButton（次主，浅色底：进详情页看数据，不是「新建」）；
+  - 「看全部路况」= TonalButton（次主，浅色底：进详情页看数据，不是「新建」）；
+    文案必须带宾语「全部」：进去看到的是该方向所有候选路线，不是某一条；
   - 「设置」= TextButton（次要，无填充：页头不该出现第三块填充色）。
   注意：<Button> 在 Material3 主题下会被 MaterialComponentsViewInflater 自动换成
   MaterialButton，这里显式写出类名 + style，是为了让层级在布局里一眼可读。
@@ -69,19 +70,31 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content">
 
+                <!-- 标题文本由代码 bindTitle() 决定（N>=2 时带「· N 条」）。
+                     textStyle="bold" 必须留着：分组标题（16sp bold）是这页唯一的层级锚点，
+                     路线名是 15sp bold —— 标题一降成常规字重，就成了「儿子比爸爸粗」，
+                     下面某条路线会比它所属的分组还重。
+                     所以数量不靠「更粗」来强调（粗体上再 bold 是视觉空操作），
+                     而是在代码里用 RelativeSizeSpan 放大 1.15 倍（见 MainActivity.bindTitle）。
+                     maxLines/ellipsize：窄屏必须保证「· N 条」不被截掉 —— 它是「看全部路况」的范围锚点。 -->
                 <TextView
+                    android:id="@+id/tvWorkTitle"
                     android:text="@string/title_work"
                     android:textSize="16sp"
                     android:textStyle="bold"
+                    android:maxLines="1"
+                    android:ellipsize="end"
                     android:layout_weight="1"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content" />
 
-                <!-- TonalButton：次主操作。与「添加」同为可点，但不该抢同一个视觉权重 -->
+                <!-- TonalButton：次主操作。与「添加」同为可点，但不该抢同一个视觉权重。
+                     maxLines=1：文案加长成「看全部路况」后，窄屏不许折成两行把标题行撑高。 -->
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/lookWork"
                     style="@style/Widget.Material3.Button.TonalButton"
-                    android:text="@string/btn_look_now"
+                    android:text="@string/btn_view_traffic"
+                    android:maxLines="1"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content" />
             </LinearLayout>
@@ -119,9 +132,12 @@
                 android:layout_height="wrap_content">
 
                 <TextView
+                    android:id="@+id/tvHomeTitle"
                     android:text="@string/title_home"
                     android:textSize="16sp"
                     android:textStyle="bold"
+                    android:maxLines="1"
+                    android:ellipsize="end"
                     android:layout_weight="1"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content" />
@@ -129,7 +145,8 @@
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/lookHome"
                     style="@style/Widget.Material3.Button.TonalButton"
-                    android:text="@string/btn_look_now"
+                    android:text="@string/btn_view_traffic"
+                    android:maxLines="1"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content" />
             </LinearLayout>

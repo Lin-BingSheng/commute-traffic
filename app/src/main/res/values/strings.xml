@@ -3,6 +3,11 @@
 
     <string name="title_work">上班路线</string>
     <string name="title_home">下班路线</string>
+    <!-- 带数量的分组标题：只在 N>=2 时使用（N=0/1 回落到上面两条）。
+         数量在这里不是装饰，它是「看全部路况」这个按钮的范围定义 —— 用户先看到「有 3 条」，
+         才会明白点进去看到的是这 3 条的全部路况。中文无复数，用普通带参数 string 即可，不要 <plurals>。 -->
+    <string name="title_work_count">上班路线 · %1$d 条</string>
+    <string name="title_home_count">下班路线 · %1$d 条</string>
 
     <string name="hint_name">路线名称（如：走环线）</string>
     <!-- 地址录入改为「POI 搜索 + 下拉选择」：提示语必须让用户明白要选、而不是随手打完就存 -->
@@ -128,7 +133,10 @@
     <string name="route_plan_point_num">途经点 %1$d</string>
 
     <string name="btn_add_route">+ 添加候选路线</string>
-    <string name="btn_look_now">看一眼</string>
+    <!-- 主页两个方向的入口：必须带宾语「全部路况」，否则用户不知道点进去是看全部候选还是某一条 -->
+    <string name="btn_view_traffic">看全部路况</string>
+    <!-- 详情页底部的重新查询按钮：用户已经在看路况了，「看一眼」在这里说不通，用通行说法「刷新」 -->
+    <string name="btn_detail_refresh">刷新</string>
     <string name="btn_settings">设置</string>
 
     <string name="dir_work">上班</string>
