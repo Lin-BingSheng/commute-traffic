@@ -589,30 +589,23 @@ class RouteEditActivity : AppCompatActivity() {
                 FIT_ANIM_MS,
                 object : AMap.CancelableCallback {
                     override fun onFinish() {
-                        showDiag("pad=$pad t=$attempt fb=0")
+                        // 动画完成，相机已落到路线范围，无需额外处理
                     }
 
                     override fun onCancel() {
+                        // 引擎未真正就绪时动画会被取消：隔 [FIT_RETRY_MS] 重试，最多 [MAX_FIT_RETRY] 次
                         if (attempt < MAX_FIT_RETRY && !destroyed) {
                             binding.mapContainer.postDelayed(
                                 { applyFit(map, bounds, attempt + 1) },
                                 FIT_RETRY_MS
                             )
-                            showDiag("pad=$pad t=$attempt fb=2")
-                        } else {
-                            showDiag("pad=$pad t=$attempt fb=1")
                         }
                     }
                 }
             )
         } catch (e: Exception) {
-            showDiag("pad=$pad t=$attempt fb=1")
+            // 相机动画在引擎未就绪时可能抛异常：忽略本次，等下一次重绘再发起
         }
-    }
-
-    /** 单行诊断 Toast：只拼关键值，真机不换行就能一次读全。 */
-    private fun showDiag(text: String) {
-        Toast.makeText(this, "fit2 $text", Toast.LENGTH_LONG).show()
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
