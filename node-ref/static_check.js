@@ -946,9 +946,9 @@ function fnBody(src, signature) {
 }
 
 // ===========================================================================
-// 主页「看全部路况」入口守卫
+// 主页「看路况」入口守卫
 // ===========================================================================
-// 依据（产品意图）：主页每个方向区块右上角的「看全部路况」进去看到的是该方向的**全部**候选
+// 依据（产品意图）：主页每个方向区块右上角的「看路况」进去看到的是该方向的**全部**候选
 // 路线，所以 0 条候选时点进去必然落到 detail_no_routes 空页 —— 而主页此刻唯一该做的动作
 // 是「+ 添加候选路线」。按钮随第一条路线出现（因果可见，可发现性不丢），这是有意设计。
 //
@@ -967,10 +967,10 @@ function fnBody(src, signature) {
   } else {
     const mainSrc = stripKotlinComments(fs.readFileSync(mainFile, 'utf8'));
     if (!/lookWork\.visibility/.test(mainSrc)) {
-      problems.push('MainActivity.kt: 「看全部路况」入口缺少显隐控制（0 条路线时应隐藏，否则点进去是空页）');
+      problems.push('MainActivity.kt: 「看路况」入口缺少显隐控制（0 条路线时应隐藏，否则点进去是空页）');
     }
     if (!/lookHome\.visibility/.test(mainSrc)) {
-      problems.push('MainActivity.kt: 下班方向「看全部路况」入口缺少显隐控制');
+      problems.push('MainActivity.kt: 下班方向「看路况」入口缺少显隐控制');
     }
   }
 }

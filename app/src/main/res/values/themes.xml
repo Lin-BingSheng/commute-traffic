@@ -10,7 +10,7 @@
         <item name="colorPrimaryVariant">#1558B0</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <!--
-          TonalButton（主页两个方向的「看全部路况」入口）的容器色。M3 默认
+          TonalButton（主页两个方向的「看路况」入口）的容器色。M3 默认
           colorSecondaryContainer 是淡紫，和本 App 的蓝主色放在一起像是另一个 App 的控件；
           改成品牌蓝的浅色一档，文字用深蓝（对比度约 7:1，远超 4.5:1）。
         -->
