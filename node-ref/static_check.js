@@ -409,7 +409,26 @@ for (const f of ktFiles) {
 // 都不应该误报，只有真正换了控件/换了属性才拦。
 
 /**
- * 取某个 `@+id/xxx` 所在控件的**开标签本身**（`<ImageView ... >`），不含任何子元素。
+ * 去掉 Kotlin 源码里的注释，只留代码。
+ *
+ * 为什么必须有这一步：本文件多处注释**故意写了被禁写法的名字**（例如
+ * 「必须用持续监听而不是一次性的 doOnLayout」「跟随 scaledDensity 会把数字放大」），
+ * 用裸子串 / 整文件正则在原文上判「不得出现 X」，会立刻被这类说明文字假阳；
+ * 反过来，判「必须出现 X」时注释也可能把真缺失掩成假通过。
+ * 所以「代码形状」类断言一律在去注释后的文本上做。
+ *
+ * 只处理行注释与块注释；字符串字面量里的 // （如 http://）可能被误截断，
+ * 但这只影响「不得出现」类判断的搜索范围（截断后更短，不会凭空造出匹配），安全。
+ */
+function stripKotlinComments(s) {
+  return s
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/^\s*\/\/.*$/gm, '')
+    .replace(/\s\/\/[^\n]*/g, '');
+}
+
+/**
+ * 取某个函数的开标签本身（`<ImageView ... >`），不含任何子元素。
  * 属性级检查（layout_width / margin / padding / elevation）必须只看开标签，
  * 否则子控件的 margin 会被误当成父容器的 margin —— 那是最典型的守卫误报来源。
  */
@@ -688,17 +707,66 @@ function fnBody(src, signature) {
     //    某行从 1 行变 2 行时面板长高约 20dp。一次性 doOnLayout 只在注册那一刻算一次，
     //    之后 topMargin 停在旧值 → 地图顶部被面板压住，而且相机还会把被压住那条算进可见区，
     //    表现为「适配后最上面的点贴着面板下沿」。这是真机可复现的缺陷（7e7d1e3 修掉），锁住防回退。
-    //    同时要求写了「高度没变就早退」的比较（旧高度参与比较），否则回写 layoutParams
-    //    会再触发一次布局，形成自激。
+    //
+    //    形状全部切 setupMapIfReady 函数体再判，**不用整文件 includes**：
+    //    类里其它地方/注释都可能出现同样的字样（比如 "不是一次性的 doOnLayout" 这句注释），
+    //    整文件匹配会被注释文字掩盖成假通过或假报错。
     // -----------------------------------------------------------------------
-    if (!src.includes('binding.topPanel.addOnLayoutChangeListener')) {
-      problems.push('RouteEditActivity.kt: topPanel 没有持续的布局变化监听（面板高度随文案行数变化，一次性 doOnLayout 会让 mapContainer.topMargin 过期，地图顶部被面板压住）');
+    const setupBody = fnBody(src, 'private fun setupMapIfReady(');
+    if (!setupBody) {
+      problems.push('RouteEditActivity.kt: 未找到 setupMapIfReady 函数体（面板避让逻辑的家）');
+    } else {
+      if (!setupBody.includes('binding.topPanel.addOnLayoutChangeListener {')) {
+        problems.push('RouteEditActivity.kt: topPanel 没有持续的布局变化监听（面板高度随文案行数变化，一次性 doOnLayout 会让 mapContainer.topMargin 过期，地图顶部被面板压住）');
+      }
+      // 高度没变就不写 layoutParams：不写死这句，每次布局都会回写一次，白耗一次布局
+      if (!setupBody.includes('if (bottom - top == oldBottom - oldTop) return@addOnLayoutChangeListener')) {
+        problems.push('RouteEditActivity.kt: 面板布局监听缺少「高度未变就早退」（if (bottom - top == oldBottom - oldTop)）');
+      }
+      // 首帧 top/bottom 可能都为 0：不给这道门，会拿 cardH=0 去写 topMargin
+      if (!setupBody.includes('if (cardH <= 0) return@addOnLayoutChangeListener')) {
+        problems.push('RouteEditActivity.kt: 面板布局监听缺少「高度非法就早退」（if (cardH <= 0)）');
+      }
+      // 自激防护：只在 topMargin 与实测高度不等时才回写 layoutParams。
+      // 少了这个判断，回写会再触发一次布局 → 高度又不等 → 再回写，容易自激。
+      if (!/lp\.topMargin\s*!=\s*cardH/.test(setupBody)) {
+        problems.push('RouteEditActivity.kt: 回写 mapContainer.layoutParams 前没有判断 lp.topMargin != cardH（会自激：回写触发再次布局）');
+      }
     }
+    // 一次性回调本身不许回来。注意用带 binding. 前缀的完整形状匹配 ——
+    // 第 217 行那句注释「必须用持续监听而不是一次性的 doOnLayout」不含 binding. 前缀，
+    // 所以不会被误命中；这里也不能退化成裸 includes('doOnLayout')。
     if (/binding\.topPanel\.doOnLayout/.test(src)) {
       problems.push('RouteEditActivity.kt: binding.topPanel.doOnLayout 是一次性的，面板长高后 topMargin 不会更新（应改为 addOnLayoutChangeListener）');
     }
-    if (!/oldBottom - oldTop/.test(src)) {
-      problems.push('RouteEditActivity.kt: 面板布局监听里没有「高度未变就早退」的比较（oldBottom - oldTop 缺失），回写 layoutParams 会自激');
+    // doOnLayout 换掉后这条 import 就没人用了；留着只是失效代码，但会误导下一个人以为还在用
+    if (/import\s+androidx\.core\.view\.doOnLayout\b/.test(src)) {
+      problems.push('RouteEditActivity.kt: 仍有 import androidx.core.view.doOnLayout（已改用 addOnLayoutChangeListener，这个 import 是死代码）');
+    }
+
+    // -----------------------------------------------------------------------
+    // ⑬ 途经点序号字号必须只乘 density，不能乘 scaledDensity。
+    //    位图尺寸是固定像素（WAYPOINT_ICON_DP dp），字号若跟着系统字体缩放（scaledDensity），
+    //    fontScale > 1.76 时数字 cap 高就会超过圆的内圈净空、压到白描边上
+    //    （开车族里中老年用户常开大号字体，不是理论问题）。7e7d1e3 已修，锁住防回退。
+    //
+    //    **不能写成 includes('scaledDensity') → 报错**：本文件 scaledDensity 目前出现 3 次，
+    //    全部在注释里（解释为什么不乘它），朴素子串守卫会立刻假阳。所以这里按**行**判：
+    //    取 waypointIcon 体内那行 textSize 赋值，既要求命中 density 形状，又要求同一行没有 scaledDensity。
+    // -----------------------------------------------------------------------
+    const wpBodyForText = fnBody(src, 'private fun waypointIcon(');
+    if (wpBodyForText) {
+      const textSizeLine = wpBodyForText.split('\n').find((ln) => /textSize\s*=/.test(ln) && !/^\s*\/\//.test(ln.trim()));
+      if (!textSizeLine) {
+        problems.push('RouteEditActivity.kt: waypointIcon 体内找不到 textSize 赋值行');
+      } else {
+        if (!/textSize\s*=\s*WAYPOINT_TEXT_SP\s*\*\s*resources\.displayMetrics\.density/.test(textSizeLine)) {
+          problems.push(`RouteEditActivity.kt: waypointIcon 的字号必须乘 density，实际：${textSizeLine.trim()}`);
+        }
+        if (textSizeLine.includes('scaledDensity')) {
+          problems.push('RouteEditActivity.kt: waypointIcon 的字号乘了 scaledDensity（会随系统字体放大到压住白描边，应只乘 density）');
+        }
+      }
     }
 
     const iconDp = /WAYPOINT_ICON_DP\s*=\s*(\d+)/.exec(src);
