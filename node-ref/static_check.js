@@ -9,6 +9,7 @@
  *   2. viewBinding 属性（binding.tvKeyStatus 等）是否在对应布局里有同名 @+id/
  *   3. AmapClient.evaluate / geocode 的调用点是否都传了 Context（防止漏改签名）
  *   4. Log.* 里是否可能打印出 Key 或含 Key 的 URL（密钥脱敏）
+ *   5. 线路编辑页「通栏顶部面板 + 地图标记」的结构与绘制公式（防止退回浮卡 / 大灰点）
  * 运行：node node-ref/static_check.js     （退出码 0 = 通过）
  */
 const fs = require('fs');
@@ -385,6 +386,402 @@ for (const f of ktFiles) {
     // 英文 projection 字样（大小写不敏感）：命中说明又引入了 SDK 投影对象
     if (/projection/i.test(src)) {
       problems.push('RouteEditActivity.kt: 出现 projection 字样（旧投影反算写法回归？）');
+    }
+  }
+}
+
+// ===========================================================================
+// 顶部面板 + 地图标记守卫
+// ===========================================================================
+// 依据（用户原话）：路线编辑页的行程单是「白底圆角卡片飘在 colorSurface 上，左右留白，
+// 卡片下方另起一行再飘两个按钮」，观感像一张贴纸贴在色块上，整块约 214dp 把地图压掉大半屏；
+// 途经点的深灰圆点是 40dp、比 18dp 的起点/终点大一圈，和起终点不像同一套标记。
+//
+// 于是页面改成三段式（高德地图那种「头部面板 / 地图 / 底部面板」），标记统一成
+// 「实心圆 + 白描边」，途经点只比起终点略大一点、圆内放白色序号。
+//
+// 这一批约束有个共同特点：**全都能编译、能跑起来**，编译器与 lint 一个字都不会报，
+// 错的表现只是「又变回贴纸卡片」「又变成大灰点」。所以只能靠文本锁。
+// 改布局/改绘制的同学：请连同这里的守卫一起改，不要删守卫让它变绿 ——
+// 守卫变绿应该是「样式真的对了」，不是「守卫不拦了」。
+//
+// XML 定位用「标签深度扫描」而不是正则硬匹配整段：属性顺序调整、多一个换行、注释挪位置
+// 都不应该误报，只有真正换了控件/换了属性才拦。
+
+/**
+ * 取某个 `@+id/xxx` 所在控件的**开标签本身**（`<ImageView ... >`），不含任何子元素。
+ * 属性级检查（layout_width / margin / padding / elevation）必须只看开标签，
+ * 否则子控件的 margin 会被误当成父容器的 margin —— 那是最典型的守卫误报来源。
+ */
+function elementTag(src, id) {
+  const m = new RegExp('@\\+id/' + id + '"').exec(src);
+  if (!m) return null;
+  const tagStart = src.lastIndexOf('<', m.index);
+  if (tagStart < 0) return null;
+  let quote = '';
+  for (let i = tagStart; i < src.length; i++) {
+    const c = src[i];
+    if (quote) {
+      if (c === quote) quote = '';
+    } else if (c === '"' || c === "'") {
+      quote = c;
+    } else if (c === '>') {
+      return src.slice(tagStart, i + 1);
+    }
+  }
+  return null;
+}
+
+/**
+ * 取某个 `@+id/xxx` 所在控件的完整 XML 片段（含该控件自己的闭合标签）。
+ * @returns 片段字符串；找不到返回 null。
+ */
+function elementBlock(src, id) {
+  const m = new RegExp('@\\+id/' + id + '"').exec(src);
+  if (!m) return null;
+  const tagStart = src.lastIndexOf('<', m.index);
+  if (tagStart < 0) return null;
+  const tagRe = /<\/?([A-Za-z0-9_.]+)([^>]*?)(\/?)>/g;
+  tagRe.lastIndex = tagStart;
+  let depth = 0;
+  let first = true;
+  let tok;
+  while ((tok = tagRe.exec(src))) {
+    const isClose = src[tok.index + 1] === '/';
+    const isSelfClose = tok[3] === '/';
+    if (isClose) {
+      if (--depth === 0) return src.slice(tagStart, tok.index + tok[0].length);
+    } else if (isSelfClose) {
+      // 自闭合控件（<View />、<TextView />）本身就是完整片段
+      if (first && depth === 0) return tok[0];
+    } else {
+      depth++;
+    }
+    first = false;
+  }
+  return null;
+}
+
+/**
+ * 取某个函数（用签名前缀定位）花括号体的完整文本，用于检查函数内部是否真的做了某事。
+ * 与上面 applyFit 的检查同一套思路：防止「函数壳子还在、内部被掏空」。
+ */
+function fnBody(src, signature) {
+  const i = src.indexOf(signature);
+  if (i < 0) return null;
+  const open = src.indexOf('{', i);
+  if (open < 0) return null;
+  let depth = 0;
+  for (let j = open; j < src.length; j++) {
+    if (src[j] === '{') depth++;
+    else if (src[j] === '}' && --depth === 0) return src.slice(open, j + 1);
+  }
+  return null;
+}
+
+{
+  const editPath = path.join(RES, 'layout/activity_route_edit.xml');
+  const edit = fs.readFileSync(editPath, 'utf8');
+
+  // -------------------------------------------------------------------------
+  // ① 通栏顶部面板：匹配宽 + 贴顶 + 与页面同底色，且**不许有任何 margin**
+  //    margin 是浮卡时代的产物（卡片要靠 margin 和屏幕边缘拉开），
+  //    一旦有人给它加回 layout_margin，视觉上立刻退回「色块上贴一张卡片」。
+  // -------------------------------------------------------------------------
+  if (edit.includes('@+id/overlayRoot')) {
+    problems.push('activity_route_edit.xml: 仍有 @+id/overlayRoot（浮层容器已改名 topPanel，改一半会编译失败）');
+  }
+  const panel = elementBlock(edit, 'topPanel');
+  const panelTag = elementTag(edit, 'topPanel');
+  if (!panel || !panelTag) {
+    problems.push('activity_route_edit.xml: 缺少 @+id/topPanel（通栏顶部面板被退回浮层？）');
+  } else {
+    for (const must of [
+      'android:layout_width="match_parent"',
+      'android:layout_gravity="top"',
+      'android:background="?attr/colorSurface"',
+    ]) {
+      if (!panelTag.includes(must)) {
+        problems.push(`activity_route_edit.xml: topPanel 缺少 ${must}（通栏贴边面板被破坏）`);
+      }
+    }
+    if (/android:layout_margin/.test(panelTag)) {
+      problems.push('activity_route_edit.xml: topPanel 出现 android:layout_margin（通栏面板必须贴边，有 margin 就又是浮卡）');
+    }
+    // 左右各 4dp + 上 4dp = 面板内边距；不能用四边同值的 android:padding
+    // （那会让面板底边与分隔线之间多出下内边距，面板与地图的接缝变糊）
+    for (const must of [
+      'android:paddingStart="4dp"',
+      'android:paddingEnd="4dp"',
+      'android:paddingTop="4dp"',
+    ]) {
+      if (!panelTag.includes(must)) problems.push(`activity_route_edit.xml: topPanel 缺少 ${must}`);
+    }
+    if (panelTag.includes('android:padding="')) {
+      problems.push('activity_route_edit.xml: topPanel 用了四边同值的 android:padding（应分别写 paddingStart/End/Top）');
+    }
+
+    // -----------------------------------------------------------------------
+    // ② 面板底边 1dp 分隔线，且必须是面板的**最后一个**子元素。
+    //    代码里 mapContainer.topMargin = topPanel.height 是「地图从面板下沿开始」的唯一依据，
+    //    若分隔线后面又挂了别的东西，面板实际高度会包含那部分，地图就会再多让出一截。
+    // -----------------------------------------------------------------------
+    const lastView = panel.lastIndexOf('<View');
+    if (lastView < 0) {
+      problems.push('activity_route_edit.xml: topPanel 内缺少面板底边 <View>（面板与地图的分界线没了）');
+    } else {
+      const tail = panel.slice(lastView);
+      if (!tail.includes('android:layout_height="1dp"')) {
+        problems.push('activity_route_edit.xml: topPanel 底边 <View> 高度必须是 1dp');
+      }
+      if (!tail.includes('@color/divider')) {
+        problems.push('activity_route_edit.xml: topPanel 底边 <View> 底色必须是 @color/divider');
+      }
+      // <View 之后（跳过 "View" 这 5 个字符）不应再出现任何开标签，只允许 </LinearLayout>
+      if (/<[A-Za-z]/.test(panel.slice(lastView + 5))) {
+        problems.push('activity_route_edit.xml: topPanel 底边 <View> 之后还有别的元素（分隔线必须是面板最后一个子元素）');
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // ③ 按钮必须「内联进行内」，不能回到「卡片下方另起一行浮两个 MaterialButton」。
+    //    btnSave 在 bottomPanel，所以 topPanel 里出现 MaterialButton 一定就是旧按钮行回来了。
+    // -----------------------------------------------------------------------
+    if (panel.includes('com.google.android.material.button.MaterialButton')) {
+      problems.push('activity_route_edit.xml: topPanel 内出现 MaterialButton（卡片下方那排浮空按钮行回来了？按钮应改成行内 40dp ImageButton）');
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // ④ 两个行内按钮：必须是 40dp×40dp 的 ImageButton，且分别长在 rowOrigin / rowWaypoints 里。
+  //    40dp = 触控区下限（48dp 会让行高超过文字两行）；padding 9dp 留出约 22dp 的图标内容区，
+  //    与 24dp 的矢量图缩放后基本 1:1，不会糊。
+  //    —— 为什么不用 MaterialButton + 文字 "↑↓"/"+"：文字宽度依赖字体，「↑↓」在部分机型
+  //    会挤成两个叠在一起的箭头，且 backgroundTint 让按钮自带一圈底色，在通栏面板上很显眼。
+  // -------------------------------------------------------------------------
+  for (const [btn, row] of [['btnSwap', 'rowOrigin'], ['btnAddWaypoint', 'rowWaypoints']]) {
+    const b = elementTag(edit, btn);
+    if (!b) {
+      problems.push(`activity_route_edit.xml: 缺少 @+id/${btn}`);
+      continue;
+    }
+    if (!/^<ImageButton\b/.test(b)) {
+      problems.push(`activity_route_edit.xml: ${btn} 应为 ImageButton（不再用带文字 / backgroundTint 的 MaterialButton）`);
+    }
+    for (const must of ['android:layout_width="40dp"', 'android:layout_height="40dp"']) {
+      if (!b.includes(must)) {
+        problems.push(`activity_route_edit.xml: ${btn} 缺少 ${must}（40dp 触控区，图标内容区约 22dp）`);
+      }
+    }
+    const r = elementBlock(edit, row);
+    if (!r) {
+      problems.push(`activity_route_edit.xml: 缺少 @+id/${row}`);
+    } else if (!r.includes(`@+id/${btn}"`)) {
+      problems.push(`activity_route_edit.xml: ${btn} 没有内联在 ${row} 内（操作按钮必须收进该行尾部）`);
+    }
+  }
+  // 同一控件出现两次 = 旧的浮空按钮行没删干净（两个同 id 控件只有一个能拿到点击事件）
+  for (const id of ['topPanel', 'btnSwap', 'btnAddWaypoint']) {
+    const n = (edit.match(new RegExp('@\\+id/' + id + '"', 'g')) || []).length;
+    if (n > 1) {
+      problems.push(`activity_route_edit.xml: @+id/${id} 出现 ${n} 次（控件被复制，浮空按钮行没删干净？）`);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // ⑤ 三行文案必须 layout_width="0dp" + layout_weight="1"。
+  //    行内多了一个 40dp 按钮后，若文字仍写 match_parent，就会把按钮顶出屏幕右侧
+  //    （LinearLayout 里 match_parent 的子项会先占满再溢出），按钮等于点不到。
+  // -------------------------------------------------------------------------
+  for (const id of ['tvOriginRow', 'tvWaypointsRow', 'tvDestRow']) {
+    const b = elementTag(edit, id);
+    if (!b) {
+      problems.push(`activity_route_edit.xml: 缺少 @+id/${id}`);
+      continue;
+    }
+    if (!b.includes('android:layout_width="0dp"')) {
+      problems.push(`activity_route_edit.xml: ${id} 的 layout_width 必须 0dp（配合 layout_weight，否则行内按钮被挤出屏幕）`);
+    }
+    if (!b.includes('android:layout_weight="1"')) {
+      problems.push(`activity_route_edit.xml: ${id} 缺少 android:layout_weight="1"`);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // ⑥ cardRoot 只是三行的竖向容器了：不许再挂着圆角卡片底色与投影。
+  //    这两样是「贴纸感」的根源 —— 圆角 + 左右留白 + 6dp 投影叠在 colorSurface 上。
+  // -------------------------------------------------------------------------
+  const card = elementTag(edit, 'cardRoot');
+  if (!card) {
+    problems.push('activity_route_edit.xml: 缺少 @+id/cardRoot');
+  } else {
+    if (card.includes('bg_route_card')) {
+      problems.push('activity_route_edit.xml: cardRoot 又用回 @drawable/bg_route_card（圆角白卡回归）');
+    }
+    if (/android:elevation=/.test(card)) {
+      problems.push('activity_route_edit.xml: cardRoot 又有 android:elevation（卡片投影回归）');
+    }
+  }
+  // 6dp 投影是改造前那张圆角卡片专用档位（改前实测 elevation=6dp）。
+  // 整个布局里出现这一档，说明卡片投影以某种形式回来了 ——
+  // 注意不要误伤 topPanel 的 2dp 与 bottomPanel 的 8dp，所以只钉 "6dp" 这一个值。
+  if (edit.includes('android:elevation="6dp"')) {
+    problems.push('activity_route_edit.xml: 出现 android:elevation="6dp"（改造前卡片投影的档位，圆角卡片回归）');
+  }
+
+  // -------------------------------------------------------------------------
+  // ⑦ bg_route_card 这张 drawable 已删；留着文件或留着引用都是「改了一半」：
+  //    引用侧 aapt 会直接报资源不存在，文件侧则是下一个人又把它挂回去。
+  // -------------------------------------------------------------------------
+  if (fs.existsSync(path.join(RES, 'drawable/bg_route_card.xml'))) {
+    problems.push('drawable/bg_route_card.xml 仍存在（改通栏后已无人引用，留着会被误挂回去）');
+  }
+  for (const f of [...ktFiles, ...xmls]) {
+    if (fs.readFileSync(f, 'utf8').includes('bg_route_card')) {
+      problems.push(`${path.relative(ROOT, f).replace(/\\/g, '/')}: 仍引用 bg_route_card（该 drawable 已删除，aapt 会报资源不存在）`);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // ⑧ 布局不该再声明 xmlns:app / 使用 app: 属性。
+  //    原来只有那两个 MaterialButton 用 app:backgroundTint，按钮改成 ImageButton 后
+  //    整个命名空间就是死代码。出现 app: 说明旧按钮写法的某一部分又回来了。
+  // -------------------------------------------------------------------------
+  if (/xmlns:app=/.test(edit)) {
+    problems.push('activity_route_edit.xml: 又声明了 xmlns:app（app: 属性已随浮空 MaterialButton 一起删掉，不该回来）');
+  }
+  if (/\sapp:[A-Za-z]/.test(edit)) {
+    problems.push('activity_route_edit.xml: 出现 app: 命名空间属性（原 app:backgroundTint 已随按钮删除）');
+  }
+
+  // -------------------------------------------------------------------------
+  // ⑨ 标记尺寸：WAYPOINT_ICON_DP 与 WAYPOINT_TEXT_SP
+  //    用户原话是「途经点的点位应该尽可能小一点，跟起止点类似大小和风格」——
+  //    「类似」不等于「更小」，所以区间要**两头都钉住**：
+  //      上界 24dp：不许回到 40dp 的「大灰点」（那是用户明确抱怨的点，改前实测 40dp/18sp）；
+  //      下界 >18dp：起终点 circleIcon 是 18dp，途经点若不严格大于 18dp，11sp 的数字会顶到
+  //                  白描边上、实心区放不下；22 vs 18 这个差值本身就是设计意图。
+  //    字号 9–12sp：随 22dp 的圆一起缩，数字才不会顶到白边上（改前 18sp）。
+  // -------------------------------------------------------------------------
+  const actFile = ktFiles.find((p) => path.basename(p) === 'RouteEditActivity.kt');
+  if (!actFile) {
+    problems.push('未找到 RouteEditActivity.kt');
+  } else {
+    const src = fs.readFileSync(actFile, 'utf8');
+
+    // 面板改名必须整条链路一起改：XML 改了 topPanel、代码还在 binding.overlayRoot 就编译失败。
+    // 这里是「补 1 — 代码侧绑定名」：布局侧由 ① 的 @+id/overlayRoot 锁，
+    // 代码侧必须单独锁 binding.overlayRoot / binding.topPanel ——
+    // 只改布局不改代码、或只改代码不改布局，都会编译错，两边都要拦。
+    // 依据：setupMapIfReady() 里 binding.topPanel.doOnLayout { lp.topMargin = cardH }
+    // 是「遮挡改布局解决」的唯一落点，这个绑定名一断，相机可见区就跟着错。
+    if (/binding\.overlayRoot\b/.test(src)) {
+      problems.push('RouteEditActivity.kt: 仍有 binding.overlayRoot（面板已改名 topPanel，代码侧没跟着改会编译失败）');
+    }
+    if (!/binding\.topPanel\b/.test(src)) {
+      problems.push('RouteEditActivity.kt: 未见 binding.topPanel（顶部面板绑定名断了，mapContainer.topMargin = cardH 就没有落点，相机可见区会错）');
+    }
+
+    const iconDp = /WAYPOINT_ICON_DP\s*=\s*(\d+)/.exec(src);
+    if (!iconDp) {
+      problems.push('RouteEditActivity.kt: 未找到 WAYPOINT_ICON_DP');
+    } else {
+      const n = Number(iconDp[1]);
+      if (n > 24) {
+        problems.push(`RouteEditActivity.kt: 途经点图标过大 —— WAYPOINT_ICON_DP = ${n}dp > 24dp（用户要求「尽可能小」，不得回到 40dp 的大灰点）`);
+      }
+      if (n <= 18) {
+        problems.push(`RouteEditActivity.kt: 途经点图标过小 —— WAYPOINT_ICON_DP = ${n}dp 未严格大于起终点的 18dp（放不下序号；用户要求「类似」不等于「更小」）`);
+      }
+    }
+    const textSp = /WAYPOINT_TEXT_SP\s*=\s*([\d.]+)f/.exec(src);
+    if (!textSp) {
+      problems.push('RouteEditActivity.kt: 未找到 WAYPOINT_TEXT_SP');
+    } else {
+      const v = Number(textSp[1]);
+      if (v > 12) problems.push(`RouteEditActivity.kt: 途经点序号过大 —— WAYPOINT_TEXT_SP = ${v}sp > 12sp（数字会顶出 22dp 圆的白边）`);
+      if (v < 9) problems.push(`RouteEditActivity.kt: WAYPOINT_TEXT_SP = ${v}sp < 9sp（序号小到看不清）`);
+    }
+
+    // -----------------------------------------------------------------------
+    // ⑩ 描边公式：waypointIcon 必须和 circleIcon 用**同一条**公式
+    //    `strokeWidth = size / 8f` + 半径 `center - size / 8f`。
+    //    半径收进去半个描边宽度，白边才不会被位图边界裁掉；两处公式一致，
+    //    两类标记才会看起来像一套（用户要的就是这个）。
+    //    waypointIcon 里半径公式必须出现两次 —— fill 一次、stroke 一次，
+    //    少画 stroke 那次就是「只有深灰圆、没有白边」。
+    // -----------------------------------------------------------------------
+    const wpBody = fnBody(src, 'private fun waypointIcon(');
+    const ciBody = fnBody(src, 'private fun circleIcon(');
+    for (const [name, body] of [['waypointIcon', wpBody], ['circleIcon', ciBody]]) {
+      if (!body) {
+        problems.push(`RouteEditActivity.kt: 未找到 ${name} 函数体`);
+        continue;
+      }
+      if (!body.includes('Paint.Style.STROKE')) {
+        problems.push(`RouteEditActivity.kt: ${name} 内没有 Paint.Style.STROKE（白描边那支画笔不见了）`);
+      }
+      if (!body.includes('strokeWidth = size / 8f')) {
+        problems.push(`RouteEditActivity.kt: ${name} 缺少白描边 strokeWidth = size / 8f`);
+      }
+      if (!body.includes('center - size / 8f')) {
+        problems.push(`RouteEditActivity.kt: ${name} 的圆半径必须是 center - size / 8f（白边才不被裁掉）`);
+      }
+    }
+    if (wpBody) {
+      const hits = (wpBody.match(/center - size \/ 8f/g) || []).length;
+      if (hits < 2) {
+        problems.push(`RouteEditActivity.kt: waypointIcon 半径公式只出现 ${hits} 次（应 fill + stroke 各一次，缺 stroke 就没有白边）`);
+      }
+      if (!/circleIcon\(R\.color\.status_smooth\)/.test(src)) {
+        problems.push('RouteEditActivity.kt: 经/起点标记不再用 circleIcon(R.color.status_smooth)（起终点绿点被改坏？）');
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // ⑪ redrawMap 的绘制顺序：先全部途经点 → 再起点 → 最后终点。
+    //    顺序即层叠顺序（后画的压住先画的）：起点与第一个途经点在地图上常常挤在一起，
+    //    按 index 从小到大单趟画时途经点会盖住起点，等于「起点看不见」。
+    //    外层 if (clean.isNotEmpty())：刚进页面时起点/终点都是空占位，没有标记可画。
+    // -----------------------------------------------------------------------
+    const rmBody = fnBody(src, 'private fun redrawMap(');
+    if (!rmBody) {
+      problems.push('RouteEditActivity.kt: 未找到 redrawMap 函数体');
+    } else {
+      if (!rmBody.includes('if (clean.isNotEmpty())')) {
+        problems.push('RouteEditActivity.kt: redrawMap 缺少 if (clean.isNotEmpty()) 空列表保护（空路线会拿着 clean[0] 崩）');
+      }
+      const loop = 'for (index in 1 until clean.size - 1)';
+      const iWp = rmBody.indexOf(loop);
+      // 锚点用**真实调用串**而不是裸 `clean[0]`：裸子串会命中注释里的说明文字，
+      // 造成「位置比对了但比对的是注释」的假通过（applyFit 那条历史上差点栽在这上面）。
+      const iOrigin = rmBody.indexOf('addPointMarker(map, clean[0]');
+      const iDest = rmBody.indexOf('addPointMarker(map, clean[lastIndex]');
+      if (iWp < 0) {
+        problems.push(`RouteEditActivity.kt: redrawMap 缺少「先画途经点」的 ${loop}`);
+      }
+      if (iOrigin < 0) {
+        problems.push('RouteEditActivity.kt: redrawMap 未见 addPointMarker(map, clean[0] …)（起点标记不见了）');
+      }
+      if (iDest < 0) {
+        problems.push('RouteEditActivity.kt: redrawMap 未见 addPointMarker(map, clean[lastIndex] …)（终点标记不见了）');
+      }
+      if (iWp >= 0 && iOrigin >= 0 && iWp > iOrigin) {
+        problems.push('RouteEditActivity.kt: redrawMap 里途经点画在起点之后（起点会被第一个途经点盖住，顺序必须 途经点 → 起点 → 终点）');
+      }
+      if (iOrigin >= 0 && iDest >= 0 && iOrigin > iDest) {
+        problems.push('RouteEditActivity.kt: redrawMap 里终点画在起点之前（终点会被起点盖住）');
+      }
+      const calls = (rmBody.match(/addPointMarker\(/g) || []).length;
+      if (calls !== 3) {
+        problems.push(`RouteEditActivity.kt: redrawMap 调用了 ${calls} 次 addPointMarker（应为 3 处：途经点循环 + 起点 + 终点）`);
+      }
+      if (!rmBody.includes('map.clear()')) {
+        problems.push('RouteEditActivity.kt: redrawMap 缺少 map.clear()（不先全清会残留旧标记/折线）');
+      }
+    }
+    if (!fnBody(src, 'private fun addPointMarker(')) {
+      problems.push('RouteEditActivity.kt: 未找到 addPointMarker 定义（标记绘制未抽出，红/绿/灰三套逻辑会再次重复）');
     }
   }
 }
