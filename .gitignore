@@ -17,6 +17,8 @@ app/src/main/res/values/secrets.xml
 
 # 本机真机验证时下载的 CI 产物（APK + 测试报告，不入库）
 /ci-artifacts/
+# 从 CI 产物里拷出来暂存的 APK（同一个用途，别只堵一半的门）
+/ci-apk/
 
 # 固定签名材料（绝不入库；CI 从 GitHub Secrets 还原）
 .signing/
