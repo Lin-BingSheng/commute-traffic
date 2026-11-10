@@ -673,13 +673,32 @@ function fnBody(src, signature) {
     // 这里是「补 1 — 代码侧绑定名」：布局侧由 ① 的 @+id/overlayRoot 锁，
     // 代码侧必须单独锁 binding.overlayRoot / binding.topPanel ——
     // 只改布局不改代码、或只改代码不改布局，都会编译错，两边都要拦。
-    // 依据：setupMapIfReady() 里 binding.topPanel.doOnLayout { lp.topMargin = cardH }
-    // 是「遮挡改布局解决」的唯一落点，这个绑定名一断，相机可见区就跟着错。
+    // 依据：setupMapIfReady() 里 binding.topPanel.addOnLayoutChangeListener {
+    // lp.topMargin = cardH } 是「遮挡改布局解决」的唯一落点，这个绑定名一断，相机可见区就跟着错。
     if (/binding\.overlayRoot\b/.test(src)) {
       problems.push('RouteEditActivity.kt: 仍有 binding.overlayRoot（面板已改名 topPanel，代码侧没跟着改会编译失败）');
     }
     if (!/binding\.topPanel\b/.test(src)) {
       problems.push('RouteEditActivity.kt: 未见 binding.topPanel（顶部面板绑定名断了，mapContainer.topMargin = cardH 就没有落点，相机可见区会错）');
+    }
+
+    // -----------------------------------------------------------------------
+    // ⑫ topMargin 必须**持续**跟随面板高度，不能退回一次性回调。
+    //    面板高度是变的：renderCard() 在 swapEnds()/addWaypoint()/从行程单页返回后都会重设文案，
+    //    某行从 1 行变 2 行时面板长高约 20dp。一次性 doOnLayout 只在注册那一刻算一次，
+    //    之后 topMargin 停在旧值 → 地图顶部被面板压住，而且相机还会把被压住那条算进可见区，
+    //    表现为「适配后最上面的点贴着面板下沿」。这是真机可复现的缺陷（7e7d1e3 修掉），锁住防回退。
+    //    同时要求写了「高度没变就早退」的比较（旧高度参与比较），否则回写 layoutParams
+    //    会再触发一次布局，形成自激。
+    // -----------------------------------------------------------------------
+    if (!src.includes('binding.topPanel.addOnLayoutChangeListener')) {
+      problems.push('RouteEditActivity.kt: topPanel 没有持续的布局变化监听（面板高度随文案行数变化，一次性 doOnLayout 会让 mapContainer.topMargin 过期，地图顶部被面板压住）');
+    }
+    if (/binding\.topPanel\.doOnLayout/.test(src)) {
+      problems.push('RouteEditActivity.kt: binding.topPanel.doOnLayout 是一次性的，面板长高后 topMargin 不会更新（应改为 addOnLayoutChangeListener）');
+    }
+    if (!/oldBottom - oldTop/.test(src)) {
+      problems.push('RouteEditActivity.kt: 面板布局监听里没有「高度未变就早退」的比较（oldBottom - oldTop 缺失），回写 layoutParams 会自激');
     }
 
     const iconDp = /WAYPOINT_ICON_DP\s*=\s*(\d+)/.exec(src);
