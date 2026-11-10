@@ -945,6 +945,36 @@ function fnBody(src, signature) {
   }
 }
 
+// ===========================================================================
+// 主页「看全部路况」入口守卫
+// ===========================================================================
+// 依据（产品意图）：主页每个方向区块右上角的「看全部路况」进去看到的是该方向的**全部**候选
+// 路线，所以 0 条候选时点进去必然落到 detail_no_routes 空页 —— 而主页此刻唯一该做的动作
+// 是「+ 添加候选路线」。按钮随第一条路线出现（因果可见，可发现性不丢），这是有意设计。
+//
+// 为什么值得锁：这段逻辑只是 refreshLists() 里的两行 visibility 赋值，
+// **删掉它不报错、不崩溃、lint 一个字都不吭**，唯一后果是把一个必然空页的入口又放了回去。
+// 一次重构（把绑定改到 adapter / 重写 refreshLists / 把显隐挪进 fillContainer）就可能顺手带走。
+//
+// 只锁两个绑定名，**不锁具体写法**：if / when / 三元 / 抽成私有函数都算通过 ——
+// 守卫要防的是「整段消失」，不是把实现风格钉死。
+// 判「必须出现」必须在去掉注释的文本上做：注释里顺手写出 lookWork.visibility 这几个字，
+// 会把真缺失掩成假通过（见 stripKotlinComments 的说明，这正是它存在的两类理由之一）。
+{
+  const mainFile = ktFiles.find((p) => path.basename(p) === 'MainActivity.kt');
+  if (!mainFile) {
+    problems.push('未找到 MainActivity.kt');
+  } else {
+    const mainSrc = stripKotlinComments(fs.readFileSync(mainFile, 'utf8'));
+    if (!/lookWork\.visibility/.test(mainSrc)) {
+      problems.push('MainActivity.kt: 「看全部路况」入口缺少显隐控制（0 条路线时应隐藏，否则点进去是空页）');
+    }
+    if (!/lookHome\.visibility/.test(mainSrc)) {
+      problems.push('MainActivity.kt: 下班方向「看全部路况」入口缺少显隐控制');
+    }
+  }
+}
+
 console.log(`扫描：${ktFiles.length} 个主源 .kt，${testKt.length} 个测试 .kt，${layouts.length} 个 layout`);
 if (problems.length === 0) console.log('✅ 静态自检通过：R.* / binding.* / AmapClient 调用签名 / SDK 原生相机路径 / 日志脱敏 全部无问题');
 else {
