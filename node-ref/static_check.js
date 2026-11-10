@@ -975,6 +975,88 @@ function fnBody(src, signature) {
   }
 }
 
+// ===========================================================================
+// 详情页标题守卫：标题文案必须来自 strings.xml
+// ===========================================================================
+// 为什么值得锁：标题写死在代码里时**不报错、不崩溃、lint 一声不吭**，只是这一页
+// 永远停在中文 —— strings.xml 里查不到它，翻译的人也就没机会译它。
+// 唯一能被发现的时机是「换了个语言打开这一页」，而那通常已经太晚。
+
+/**
+ * 取赋值号右侧的整条表达式，用来判断「右边到底是什么」。
+ *
+ * 为什么不能整文件 includes('getString(')：RouteDetailActivity 里 getString 出现好几次
+ * （detail_loading / detail_no_routes / degraded_hint），标题就算写回字面量，
+ * 整文件匹配照样通过 —— 那是假通过，比没有守卫更糟。
+ *
+ * @param {string} src 已去注释的源码
+ * @param {number} at 赋值语句里 `=` 之前的位置（通常传匹配到的左值下标）
+ * @returns {string|null} 右侧表达式文本；读不出来返回 null
+ */
+function rhsExpression(src, at) {
+  const eq = src.indexOf('=', at);
+  if (eq < 0) return null;
+  let i = eq + 1;
+  while (i < src.length && /\s/.test(src[i])) i++;
+  const start = i;
+  if (src[i] === '"') {
+    // 字符串字面量：一直取到配对结束的引号（跳过 \" 转义），这样报错信息里能原样贴出它
+    i++;
+    while (i < src.length && src[i] !== '"') i += src[i] === '\\' ? 2 : 1;
+    return src.slice(start, Math.min(i + 1, src.length)).trim();
+  }
+  // 括号配平：`=` 后面换行再写 getString(…) 的跨行写法也要整条拿到；
+  // 配平回到 0 之后的第一个换行就算表达式结束。
+  let depth = 0;
+  for (; i < src.length; i++) {
+    const c = src[i];
+    if (c === '(' || c === '[' || c === '{') depth++;
+    else if (c === ')' || c === ']' || c === '}') { if (depth === 0) break; depth--; }
+    else if (c === '\n' && depth === 0) break;
+  }
+  return src.slice(start, i).trim();
+}
+
+{
+  const f = ktFiles.find((p) => path.basename(p) === 'RouteDetailActivity.kt');
+  if (!f) {
+    problems.push('未找到 RouteDetailActivity.kt');
+  } else {
+    const src = stripKotlinComments(fs.readFileSync(f, 'utf8'));
+
+    // ① 去注释后的代码里不许再有这两个标题字面量：文案只能活在 strings.xml。
+    //    为什么值得锁：写死在代码里的中文不会进 strings.xml，翻译的人根本看不到它，
+    //    换语言时这一页会突兀地留一句中文，且没有任何编译/运行期提示。
+    //    删掉它会怎样：下一个人为了「改个字快一点」把标题写回代码，一路绿灯。
+    for (const lit of ['"上班路况', '"下班路况']) {
+      if (src.includes(lit)) {
+        problems.push(`RouteDetailActivity.kt: 详情页标题仍有硬编码字面量 ${lit}…（文案必须走 strings.xml 的 detail_title_work / detail_title_home）`);
+      }
+    }
+
+    // ② 光「没有字面量」不够：写成空串或别的东西也绕得过去，所以正面要求右边就是 getString(…)。
+    //    允许「先存变量再赋值」，但那个变量本身必须来自 getString。
+    let assigned = 0;
+    for (const m of src.matchAll(/binding\.tvTitle\.text/g)) {
+      assigned++;
+      const rhs = rhsExpression(src, m.index);
+      if (rhs == null) {
+        problems.push('RouteDetailActivity.kt: binding.tvTitle.text 的赋值读不出右侧表达式');
+        continue;
+      }
+      if (/^getString\s*\(/.test(rhs)) continue;
+      const asVar = /^[A-Za-z_]\w*$/.test(rhs) &&
+        new RegExp(`(?:val|var)\\s+${rhs}\\s*(?::\\s*String\\s*)?=\\s*getString\\s*\\(`).test(src);
+      if (!asVar) {
+        problems.push(`RouteDetailActivity.kt: 详情页标题必须来自 getString(R.string.*)，实际右侧是 ${JSON.stringify(rhs)}`);
+      }
+    }
+    if (assigned === 0) {
+      problems.push('RouteDetailActivity.kt: 未见 binding.tvTitle.text 赋值（详情页标题没了？）');
+    }
+  }
+}
+
 console.log(`扫描：${ktFiles.length} 个主源 .kt，${testKt.length} 个测试 .kt，${layouts.length} 个 layout`);
 if (problems.length === 0) console.log('✅ 静态自检通过：R.* / binding.* / AmapClient 调用签名 / SDK 原生相机路径 / 日志脱敏 全部无问题');
 else {

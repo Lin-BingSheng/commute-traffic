@@ -37,8 +37,11 @@ class RouteDetailActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         direction = intent.getIntExtra("direction", DIR_WORK)
-        binding.tvTitle.text =
-            if (direction == DIR_WORK) "上班路况（实时）" else "下班路况（实时）"
+        // 标题走 strings.xml，不在代码里写字面量：写死在代码里的中文，换语言时会被整套漏掉
+        // （strings.xml 里找不到这一条，翻译的人也就没机会译它）。
+        binding.tvTitle.text = getString(
+            if (direction == DIR_WORK) R.string.detail_title_work else R.string.detail_title_home
+        )
         binding.btnRefresh.setOnClickListener { load() }
         load()
     }

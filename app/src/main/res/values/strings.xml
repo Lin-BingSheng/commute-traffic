@@ -139,6 +139,12 @@
     <string name="btn_view_traffic">看路况</string>
     <!-- 详情页底部的重新查询按钮：用户已经在看路况了，「看一眼」在这里说不通，用通行说法「刷新」 -->
     <string name="btn_detail_refresh">刷新</string>
+    <!-- 详情页标题：拆成两条各自完整的文案，而不是拼「%1$s路况」。
+         中文里「上班/下班」是直接黏在「路况」前面的（上班路况），拼串看着没事；
+         但换成英文或别的语言，顺序往往是「路况 去上班的」这种反过来，拼出来的句子会散架。
+         两条各自写全，翻译的人整句照译就行，不用猜占位符该插在哪。 -->
+    <string name="detail_title_work">上班路况（实时）</string>
+    <string name="detail_title_home">下班路况（实时）</string>
     <string name="btn_settings">设置</string>
 
     <string name="dir_work">上班</string>
