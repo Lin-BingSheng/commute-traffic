@@ -309,6 +309,9 @@ for (const f of ktFiles) {
 // 这几个调用的形状只能靠文本锁住，被误改时好及时报错。
 // 最终版不再依赖 MapView 首帧的投影矩阵：先用四参 newLatLngBounds 按可见区定缩放，
 // 再用纯数学 Web Mercator 正反算把相机中心向北偏移 d 像素；相机操作统一 post 延后一帧。
+// 2026-11-10 真机实证（f2e6abd）：MapView 刚创建时 moveCamera 会静默失败、相机停在 SDK
+// 默认位置（北京 zoom 10），post 一帧不够 —— 相机更新必须等 setOnMapLoadedListener 回调，
+// 未就绪时把整段相机操作存进 pendingCamera，回调触发时执行最新那份。
 // 下面「必须存在」逐条锁住新算法，「必须不存在」逐条禁止旧投影反算与废弃写法。
 {
   const f = ktFiles.find((p) => path.basename(p) === 'RouteEditActivity.kt');
@@ -326,6 +329,9 @@ for (const f of ktFiles) {
       'coerceIn(-85.0, 85.0)',
       'visibleW <= 0 || visibleH <= 0',
       'resources.displayMetrics.density',
+      'setOnMapLoadedListener',
+      'pendingCamera',
+      'mapLoaded',
     ]) {
       if (!src.includes(shape)) problems.push(`RouteEditActivity.kt: 缺少高德 SDK 相机/Mercator 形状 ${shape}`);
     }
@@ -375,6 +381,7 @@ for (const f of ktFiles) {
       'FALLBACK_TOP_RATIO',
       'bounds.center',
       'getCenter(',
+      'DEFAULT_CENTER',
     ]) {
       if (src.includes(shape)) problems.push(`RouteEditActivity.kt: 出现已废弃 / 不存在的高德 SDK 写法 ${shape}`);
     }

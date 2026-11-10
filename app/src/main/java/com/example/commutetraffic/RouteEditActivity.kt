@@ -94,6 +94,16 @@ class RouteEditActivity : AppCompatActivity() {
     private var aMap: AMap? = null
     private var mapState: Bundle? = null
 
+    /** 地图引擎是否已就绪（[setupMapIfReady] 里注册的 onMapLoaded 回调置 true，只触发一次） */
+    private var mapLoaded = false
+
+    /**
+     * 地图未就绪时暂存的相机操作：onMapLoaded 回调触发时取最新一份执行后清空。
+     * 重绘会多次调 [fitBounds]、每次覆盖旧 action —— 这是有意的：
+     * onMapLoaded 只触发一次，执行的自然是最新也最完整的那份 bounds。
+     */
+    private var pendingCamera: (() -> Unit)? = null
+
     /** 自定义圆点标记缓存（按颜色资源 id），避免每次重绘都新建 bitmap */
     private val iconCache = HashMap<Int, BitmapDescriptor>()
 
@@ -198,7 +208,14 @@ class RouteEditActivity : AppCompatActivity() {
         map.uiSettings.isZoomControlsEnabled = false
         map.uiSettings.isScaleControlsEnabled = false
         binding.tvMapNotice.visibility = View.GONE
-        map.moveCamera(CameraUpdateFactory.newLatLngZoom(DEFAULT_CENTER, 13f))
+        // 地图引擎就绪前所有相机更新都会静默失败（相机停在 SDK 默认位置），
+        // 所以这里不再先设一个初始中心，只注册就绪回调，把首次相机操作交给 onMapLoaded 后执行。
+        map.setOnMapLoadedListener {
+            mapLoaded = true
+            val action = pendingCamera
+            pendingCamera = null
+            if (!destroyed) action?.invoke()
+        }
         redrawMap(traffic)
     }
 
@@ -499,8 +516,11 @@ class RouteEditActivity : AppCompatActivity() {
      * 让整条路线自动落进地图上看得见的那块区域。
      *
      * 顶部行程单卡片和底部面板会盖住地图一截，遮挡高度要等控件量完布局才准，
-     * 太早问拿到的是 0，所以先等两个容器都布局完，再用 post 延后一帧等地图内部状态就位，
+     * 太早问拿到的是 0，所以先等两个容器都布局完，再用 post 延后一帧，
      * 再交给 [applyBounds] 算缩放和中心；单点分支同样用 [shiftedNorth] 做像素偏移校正。
+     * 相机更新必须等 onMapLoaded：MapView 刚创建、引擎未就绪时 moveCamera 会静默失败、
+     * 相机停在 SDK 默认位置 —— 未就绪时把整段相机操作存进 [pendingCamera]，
+     * 由 onMapLoaded 回调取最新一份执行。
      * 只有一个点时没范围可算缩放，但仍要和多点一样把落点挪到可见区中心，
      * 不然这个点会停在控件中心、被顶部卡片压住。
      */
@@ -510,24 +530,32 @@ class RouteEditActivity : AppCompatActivity() {
         if (points.size == 1) {
             // 遮挡高度要等布局量完才准，所以单点也等两个容器布局完、再 post 延后一帧；
             // 之后用纯数学的 Web Mercator 像素偏移，把这个点从控件中心挪到可见区中心。
-            binding.overlayRoot.doOnLayout {
-                binding.mapContainer.doOnLayout {
-                    binding.mapContainer.post {
-                        if (destroyed) return@post
-                        try {
-                            val mapH = binding.mapContainer.height
-                            val cy = (overlappedTopPx() + mapH - overlappedBottomPx()) / 2
-                            val d = cy.toDouble() - mapH / 2.0
-                            val zoom = 15f
-                            val center = points[0]
-                            val shifted = shiftedNorth(center, zoom, d)
-                            map.moveCamera(CameraUpdateFactory.newLatLngZoom(shifted, zoom))
-                        } catch (e: Exception) {
-                            // 地图未就绪时相机更新可能抛异常：不影响已画出的标记
+            val action = {
+                binding.overlayRoot.doOnLayout {
+                    binding.mapContainer.doOnLayout {
+                        binding.mapContainer.post {
+                            if (destroyed) return@post
+                            try {
+                                val mapH = binding.mapContainer.height
+                                val cy = (overlappedTopPx() + mapH - overlappedBottomPx()) / 2
+                                val d = cy.toDouble() - mapH / 2.0
+                                val zoom = 15f
+                                val center = points[0]
+                                val shifted = shiftedNorth(center, zoom, d)
+                                map.moveCamera(CameraUpdateFactory.newLatLngZoom(shifted, zoom))
+                            } catch (e: Exception) {
+                                // 地图未就绪时相机更新可能抛异常：不影响已画出的标记
+                            }
                         }
                     }
                 }
             }
+            // 引擎未就绪时 moveCamera 会静默失败，先存不执行，等 onMapLoaded 回调取这份最新 action
+            if (!mapLoaded) {
+                pendingCamera = action
+                return
+            }
+            action.invoke()
             return
         }
         val bounds = try {
@@ -540,14 +568,22 @@ class RouteEditActivity : AppCompatActivity() {
         // 遮挡高度要等控件量完布局才准，首次重绘时高度还是 0；
         // doOnLayout 只保证 View 测量完成，不保证地图 surface / 相机内部状态就位，
         // 所以最内层再 post 一帧，在已完成布局时也只是延后一帧，肉眼无感。
-        binding.overlayRoot.doOnLayout {
-            binding.mapContainer.doOnLayout {
-                binding.mapContainer.post {
-                    if (destroyed) return@post
-                    applyBounds(map, bounds)
+        val action = {
+            binding.overlayRoot.doOnLayout {
+                binding.mapContainer.doOnLayout {
+                    binding.mapContainer.post {
+                        if (destroyed) return@post
+                        applyBounds(map, bounds)
+                    }
                 }
             }
         }
+        // 引擎未就绪时 moveCamera 会静默失败，先存不执行，等 onMapLoaded 回调取这份最新 action
+        if (!mapLoaded) {
+            pendingCamera = action
+            return
+        }
+        action.invoke()
     }
 
     /**
@@ -558,9 +594,10 @@ class RouteEditActivity : AppCompatActivity() {
      * 等价于把相机中心向北移动 d 像素对应的纬度：[shiftedNorth] 用 Web Mercator 把中心点
      * 换算成世界像素 y、减去 d 再反算回纬度，全程只做纯数学运算，不依赖任何地图渲染状态。
      *
-     * 不用 SDK 的屏幕点反算：投影矩阵由地图渲染线程维护，MapView 刚创建、首帧尚未渲染时
-     * 矩阵仍是初始无效值，反算会返回荒谬经纬度，把相机带到没有瓦片的区域导致白屏；
-     * 而相机位置的读取是同步可靠的，缩放与目标点都从这里拿。
+     * 不用 SDK 的屏幕点反算：MapView 刚创建、引擎未就绪时那套反算会返回无效经纬度，
+     * 把地图带到没有瓦片的区域；而相机位置的读取是同步可靠的，缩放与目标点都从这里拿。
+     * 但相机更新本身也必须等 onMapLoaded：引擎未就绪时 moveCamera 会静默失败、
+     * 相机停在 SDK 默认位置 —— 本函数只由 [fitBounds] 在就绪后（或 onMapLoaded 回调里）调用。
      */
     private fun applyBounds(map: AMap, bounds: LatLngBounds) {
         if (destroyed) return
@@ -868,7 +905,5 @@ class RouteEditActivity : AppCompatActivity() {
 
         /** 途经点圆点底色（深灰）：与起点绿/终点红拉开，且能在浅色底图上站住。 */
         private val WAYPOINT_FILL_COLOR = Color.parseColor("#616161")
-
-        private val DEFAULT_CENTER = LatLng(39.909187, 116.397463)
     }
 }
