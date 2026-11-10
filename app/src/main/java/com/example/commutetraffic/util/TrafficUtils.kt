@@ -53,6 +53,21 @@ object TrafficUtils {
     /** 第 1 行超宽时，最堵路名保留的字数（后接 `…`）。 */
     private const val NAME_LINE_ROAD_CHARS = 6
 
+    /**
+     * 详情页「拥堵路段清单」一行的宽度预算（口径同 [NAME_LINE_MAX_WIDTH]：汉字 = 1、ASCII = 0.5）。
+     *
+     * 换算：条目宽 1216px（真机实测屏宽）− 左右各 12dp 内边距 = 1138px ≈ 350dp；
+     * 13sp 的汉字宽约 13dp，一行也就约 26 个字。这里取 24 —— 贴着 26 写，
+     * 换台窄一点的机器、或者用户把系统字体调大一档，这一行立刻折成两行，
+     * 而这一行折行会把三条路线的色带间距推开、横向对比就散了。
+     *
+     * 只在**折叠态**用它决定截到哪；展开态一律给全部（用户自己点的，折行也认）。
+     */
+    const val ROADS_LINE_MAX_WIDTH = 24.0
+
+    /** 路段清单里段落之间的连接符（展开、折叠、截断后缀都用它，别各写一份）。 */
+    private const val ROADS_SEP = " · "
+
     // 高德返回的 tmc_status 是中文，统一成我们的标准状态
     fun normalizeStatus(raw: String?): String {
         return when {
@@ -283,7 +298,9 @@ object TrafficUtils {
      *   （路名缺失时只有「堵{里程}」，不出现半截的「最堵」）。
      *
      * 通知折叠态在此之上**只多一段**「 · 全程{km}」（全程不堵时状态词后面没内容可说，锁屏那一眼
-     * 不能只剩「顺畅」两个字）；详情页不加 —— 「全程」在展开明细的摘要行里已经有了。
+     * 不能只剩「顺畅」两个字）；详情页同样只在「全程不堵」时补一句「 · 全程{km}」，
+     * 由调用处（`RouteDetailActivity.render`）拼 —— 它拼完这一行就是详情页折叠态的全部文字，
+     * 所以这一行必须自己把里程说清，不能指望别的行。
      *
      * 纯函数、无 android.* 依赖（中文硬编码以保持与 node 镜像），与 node-ref/index.js: statusLine 逐字对应。
      */
@@ -294,6 +311,50 @@ object TrafficUtils {
             val worst = worstCongestedRoad(rt.congestedRoads)
             if (worst != null) append(" · 最堵").append(worst.name)
         }
+    }
+
+    /**
+     * 详情页「拥堵路段清单」的一行文本。
+     *
+     * - `expanded = true`：全部路段，` · ` 连接，每段 `{路名} {里程}`（路名与米数之间一个空格）。
+     * - `expanded = false`：按**起点→终点**顺序（= [RouteTraffic.congestedRoads] 的原始顺序，
+     *   解析层已按首次出现排序，这里**不许再排**）逐段累加，累计宽度超过 [maxWidth] 就停在上一段，
+     *   末尾追加 ` · 等 N 处`（N = 没显示出来的处数）。宽度口径见 [ROADS_LINE_MAX_WIDTH]。
+     * - 空列表 → `""` + false（调用方据此把整行收起）。
+     *
+     * 为什么要截断而不是让它自然折行：这一页的价值是「几条路线的色带上下紧挨、一眼横向对比
+     * 红色分布」。只要有一条路线的路段行折成两行，三条色带的间距就被拉散了 —— 真机实测
+     * 折叠 81.2dp / 全展开 146.5dp，差出来的就是这种感觉。所以默认只给一行，想全看的人自己点。
+     *
+     * **第一段无条件保留**：第一段单独就超预算（路名很长）时也不截成空串 —— 空串等于这一行
+     * 白占位置，用户还看不出是哪一段堵。这时「是否被截断」仍按「有没有段落被藏起来」算，
+     * 所以只有一段时不会给展开箭头：点开看到的内容一模一样，给箭头是骗人。
+     *
+     * 纯函数、无 android.* 依赖，可单独跑 JVM 单测（`TrafficUtilsTest`）。
+     *
+     * @return Pair(要显示的文本, 是否有段落被藏起来)
+     */
+    fun roadsLine(
+        roads: List<CongestedRoad>,
+        expanded: Boolean,
+        maxWidth: Double = ROADS_LINE_MAX_WIDTH
+    ): Pair<String, Boolean> {
+        if (roads.isEmpty()) return "" to false
+        val parts = roads.map { "${it.name} ${formatMeters(it.meters)}" }
+        if (expanded) return parts.joinToString(ROADS_SEP) to false
+
+        val kept = mutableListOf<String>()
+        var width = 0.0
+        for (part in parts) {
+            // 除第一段以外，每多一段要多算一个连接符的宽度
+            val add = displayWidth(part) + if (kept.isEmpty()) 0.0 else displayWidth(ROADS_SEP)
+            if (kept.isNotEmpty() && width + add > maxWidth) break
+            kept.add(part)
+            width += add
+        }
+        if (kept.size == parts.size) return kept.joinToString(ROADS_SEP) to false
+        val hidden = parts.size - kept.size
+        return (kept.joinToString(ROADS_SEP) + ROADS_SEP + "等 $hidden 处") to true
     }
 
     /**

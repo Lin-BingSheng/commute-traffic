@@ -594,4 +594,106 @@ class TrafficUtilsTest {
         val one = TrafficUtils.bandEmoji("畅通")
         assertEquals(1, one.codePointCount(0, one.length))
     }
+
+    // ------------------------------------------------------------------
+    // roadsLine：详情页「拥堵路段清单」（常显一行，装不下才截断并给 ▾）
+    // ------------------------------------------------------------------
+
+    private fun roadList(vararg pairs: Pair<String, Int>): List<CongestedRoad> =
+        pairs.map { CongestedRoad(it.first, it.second) }
+
+    @Test
+    fun roadsLine_emptyList_isBlankAndNotTruncated() {
+        // 空列表 = 全程畅通：整行收起，也不能让调用方以为「有东西没显示」
+        assertEquals("" to false, TrafficUtils.roadsLine(emptyList(), expanded = false))
+        assertEquals("" to false, TrafficUtils.roadsLine(emptyList(), expanded = true))
+    }
+
+    @Test
+    fun roadsLine_singleShortRoad_isWhole() {
+        // 「天马山隧道 1.2公里」= 5 + 0.5 + 3.5 = 9，预算 24 内
+        val (text, truncated) = TrafficUtils.roadsLine(roadList("天马山隧道" to 1200), expanded = false)
+        assertEquals("天马山隧道 1.2公里", text)
+        assertFalse(truncated)
+    }
+
+    @Test
+    fun roadsLine_twoRoadsWithinBudget_isWhole() {
+        // 9 + 2（" · "）+ 7 = 18 <= 24：两段都放得下，不截断、不给箭头
+        val (text, truncated) = TrafficUtils.roadsLine(
+            roadList("天马山隧道" to 1200, "海翔大道" to 800),
+            expanded = false
+        )
+        assertEquals("天马山隧道 1.2公里 · 海翔大道 800米", text)
+        assertFalse(truncated)
+    }
+
+    @Test
+    fun roadsLine_fiveRoads_truncatedWithHiddenCount() {
+        // 9 + 2 + 7 = 18 放得下两段；再加「翔安隧道 500米」（7）→ 27 > 24，停在这里。
+        // 没显示的 3 段压成「等 3 处」，N 必须是「没显示的处数」，不是总处数。
+        val list = roadList(
+            "天马山隧道" to 1200,
+            "海翔大道" to 800,
+            "翔安隧道" to 500,
+            "环岛路" to 300,
+            "仙岳路" to 1500
+        )
+        val (text, truncated) = TrafficUtils.roadsLine(list, expanded = false)
+        assertTrue(truncated)
+        assertEquals("天马山隧道 1.2公里 · 海翔大道 800米 · 等 3 处", text)
+        assertTrue("截断时末尾必须是「等 N 处」", text.endsWith("等 3 处"))
+    }
+
+    @Test
+    fun roadsLine_longFirstRoadEatsBudget_onlyFirstKept() {
+        // 第一段 15 字路名 = 15 + 0.5 + 3.5 = 19，再放一段要 2 + 7 = 9 → 28 > 24，后面两段全藏起来。
+        // 第一段再长也要留住：留空串等于这一行白占位置，用户还不知道是哪一段堵。
+        val list = roadList(
+            "沪昆高速上海段北侧辅道应急车道" to 1200,
+            "海翔大道" to 800,
+            "仙岳路" to 1500
+        )
+        val (text, truncated) = TrafficUtils.roadsLine(list, expanded = false)
+        assertTrue(truncated)
+        assertEquals("沪昆高速上海段北侧辅道应急车道 1.2公里 · 等 2 处", text)
+    }
+
+    @Test
+    fun roadsLine_singleOverlongRoad_keptWholeAndNotTruncated() {
+        // 只有一段、且这一段单独就超预算：仍然原样返回、且**不算截断**。
+        // 理由：没有段落被藏起来，点开看到的内容一模一样，给 ▾ 就是骗人
+        // （RouteDetailActivity 也只在 truncated 时才接点击）。这一行交给 TextView 折行即可。
+        val long = "北京市朝阳区建国路辅路京通快速入口南侧辅路"
+        val (text, truncated) = TrafficUtils.roadsLine(roadList(long to 1200), expanded = false)
+        assertEquals("$long 1.2公里", text)
+        assertFalse(truncated)
+    }
+
+    @Test
+    fun roadsLine_expanded_alwaysWhole() {
+        // 展开态一律给全部、且不算截断：用户自己点的，折行也认
+        val list = roadList(
+            "天马山隧道" to 1200,
+            "海翔大道" to 800,
+            "翔安隧道" to 500,
+            "环岛路" to 300,
+            "仙岳路" to 1500
+        )
+        val (text, truncated) = TrafficUtils.roadsLine(list, expanded = true)
+        assertEquals(
+            "天马山隧道 1.2公里 · 海翔大道 800米 · 翔安隧道 500米 · 环岛路 300米 · 仙岳路 1.5公里",
+            text
+        )
+        assertFalse(truncated)
+    }
+
+    @Test
+    fun roadsLine_budgetIsTunable() {
+        // maxWidth 可传入：调大以后同样的列表就不再截断（这条用例同时说明 24 这个数字
+        // 是「预算」而不是「写死的截断点」，改屏幕宽度时只该动常量、不该改逻辑）
+        val list = roadList("天马山隧道" to 1200, "海翔大道" to 800, "翔安隧道" to 500)
+        assertFalse(TrafficUtils.roadsLine(list, expanded = false, maxWidth = 100.0).second)
+        assertTrue(TrafficUtils.roadsLine(list, expanded = false, maxWidth = 10.0).second)
+    }
 }

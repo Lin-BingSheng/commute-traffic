@@ -23,7 +23,15 @@ import com.example.commutetraffic.util.TrafficUtils
  * 1. 每条路一条**连续色带**（`widget/BandView`，按原始 100~200 个 tmc 分段等比例绘制），
  *    三条路线的色带等宽、上下紧挨 —— 一眼能横向对比红色分布；
  * 2. 折叠态就显示**最堵哪一段**（`TrafficUtils.statusLine`，与通知栏折叠态同一套拼装）；
- * 3. 点开条目给出**全部拥堵路段 + 各自米数**（按起点到终点顺序），通知栏放不下这些。
+ * 3. **拥堵路段清单常显**（`TrafficUtils.roadsLine`）：哪几段堵、各堵多长，通知栏放不下这些。
+ *    一行装得下就一行说完，装不下才截到预算并给 ▾，点一下看全部。
+ *
+ * **为什么不默认把清单全展开**：这一页存在的第一个理由是「色带上下紧挨、横向对比红色分布」。
+ * 真机实测（1216×2688，3 条路线）折叠时条目间距 81.2dp、全展开 146.5dp —— 全展开等于把这个
+ * 优势拉散。所以切点放在「有价值的常显、重复的删掉」，而不是「全部摊开」。
+ * 原来那块灰底明细里还有一行摘要「预计 48 分钟 · 全程 19.6 公里 · 堵 6.9 公里」：
+ * 三个数字里耗时和拥堵上面两行已经写了，只有全程里程在「全程不堵」时有用，而那种情况
+ * 状态行自己会补「 · 全程19.6公里」—— 所以整块删掉，不留重复。
  *
  * 「推荐」标识已取消：按耗时排序后第一条就是最快的，排序本身就是推荐（与通知栏一致）。
  */
@@ -82,11 +90,11 @@ class RouteDetailActivity : AppCompatActivity() {
                 ib.resDuration.text = ""
                 ib.resStatus.text = rt.error
                 ib.resBand.visibility = View.GONE
-                ib.resDetail.visibility = View.GONE
+                // 取数失败的路线没有路段可言，这一行整行收起（也不可点，点开没东西看）
+                ib.resRoads.visibility = View.GONE
             } else {
                 ib.resEmoji.text = TrafficUtils.emoji(rt.worstStatus)
                 ib.resName.text = rt.route.name
-                ib.resDuration.text = durationLabel(rt.durationMin, false)
                 // 折叠态就给出「最堵哪一段」：状态词 · 堵X · 最堵Y（与通知栏折叠态同一函数）
                 // 折叠态就把「多难受、堵在哪」说完：状态 + 拥堵里程 + 最堵路名。
                 // 全畅通时 statusLine 只剩状态词，补上全程里程——否则「顺畅」两个字
@@ -104,34 +112,20 @@ class RouteDetailActivity : AppCompatActivity() {
 
                 bindBand(ib, rt)
 
-                // 明细区（默认收起，点条目展开）：摘要 + 全部拥堵路段（起点→终点顺序）
-                ib.resDetailSummary.text =
-                    if (rt.congestedMeters > 0)
-                        getString(
-                            R.string.detail_summary_jam,
-                            rt.durationMin,
-                            spacedMeters(rt.distanceMeters),
-                            spacedMeters(rt.congestedMeters)
-                        )
-                    else
-                        getString(
-                            R.string.detail_summary,
-                            rt.durationMin,
-                            spacedMeters(rt.distanceMeters)
-                        )
-                ib.resDetailRoads.text =
-                    if (rt.congestedRoads.isEmpty()) {
-                        "全程无拥堵路段"
-                    } else {
-                        // 顺序 = congestedRoads 的首次出现顺序 = 起点→终点，不要排序、不要按米数重排
-                        rt.congestedRoads.joinToString(" · ") {
-                            "${it.name} ${TrafficUtils.formatMeters(it.meters)}"
-                        }
+                // 拥堵路段清单：**常显**，只有装不下时才允许点开看全部。
+                // 「能不能点」只看折叠态下有没有段落被藏起来：
+                //  · 一行装得下全部 → 点开看到的内容一模一样，所以不给箭头、也不接点击，
+                //    免得用户点一下发现什么也没变；
+                //  · 全程畅通（congestedRoads 为空）→ 文本是空串 → 整行收起。上面那行已经写着
+                //    「顺畅 · 全程19.6公里」，再补一句「全程无拥堵路段」是重复。
+                val expandable = TrafficUtils.roadsLine(rt.congestedRoads, expanded = false).second
+                var expanded = false
+                renderRoads(ib, rt, expanded, expandable)
+                if (expandable) {
+                    ib.root.setOnClickListener {
+                        expanded = !expanded
+                        renderRoads(ib, rt, expanded, expandable)
                     }
-                ib.root.setOnClickListener {
-                    val expand = ib.resDetail.visibility != View.VISIBLE
-                    ib.resDetail.visibility = if (expand) View.VISIBLE else View.GONE
-                    ib.resDuration.text = durationLabel(rt.durationMin, expand)
                 }
             }
             binding.detailContainer.addView(ib.root)
@@ -167,15 +161,40 @@ class RouteDetailActivity : AppCompatActivity() {
         binding.tvHint.visibility = View.GONE
     }
 
-    /** 耗时 + 展开指示箭头（▾ 收起 / ▴ 展开），让"点条目看明细"有可发现的入口。 */
-    private fun durationLabel(minutes: Int, expanded: Boolean): String =
-        "${minutes}分 " + if (expanded) "▴" else "▾"
+    /**
+     * 画「拥堵路段」这一行，并把耗时右边的展开指示一起刷新。
+     *
+     * 耗时右边是**三态**：不能展开 → 只有「48分」；能展开且收起 → 「48分 ▾」；展开中 → 「48分 ▴」。
+     * 不能展开时坚决不画箭头 —— 画了就会有人去点，点完内容一模一样，比没有箭头更让人困惑。
+     *
+     * 箭头挂在耗时后面而不是路段行末尾：路段行本身可能很长，末尾再挂箭头容易折行；
+     * 而耗时那一行末尾本来就有空位，位置从头到尾没变过。
+     */
+    private fun renderRoads(
+        ib: ItemResultBinding,
+        rt: RouteTraffic,
+        expanded: Boolean,
+        expandable: Boolean
+    ) {
+        val text = TrafficUtils.roadsLine(rt.congestedRoads, expanded).first
+        ib.resRoads.text = text
+        // 空串（全程畅通）就整行收起：不留一条空白行把色带间距撑开
+        ib.resRoads.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+        ib.resDuration.text = durationLabel(rt.durationMin, expanded, expandable)
+    }
 
-    /** 详情页用：给单位前加一个空格（`19.6 公里`），与通知栏的紧凑写法区分。 */
-    private fun spacedMeters(meters: Int): String {
-        val s = TrafficUtils.formatMeters(meters)
-        val unit = if (meters < 1000) "米" else "公里"
-        return s.removeSuffix(unit) + " " + unit
+    /** 耗时 + 展开指示（▾ 收起 / ▴ 展开）；[expandable] 为 false 时不带箭头。 */
+    private fun durationLabel(minutes: Int, expanded: Boolean, expandable: Boolean): String {
+        val arrow = when {
+            !expandable -> ""
+            expanded -> " ▴"
+            else -> " ▾"
+        }
+        // 注意 `${minutes}` 必须带大括号：Kotlin 里中文字符是合法标识符字符，
+        // 美元符后面直接跟 minutes 再接「分」，会被词法当成一个叫 minutes分 的整体标识符 →
+        // 未定义、编译不过。node-ref/test.js 的 B-14 守卫专拦这个（它连注释一起扫，
+        // 所以这段说明本身也不能照抄那种写法，否则守卫先被自己的注释点着）。
+        return "${minutes}分$arrow"
     }
 
     companion object {

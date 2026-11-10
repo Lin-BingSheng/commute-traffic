@@ -1128,6 +1128,78 @@ function rhsExpression(src, at) {
   }
 }
 
+// ===========================================================================
+// 详情页「拥堵路段清单常显」守卫
+// ===========================================================================
+// 依据（用户拍板 + 真机实测）：以前这段藏在灰底明细块里，点一下才出来；那一块里另有一行摘要
+// 「预计 48 分钟 · 全程 19.6 公里 · 堵 6.9 公里」，三个数字里两个上面两行已经写了。
+// 现在的切点是「有价值的常显（哪几段堵、各堵多长）、重复的删掉（摘要行）」，
+// **不是**「默认全展开」—— 真机 3 条路线折叠间距 81.2dp、全展开 146.5dp，
+// 全展开会把「色带上下紧挨、横向对比红色分布」这个页面存在的理由拉散。
+//
+// 为什么值得锁：把灰底明细块加回来、或者把摘要行塞回去，**编译能过、运行不崩**，
+// 只是又退回「每次进来先点一下、点开只多两行字」。这类回退没有别的防线。
+
+{
+  const layPath = path.join(RES, 'layout/item_result.xml');
+  if (!fs.existsSync(layPath)) {
+    problems.push('缺少布局 layout/item_result.xml');
+  } else {
+    // 先剥 XML 注释：本文件的注释里逐字写着「灰底 / 摘要行」这些被禁东西的原因，
+    // 原始文本上匹配会立刻假阳（README 约定第 2 条，同样的坑 ic_map_pin.xml 踩过）。
+    const xml = fs.readFileSync(layPath, 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+
+    // ① 旧明细块的三件套不许复活：容器 resDetail、摘要行 resDetailSummary、明细行 resDetailRoads
+    if (/@\+id\/resDetail/.test(xml)) {
+      problems.push('item_result.xml: 又出现 @+id/resDetail*（会折叠的灰底明细块已删除：摘要行与上面两行重复，路段行改为常显）');
+    }
+    if (/#F7F8FA/i.test(xml)) {
+      problems.push('item_result.xml: 又出现 #F7F8FA 灰底（明细块的底色，一出现就说明旧那块东西回来了）');
+    }
+
+    // ② 常显的路段行必须在，且位置在色带之后、分隔线之前
+    //    （挪到色带上面会把「第 2 行说状态、第 3 行看色带」的读法打断）
+    const iBand = xml.indexOf('@+id/resBand');
+    const iRoads = xml.indexOf('@+id/resRoads');
+    const iDiv = xml.indexOf('@+id/resDivider');
+    if (iRoads < 0) {
+      problems.push('item_result.xml: 缺少 @+id/resRoads（拥堵路段清单那一行，这一页唯一「不看就不知道」的信息）');
+    } else {
+      if (iBand >= 0 && iRoads < iBand) {
+        problems.push('item_result.xml: resRoads 出现在 resBand 之前（路段清单要紧跟在色带下面）');
+      }
+      if (iDiv >= 0 && iRoads > iDiv) {
+        problems.push('item_result.xml: resRoads 出现在 resDivider 之后（会画到分隔线下面去）');
+      }
+    }
+  }
+
+  // ③ 摘要行的两条字符串必须删净：留着就会被下一个人挂回去，而且它本来就与上面两行重复
+  for (const name of ['detail_summary', 'detail_summary_jam']) {
+    if (stringNames.has(name)) {
+      problems.push(`strings.xml: ${name} 仍存在（摘要行已删除，这条字符串没有调用方了）`);
+    }
+  }
+
+  // ④ 代码侧：不许再引用已删除的字符串与绑定名，且必须真的给 resRoads 写字
+  //    （ItemResultBinding 的属性不在 bindingMap 那套校验里，布局与代码两边都要单独锁）
+  const f = ktFiles.find((p) => path.basename(p) === 'RouteDetailActivity.kt');
+  if (!f) {
+    problems.push('未找到 RouteDetailActivity.kt');
+  } else {
+    const src = stripKotlinComments(fs.readFileSync(f, 'utf8'));
+    if (/R\.string\.detail_summary/.test(src)) {
+      problems.push('RouteDetailActivity.kt: 仍引用 R.string.detail_summary*（该字符串已删除，编译会报资源不存在）');
+    }
+    if (/resDetail/.test(src)) {
+      problems.push('RouteDetailActivity.kt: 仍引用 resDetail* 绑定（布局里已删除，编译会失败）');
+    }
+    if (!/ib\.resRoads\.text\s*=/.test(src)) {
+      problems.push('RouteDetailActivity.kt: 没有给 ib.resRoads 赋值（路段清单那一行没画出来）');
+    }
+  }
+}
+
 console.log(`扫描：${ktFiles.length} 个主源 .kt，${testKt.length} 个测试 .kt，${layouts.length} 个 layout`);
 if (problems.length === 0) console.log('✅ 静态自检通过：R.* / binding.* / AmapClient 调用签名 / SDK 原生相机路径 / 日志脱敏 全部无问题');
 else {

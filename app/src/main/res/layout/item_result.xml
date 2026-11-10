@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 一条候选路线（紧凑列表项，不再是独立卡片）：
-     名称+耗时一行 / 状态+最堵一行 / 连续色带一行 /（点开）明细。
+     名称+耗时一行 / 状态+最堵一行 / 连续色带一行 / 拥堵路段一行（太长时点一下看全部）。
      没有卡片底色、没有外边距 —— 三条路线上下紧挨、色带宽度一致，红色分布能直接横向对比。
      条目之间的 1px 分隔线由底部的 resDivider 提供（最后一条由代码置 GONE）。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -59,34 +59,22 @@
         android:layout_marginTop="4dp"
         android:layout_marginBottom="10dp" />
 
-    <!-- 明细区：默认收起，点条目切换可见性 -->
-    <LinearLayout
-        android:id="@+id/resDetail"
-        android:orientation="vertical"
+    <!-- 拥堵路段清单：**常显**，不再藏在灰底块里等用户点开。
+         为什么不再折叠：这段是这一页唯一「不看就不知道」的信息 —— 上面两行已经说了耗时、
+         状态、堵了多少、最堵哪一段，只有「哪几段堵、各堵多长」必须说出来。而以前它被折叠着，
+         等于每次进来都要点一下，点开又只多这两行字。
+         为什么不做成一块面板：它只是列表里的一行说明文字，加底色加内边距会把三条路线的
+         色带撑开（实测折叠 81.2dp → 展开 146.5dp），而「色带上下紧挨、横向对比」正是这一页
+         存在的理由。所以只给它一行普通文字的位置。 -->
+    <TextView
+        android:id="@+id/resRoads"
+        android:textSize="13sp"
+        android:textColor="#666666"
         android:visibility="gone"
-        android:background="#F7F8FA"
-        android:padding="8dp"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="10dp">
-
-        <!-- 摘要行：预计 48 分钟 · 全程 19.6 公里 · 堵 6.9 公里 -->
-        <TextView
-            android:id="@+id/resDetailSummary"
-            android:textSize="13sp"
-            android:textColor="#333333"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-
-        <!-- 拥堵明细：路名 + 该路拥堵米数（同一路名已在解析层累加，顺序 = 起点→终点） -->
-        <TextView
-            android:id="@+id/resDetailRoads"
-            android:textSize="13sp"
-            android:textColor="#666666"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp" />
-    </LinearLayout>
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="10dp" />
 
     <!-- 条目之间的分隔线（1px）；最后一条在代码里隐藏 -->
     <View
