@@ -16,7 +16,6 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.core.view.doOnLayout
 import com.amap.api.maps.AMap
 import com.amap.api.maps.CameraUpdateFactory
 import com.amap.api.maps.MapView
@@ -45,7 +44,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * ### 为什么从「表单」改成「地图」
  * 用户的原始诉求是：**加完起终点后，先在地图上确认这条路线是不是自己想走的**，
  * 不对就加途经点修正，确认无误再保存。表单里的静态地图只能看一个点，做不到这件事，
- * 所以这一页改成：地图铺底 + 浮层行程单 + 底部耗时/名称/保存，路线按实时路况染色。
+ * 所以这一页改成三段式（与高德地图一致的「头部面板 / 地图 / 底部面板」）：
+ * 顶部通栏行程单面板（起点 / 途经 / 终点，每行内联操作按钮）+ 中间地图 + 底部耗时/名称/保存，
+ * 路线按实时路况染色。
  *
  * ### 数据模型
  * 编辑态用 `List<RoutePoint>`（有序点序列，起点/途经/终点统一表示），保存时由
@@ -209,18 +210,27 @@ class RouteEditActivity : AppCompatActivity() {
         map.uiSettings.isZoomControlsEnabled = false
         map.uiSettings.isScaleControlsEnabled = false
         binding.tvMapNotice.visibility = View.GONE
-        // 把顶部卡片的遮挡变成布局问题：地图控件从卡片下沿开始，控件边界就是可见区，
+        // 把顶部面板的遮挡变成布局问题：地图控件从面板下沿开始，控件边界就是可见区，
         // 相机层因此不需要任何可见区偏移补偿，SDK 两参适配直接对准可见区。
-        // 只加 topMargin，不动 height / bottom，地图仍在卡片下方铺满到页面底部。
-        binding.overlayRoot.doOnLayout {
-            if (destroyed) return@doOnLayout
-            val cardH = binding.overlayRoot.height
-            if (cardH > 0) {
-                val lp = binding.mapContainer.layoutParams
-                if (lp is FrameLayout.LayoutParams && lp.topMargin != cardH) {
-                    lp.topMargin = cardH
-                    binding.mapContainer.layoutParams = lp
-                }
+        // 只加 topMargin，不动 height / bottom，地图仍在面板下方铺满到页面底部。
+        //
+        // 必须用持续监听而不是一次性的 doOnLayout：面板高度会变 ——
+        // renderCard() 在 swapEnds() / addWaypoint() / 从行程单页返回后都会重设文案，
+        // 某行从 1 行变 2 行时面板长高约 20dp，若 topMargin 还停在旧值，
+        // 地图顶部就会被面板压住，相机还会把被压住的那条算进可见区，
+        // 表现为「最上面的点贴着面板下沿」。
+        binding.topPanel.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (destroyed) return@addOnLayoutChangeListener
+            // 高度没变就直接返回：避免每次布局都去读 layoutParams
+            if (bottom - top == oldBottom - oldTop) return@addOnLayoutChangeListener
+            val cardH = bottom - top
+            if (cardH <= 0) return@addOnLayoutChangeListener
+            val lp = binding.mapContainer.layoutParams
+            // topMargin 已经等于 cardH 时绝不回写 layoutParams：
+            // 回写会再触发一次布局，高度又不等就又回写，容易自激
+            if (lp is FrameLayout.LayoutParams && lp.topMargin != cardH) {
+                lp.topMargin = cardH
+                binding.mapContainer.layoutParams = lp
             }
         }
         // 地图引擎就绪前所有相机更新都会被静默忽略（相机停在 SDK 默认位置），
@@ -465,32 +475,23 @@ class RouteEditActivity : AppCompatActivity() {
 
         val boundsPoints = ArrayList<LatLng>()
         val clean = points.filter { it.name.isNotBlank() || it.location.isNotBlank() }
-        for ((index, point) in clean.withIndex()) {
-            val ll = parseLonLat(point.location)
-            if (ll == null) continue
-            boundsPoints.add(ll)
-            val isOrigin = index == 0
-            val isDest = index == clean.size - 1
-            // 起点/终点保持原来的绿/红圆点；途经点改成「深灰圆 + 白色序号」——
-            // 全是同一个灰点时看不出哪个是第 1 个、哪个是第 2 个。
-            // 序号 = index：起点是 0，所以第一个途经点正好是 1（与行程单编辑页一致）。
-            val icon = when {
-                isOrigin -> circleIcon(R.color.status_smooth)
-                isDest -> circleIcon(R.color.status_jam)
-                else -> waypointIcon(index, dp(WAYPOINT_ICON_DP))
+        // clean 可能为空（刚进本页时起点/终点都是空占位），此时没有标记可画，直接跳过
+        if (clean.isNotEmpty()) {
+            // 两趟绘制，顺序即层叠顺序（后画的压住先画的）：
+            // 起点绿点与第一个途经点的圆点在地图上常常挤在一起，单趟按 index 从小到大画时
+            // 途经点会盖住起点，起点等于看不见。所以先画全部途经点，最后再画起点与终点。
+            for (index in 1 until clean.size - 1) {
+                addPointMarker(map, clean[index], index, isOrigin = false, isDest = false)
+                    ?.let { boundsPoints.add(it) }
             }
-            val title = when {
-                isOrigin -> point.name.ifBlank { getString(R.string.poi_field_origin) }
-                isDest -> point.name.ifBlank { getString(R.string.poi_field_dest) }
-                else -> getString(R.string.route_plan_point_num, index)
+            // 起点：单点路线（clean.size == 1）时它同时是终点，语义与旧逻辑保持一致
+            addPointMarker(map, clean[0], 0, isOrigin = true, isDest = clean.size == 1)
+                ?.let { boundsPoints.add(it) }
+            if (clean.size >= 2) {
+                val lastIndex = clean.size - 1
+                addPointMarker(map, clean[lastIndex], lastIndex, isOrigin = false, isDest = true)
+                    ?.let { boundsPoints.add(it) }
             }
-            map.addMarker(
-                MarkerOptions()
-                    .position(ll)
-                    .icon(icon)
-                    .anchor(0.5f, 0.5f)
-                    .title(title)
-            )
         }
 
         if (result != null) {
@@ -528,10 +529,47 @@ class RouteEditActivity : AppCompatActivity() {
     }
 
     /**
+     * 画一个点的标记（起点绿圆 / 终点红圆 / 途经点灰圆带序号）。
+     *
+     * 起点/终点用 [circleIcon]，途经点用 [waypointIcon]：两者都是「实心圆 + 白描边」，
+     * 只有尺寸差一点点、途经点中间多一个序号，风格统一但又能一眼分辨。
+     *
+     * @param index 该点在整条路线里的下标（起点 0，第一个途经点 1），与行程单编辑页序号一致。
+     * @return 该点的经纬度（供 [fitBounds] 汇总范围）；无坐标时返回 null 且不画标记。
+     */
+    private fun addPointMarker(
+        map: AMap,
+        point: RoutePoint,
+        index: Int,
+        isOrigin: Boolean,
+        isDest: Boolean
+    ): LatLng? {
+        val latLng = parseLonLat(point.location) ?: return null
+        val icon = when {
+            isOrigin -> circleIcon(R.color.status_smooth)
+            isDest -> circleIcon(R.color.status_jam)
+            else -> waypointIcon(index, dp(WAYPOINT_ICON_DP))
+        }
+        val title = when {
+            isOrigin -> point.name.ifBlank { getString(R.string.poi_field_origin) }
+            isDest -> point.name.ifBlank { getString(R.string.poi_field_dest) }
+            else -> getString(R.string.route_plan_point_num, index)
+        }
+        map.addMarker(
+            MarkerOptions()
+                .position(latLng)
+                .icon(icon)
+                .anchor(0.5f, 0.5f)
+                .title(title)
+        )
+        return latLng
+    }
+
+    /**
      * 让整条路线自动落进地图上看得见的那块区域。
      *
-     * 遮挡已经变成布局问题：地图控件只占可见区（[setupMapIfReady] 里按卡片实测高度给
-     * mapContainer 设 topMargin，卡片区域不渲染地图），控件边界就是可见区边界。
+     * 遮挡已经变成布局问题：地图控件只占可见区（[setupMapIfReady] 里按顶部面板实测高度给
+     * mapContainer 设 topMargin，面板区域不渲染地图），控件边界就是可见区边界。
      * 所以相机层不需要任何可见区偏移计算：多点直接用 SDK 两参
      * newLatLngBounds(bounds, padding) 一句话让地图自己适配缩放和居中，零数学；
      * 单点没有范围可算，直接按固定缩放定位。
@@ -611,12 +649,21 @@ class RouteEditActivity : AppCompatActivity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     /**
-     * 生成带序号的途经点图标：深灰实心圆 + 白色数字。
-     * 途经点多的时候只看颜色无法分辨哪个在前、哪个在后，序号直接解决这个问题。
+     * 生成带序号的途经点图标：深灰实心圆 + 白色描边 + 白色数字。
+     *
+     * 尺寸只比起点/终点略大一点点（[WAYPOINT_ICON_DP] 22dp vs [circleIcon] 的 18dp），
+     * 大到刚好能放下一位数字，不会在地图上抢走起终点的视觉焦点。
+     * **图标内文字不随系统字体缩放**：位图尺寸是固定像素（[WAYPOINT_ICON_DP] dp），
+     * 字号却按 `scaledDensity` 跟着系统字体设置放大时，`fontScale > 1.76` 数字 cap 高
+     * 就会超过圆的内圈净空、压到白描边上（开车族里中老年用户常开大号字体，不是理论问题），
+     * 所以这里只乘 `density`、不乘 `scaledDensity`。
+     * 描边公式与 [circleIcon] 完全相同（`strokeWidth = size / 8f`，圆半径 `center - size / 8f`），
+     * 所以两类标记是同一套风格，只是途经点中间多一个序号 ——
+     * 序号解决「多个灰点时看不出哪个在前」的问题。
      *
      * @param index  途经点在整条路线里的**1 基序号**（起点是 0，第一个途经点就是 1），
      *               与行程单编辑页的序号、`route_plan_point_num` 文案一致。
-     * @param sizePx 圆点直径（像素），调用方按 dp 换算后传入。
+     * @param sizePx 图标边长（像素），调用方按 dp 换算后传入。
      */
     private fun waypointIcon(index: Int, sizePx: Int): BitmapDescriptor {
         waypointIconCache[index]?.let { return it }
@@ -629,11 +676,19 @@ class RouteEditActivity : AppCompatActivity() {
             color = WAYPOINT_FILL_COLOR
             style = Paint.Style.FILL
         }
-        canvas.drawCircle(center, center, center, fill)
+        // 与 circleIcon() 同一条公式：描边宽度按边长取 1/8，圆半径收缩同样的量，白边不被裁掉
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.STROKE
+            strokeWidth = size / 8f
+        }
+        canvas.drawCircle(center, center, center - size / 8f, fill)
+        canvas.drawCircle(center, center, center - size / 8f, stroke)
 
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = WAYPOINT_TEXT_SP * resources.displayMetrics.scaledDensity
+            // 只乘 density：图标位图尺寸固定，跟随 scaledDensity 会把数字放大到压住白描边
+            textSize = WAYPOINT_TEXT_SP * resources.displayMetrics.density
             typeface = Typeface.DEFAULT_BOLD
         }
         val label = index.toString()
@@ -666,7 +721,8 @@ class RouteEditActivity : AppCompatActivity() {
      *
      * 不用 `BitmapDescriptorFactory.defaultMarker(hue)` 是因为自绘更容易和下面的
      * [waypointIcon] 保持同一套尺寸/描边规格，也不依赖任何图片资源。
-     * 途经点不走这里 —— 它们要带序号，见 [waypointIcon]。
+     * 途经点不走这里 —— 它们要带序号，见 [waypointIcon]；
+     * 两者是同一档尺寸（18dp vs 22dp）与同一个描边公式，风格一致。
      */
     private fun circleIcon(colorRes: Int): BitmapDescriptor {
         iconCache[colorRes]?.let { return it }
@@ -803,11 +859,14 @@ class RouteEditActivity : AppCompatActivity() {
         /** 单点定位缩放：没有范围可算，直接给一个街区级的固定倍数。 */
         private const val SINGLE_POINT_ZOOM = 15f
 
-        /** 途经点圆点直径（dp）。比起点/终点的 18dp 大，序号才看得清。 */
-        private const val WAYPOINT_ICON_DP = 40
+        /**
+         * 途经点图标边长（dp）。只比起点/终点的 18dp 略大一点点 ——
+         * 大到刚好放得下一位数字，又不至于在地图上比起终点更抢眼。
+         */
+        private const val WAYPOINT_ICON_DP = 22
 
-        /** 途经点序号字号（sp）。 */
-        private const val WAYPOINT_TEXT_SP = 18f
+        /** 途经点序号字号（sp）。随 22dp 的圆一起缩小，否则数字会顶到白边上。 */
+        private const val WAYPOINT_TEXT_SP = 11f
 
         /** 途经点圆点底色（深灰）：与起点绿/终点红拉开，且能在浅色底图上站住。 */
         private val WAYPOINT_FILL_COLOR = Color.parseColor("#616161")

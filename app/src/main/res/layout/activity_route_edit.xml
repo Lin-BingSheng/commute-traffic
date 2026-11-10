@@ -1,17 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  地图式路线编辑页。结构（从上到下）：
-    ① 地图（占据「顶部浮层」与「底部面板」之间的全部空间）；
-    ② 浮在地图上的行程单卡片（起点 / 途经 / 终点，点一行进行程单编辑页）
-       与卡片右下角外侧的「交换首尾 ↑↓」「添加途经点 +」；
+  地图式路线编辑页。结构（从上到下三段式，参考高德地图「头部面板 / 地图 / 底部面板」）：
+    ① 顶部面板（通栏贴边，无圆角、无卡片投影，底色与页面同为 colorSurface）：
+       返回 + 行程单三行（起点 / 途经 / 终点），每行右侧内联「交换首尾 ↑↓」「添加途经点 +」；
+       面板最后一条 1dp 分隔线把面板与地图切开；
+    ② 地图（占据顶部面板与底部面板之间的全部空间，mapContainer 由代码设 topMargin 避开面板）；
     ③ 底部面板：耗时/里程 + 方向 + 路线名称 + 保存。
+
+  为什么不再用「浮动卡片」：白底圆角卡片飘在 colorSurface 上、左右留白、卡片下方另起一行
+  飘两个按钮，观感像一张贴纸贴在色块上，且整块约 214dp 把地图压掉大半屏。
+  改成通栏面板后整块约 119dp（单行文案；某行变两行时约 139–159dp），按钮收进行内，
+  视觉上就是「正常的 App 头部」。面板高度是变的，所以代码里对 topPanel 用的是持续的
+  layout 变化监听，面板长高后 mapContainer 的 topMargin 会跟着更新。
 
   与 MapPickerActivity 一样，布局里**不写 MapView**：未同意隐私 / 未配地图 Key 时不能构造
   任何 SDK 对象，否则黑屏或崩溃。地图由 RouteEditActivity 在条件满足后用代码创建，
   不满足时 mapContainer 上方显示 tvMapNotice（仍可编辑与保存路线）。
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="?attr/colorSurface">
@@ -22,7 +28,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
-        <!-- ============ 地图 + 浮层 ============ -->
+        <!-- ============ 地图 + 顶部面板 ============ -->
         <FrameLayout
             android:id="@+id/mapArea"
             android:layout_weight="1"
@@ -47,11 +53,15 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
 
-            <!-- 顶部浮层：返回 + 行程单卡片 + 操作按钮 -->
+            <!-- 顶部面板：返回 + 行程单三行（每行右侧内联一个操作按钮） -->
             <LinearLayout
-                android:id="@+id/overlayRoot"
+                android:id="@+id/topPanel"
                 android:orientation="vertical"
-                android:padding="12dp"
+                android:background="?attr/colorSurface"
+                android:elevation="2dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:paddingTop="4dp"
                 android:layout_gravity="top"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content">
@@ -75,21 +85,19 @@
                     <LinearLayout
                         android:id="@+id/cardRoot"
                         android:orientation="vertical"
-                        android:background="@drawable/bg_route_card"
-                        android:elevation="6dp"
-                        android:paddingHorizontal="14dp"
-                        android:paddingVertical="6dp"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="4dp"
                         android:layout_weight="1"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content">
 
-                        <!-- 起点 -->
+                        <!-- 起点（点这一行进行程单编辑页）；右侧 ↑↓ 交换首尾 -->
                         <LinearLayout
                             android:id="@+id/rowOrigin"
                             android:orientation="horizontal"
                             android:gravity="center_vertical"
                             android:background="?android:attr/selectableItemBackground"
-                            android:paddingVertical="10dp"
+                            android:paddingVertical="2dp"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content">
 
@@ -110,8 +118,19 @@
                                 android:maxLines="2"
                                 android:ellipsize="end"
                                 android:layout_marginStart="8dp"
-                                android:layout_width="match_parent"
+                                android:layout_weight="1"
+                                android:layout_width="0dp"
                                 android:layout_height="wrap_content" />
+
+                            <ImageButton
+                                android:id="@+id/btnSwap"
+                                android:src="@drawable/ic_swap_vert"
+                                android:tint="?attr/colorOnSurfaceVariant"
+                                android:contentDescription="@string/route_card_swap_desc"
+                                android:background="?android:attr/selectableItemBackgroundBorderless"
+                                android:padding="9dp"
+                                android:layout_width="40dp"
+                                android:layout_height="40dp" />
                         </LinearLayout>
 
                         <View
@@ -120,13 +139,13 @@
                             android:layout_width="match_parent"
                             android:layout_height="1dp" />
 
-                        <!-- 途经点（汇总成一行，点它进行程单编辑页） -->
+                        <!-- 途经点（汇总成一行，点它进行程单编辑页）；右侧 ＋ 添加途经点 -->
                         <LinearLayout
                             android:id="@+id/rowWaypoints"
                             android:orientation="horizontal"
                             android:gravity="center_vertical"
                             android:background="?android:attr/selectableItemBackground"
-                            android:paddingVertical="10dp"
+                            android:paddingVertical="2dp"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content">
 
@@ -147,8 +166,19 @@
                                 android:maxLines="2"
                                 android:ellipsize="end"
                                 android:layout_marginStart="8dp"
-                                android:layout_width="match_parent"
+                                android:layout_weight="1"
+                                android:layout_width="0dp"
                                 android:layout_height="wrap_content" />
+
+                            <ImageButton
+                                android:id="@+id/btnAddWaypoint"
+                                android:src="@drawable/ic_add"
+                                android:tint="?attr/colorOnSurfaceVariant"
+                                android:contentDescription="@string/route_card_add_desc"
+                                android:background="?android:attr/selectableItemBackgroundBorderless"
+                                android:padding="9dp"
+                                android:layout_width="40dp"
+                                android:layout_height="40dp" />
                         </LinearLayout>
 
                         <View
@@ -163,7 +193,7 @@
                             android:orientation="horizontal"
                             android:gravity="center_vertical"
                             android:background="?android:attr/selectableItemBackground"
-                            android:paddingVertical="10dp"
+                            android:paddingVertical="2dp"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content">
 
@@ -184,41 +214,18 @@
                                 android:maxLines="2"
                                 android:ellipsize="end"
                                 android:layout_marginStart="8dp"
-                                android:layout_width="match_parent"
+                                android:layout_weight="1"
+                                android:layout_width="0dp"
                                 android:layout_height="wrap_content" />
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- 卡片右下角外侧：交换首尾 / 添加途经点 -->
-                <LinearLayout
-                    android:orientation="horizontal"
-                    android:gravity="end"
-                    android:layout_marginTop="8dp"
+                <!-- 面板底边：把面板与地图切成两块（通栏，无 margin） -->
+                <View
+                    android:background="@color/divider"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnSwap"
-                        style="@style/Widget.Material3.Button.IconButton"
-                        android:text="↑↓"
-                        android:textSize="16sp"
-                        android:contentDescription="@string/route_card_swap_desc"
-                        app:backgroundTint="?attr/colorSurface"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnAddWaypoint"
-                        style="@style/Widget.Material3.Button.IconButton"
-                        android:text="+"
-                        android:textSize="20sp"
-                        android:contentDescription="@string/route_card_add_desc"
-                        app:backgroundTint="?attr/colorSurface"
-                        android:layout_marginStart="4dp"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content" />
-                </LinearLayout>
+                    android:layout_height="1dp" />
             </LinearLayout>
         </FrameLayout>
 
