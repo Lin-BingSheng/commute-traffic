@@ -1929,14 +1929,16 @@ function rhsExpression(src, at) {
   } else {
     const src = stripKotlinComments(fs.readFileSync(f, 'utf8'));
 
-    // ---- 4. 折叠态格数常量必须等于 5 ----
+    // ---- 4. 折叠态格数常量必须等于 4 ----
     // 放在最前面：后面几条都以它为前提（格数一旦变大，折叠态那一行必定超预算）。
-    if (!/const\s+val\s+NOTIF_BAND_CELLS_COLLAPSED\s*=\s*5(?![0-9])/.test(src)) {
-      problems.push('TrafficUtils.kt: NOTIF_BAND_CELLS_COLLAPSED 必须等于 5（锁屏一行可用 713px：文字左起 205px、右边界 918px；汉字步进 43px、色块步进 52px；最坏文字「严重拥堵 · 堵12.5公里」+ 两个半角空格 = 431px，加 5 格 260px = 691px ≤ 713px 余 22px；6 格 312px = 743px 就把最右一格截了）');
+    // 可用宽度取自 SystemUI 布局树（`android:id/text` bounds = [204,798][864,858] → 660px），
+    // 不是从截图墨迹估的。
+    if (!/const\s+val\s+NOTIF_BAND_CELLS_COLLAPSED\s*=\s*4(?![0-9])/.test(src)) {
+      problems.push('TrafficUtils.kt: NOTIF_BAND_CELLS_COLLAPSED 必须等于 4（锁屏正文容器 660px：x 204→864；汉字步进 43px、色块步进 52px；最坏文字「严重拥堵 · 堵12.5公里」+ 两个半角空格 = 431px，加 4 格 208px = 639px ≤ 660px 余 21px；5 格 260px = 691px 就超 31px、最右一格被截）');
     }
-    // 展开态 14 格是另一回事，别被顺手改成 5（那会让色带看不出「哪一段红」）
+    // 展开态 14 格是另一回事，别被顺手改成 4（那会让色带看不出「哪一段红」）
     if (!/const\s+val\s+NOTIF_BAND_CELLS\s*=\s*14(?![0-9])/.test(src)) {
-      problems.push('TrafficUtils.kt: 展开态色带格数 NOTIF_BAND_CELLS 必须保持 14（它是独占一行、实测 14 × 52 = 728px、可用 819px 算的，别和折叠态的 5 混成一个常量）');
+      problems.push('TrafficUtils.kt: 展开态色带格数 NOTIF_BAND_CELLS 必须保持 14（它是独占一行、实测 14 × 52 = 728px、容器 780px 余 52px 算的，15 格 780px 正好压线；别和折叠态的 4 混成一个常量）');
     }
     // ---- 4b. 展开态多路线行不许再拼「最堵{路名}」 ----
     // 实测单行容量 19.5 字：`{名} {n}分 {状态} 堵{公里}` 已用掉 12.0~16.5，
@@ -1964,7 +1966,7 @@ function rhsExpression(src, at) {
         problems.push('TrafficUtils.kt: buildNotificationContent 里又出现 emoji( 了（状态 emoji 是代理对，displayWidth 按 2.0 算，白吃 2 个字宽；而折叠态第二行已经有「状态词 + 色带」两个颜色信号，标题再来一个是第三个）');
       }
 
-      // ---- 2. 折叠态正文：5 格色带 + 两个半角空格，且不许再出现「全程{km}」 ----
+      // ---- 2. 折叠态正文：4 格色带 + 两个半角空格，且不许再出现「全程{km}」 ----
       if (!/NOTIF_BAND_CELLS_COLLAPSED/.test(body)) {
         problems.push('TrafficUtils.kt: 折叠态正文没有用 NOTIF_BAND_CELLS_COLLAPSED（锁屏色带必须在，这是用户第 1 条意见）');
       }
@@ -1985,7 +1987,7 @@ function rhsExpression(src, at) {
       problems.push('TrafficUtils.kt: 未找到 private fun statusShort（折叠态正文的状态词+拥堵里程就是它拼的；找不到说明有人把它改名或删了）');
     } else {
       if (/worstCongestedRoad/.test(shortBody)) {
-        problems.push('TrafficUtils.kt: statusShort 里出现了 worstCongestedRoad（锁屏一行可用 713px，要放「状态 + 堵多少 + 色带」，塞不下路名；展开态多路线行也不放，路名只给单条路线）');
+        problems.push('TrafficUtils.kt: statusShort 里出现了 worstCongestedRoad（锁屏正文容器只有 660px，要放「状态 + 堵多少 + 色带」，塞不下路名；展开态多路线行也不放，路名只给单条路线）');
       }
       if (/label\s*\(/.test(shortBody) === false) {
         problems.push('TrafficUtils.kt: statusShort 没有用 label( 取状态词（畅通必须显示成「顺畅」，直接拼 worstStatus 会让折叠态和详情页说出不一样的话）');
@@ -2022,8 +2024,8 @@ function rhsExpression(src, at) {
           problems.push(`node-ref/index.js: 仍残留 ${sym}（${why}；Kotlin 删了 Node 没删，镜像就分家了）`);
         }
       }
-      if (!js.includes('NOTIF_BAND_CELLS_COLLAPSED = 5;')) {
-        problems.push('node-ref/index.js: 缺少 NOTIF_BAND_CELLS_COLLAPSED = 5（镜像与 Kotlin 必须逐字一致，折叠态实测账见 Kotlin 侧注释）');
+      if (!js.includes('NOTIF_BAND_CELLS_COLLAPSED = 4;')) {
+        problems.push('node-ref/index.js: 缺少 NOTIF_BAND_CELLS_COLLAPSED = 4（镜像与 Kotlin 必须逐字一致，折叠态实测账见 Kotlin 侧注释）');
       }
       if (!js.includes('function statusShort')) {
         problems.push('node-ref/index.js: 缺少 function statusShort（镜像必须与 Kotlin 同名同义）');
