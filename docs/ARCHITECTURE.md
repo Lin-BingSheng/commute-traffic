@@ -57,7 +57,7 @@
 | `AmapClient.parseAmapV5(json, route)` | `net/AmapClient.kt`（纯解析，无 Android 依赖） | `node-ref/index.js: parseAmapV5` | 高德 v5 JSON → RouteTraffic；tmcs 只读 `step.tmcs` |
 | `TrafficUtils.pickRecommended(list)` | `util/TrafficUtils.kt` | `node-ref/index.js: pickRecommended` | 最快那条：耗时优先、其次更顺畅（排序后第一条即隐式推荐） |
 | `TrafficUtils.buildNotificationContent(dir, list, timeLabel)` | `util/TrafficUtils.kt`（纯文案） | `node-ref/index.js: buildNotificationContent` | 生成通知四槽位文案（title/subText/contentText/bigText）；`subText` 已停用恒空串 |
-| `TrafficUtils.statusLine(rt)` | `util/TrafficUtils.kt`（纯文案） | `node-ref/index.js: statusLine` | 状态行 `{状态词} · 堵{km} · 最堵{路名}`：**App 详情页折叠态与通知展开态「只有 1 条路线」那行共用**；通知折叠态正文不拼路名，走 `statusShort`（见 §8.10） |
+| `TrafficUtils.statusLine(rt)` | `util/TrafficUtils.kt`（纯文案） | `node-ref/index.js: statusLine` | 状态行 `{状态词} · 堵{km} · 最堵{路名}`：**App 详情页折叠态与通知展开态「只有 1 条路线」那行共用**；通知折叠态正文不拼路名，走 `statusShort`，展开态多路线行走 `notifRowLine`（也不拼路名）（见 §8.10） |
 | `TrafficUtils.maskKey(key)` | `util/TrafficUtils.kt`（纯文本） | `node-ref/index.js: maskKey` | Key 掩码：前 4 + 固定 4 个 `*` + 后 4；长度 ≤ 8 全掩码 |
 
 > 关键：上述纯函数在安卓与 Node 中**算法与输出契约完全一致**（见 `node-ref/contract.md`），因此 Node 跑通即代表安卓纯逻辑正确，安卓专属部分（闹钟/通知/UI）才需真机验证。
@@ -72,8 +72,8 @@
 | `app/src/main/java/com/example/commutetraffic/model/Models.kt` | `RouteTraffic` 含 `degraded`（非真实路况标识）与派生 `congestedMeters`（拥堵里程）；不设共享速度常量 |
 | `app/src/main/java/com/example/commutetraffic/net/AmapClient.kt` | `resolveKey(ctx)` 解析 Key（App 内 → `BuildConfig` → 空）；`driving(route, key)` / `geocode(address, city, key)` / `searchPoi(keywords, city, key)` / `reverseGeocode(location, key)` / `staticMap(location, key)` 纯 Key 驱动，`evaluate(ctx, routes)` / `geocode(ctx, address, city)` / `searchPoi(ctx, keywords, city)` / `reverseGeocode(ctx, location)` / `staticMap(ctx, location)` 带 Context；纯解析函数 `parsePoiSearch` / `poiSubtitle` / `cleanAmapText` / `isLonLat`（地址录入链路，见 contract §12）；mock 分支与真实失败回退统一置 `degraded=true`；纯解析函数 `parseAmapV5`（`road_name`/`tmc_distance` 取值，回退 `road`/`distance`）；私有 `tmcsOf` 只读 `step.tmcs`（单层） |
 | `app/src/main/java/com/example/commutetraffic/net/MockClient.kt` | 确定性 mock 生成，返回 `RouteTraffic`，`degraded=false` |
-| `app/src/main/java/com/example/commutetraffic/util/TrafficUtils.kt` | 纯函数 `buildNotificationContent(direction, results, timeLabel): NotificationContent`（四槽位）、`statusLine(rt)`（详情页折叠态与通知展开态单条路线行共用的状态行）、`statusShort(rt)`（折叠态正文主体，不拼路名）、`formatMeters`、`shortName`、`maskKey`（Key 掩码）、`pickRecommended`；`bandCells`（**仅通知栏色带**，折叠 6 格 / 展开 14 格）、`bandEmoji`、`bandColorRes`、`displayWidth`（纯文字行宽度判定，**不量色带**） |
-| `app/src/main/java/com/example/commutetraffic/widget/BandView.kt` | 连续路况色带（自定义 `View`）：`setSegments(List<TrafficSegment>)` 后按 `distance / total` 等比例 `drawRect`，段数不受格数限制（通知栏是量化色带：折叠 6 格、展开 14 格）；颜色走 `TrafficUtils.colorRes`，两端 2dp 圆角；不做「最小 1px」补偿 |
+| `app/src/main/java/com/example/commutetraffic/util/TrafficUtils.kt` | 纯函数 `buildNotificationContent(direction, results, timeLabel): NotificationContent`（四槽位）、`statusLine(rt)`（详情页折叠态与通知展开态单条路线行共用的状态行）、`statusShort(rt)`（折叠态正文主体，不拼路名）、`formatMeters`、`shortName`、`maskKey`（Key 掩码）、`pickRecommended`；`bandCells`（**仅通知栏色带**，折叠 5 格 / 展开 14 格）、`bandEmoji`、`bandColorRes`、`displayWidth`（纯文字行宽度判定，**不量色带**） |
+| `app/src/main/java/com/example/commutetraffic/widget/BandView.kt` | 连续路况色带（自定义 `View`）：`setSegments(List<TrafficSegment>)` 后按 `distance / total` 等比例 `drawRect`，段数不受格数限制（通知栏是量化色带：折叠 5 格、展开 14 格）；颜色走 `TrafficUtils.colorRes`，两端 2dp 圆角；不做「最小 1px」补偿 |
 | `app/src/main/java/com/example/commutetraffic/util/NotificationHelper.kt` | 改用 `buildNotificationContent` 取四槽位文案；`degraded=true` 时标题前缀 `⚠️` + 展开态末行追加降级提示 |
 | `app/src/main/java/com/example/commutetraffic/RouteDetailActivity.kt` | 紧凑列表（无卡片底色，条目间 1px 分隔线）：折叠态 = 名称+耗时 / `statusLine`（含最堵路名）/ 连续色带；点条目展开摘要 + 全部拥堵路段（起点→终点顺序）；顶部提示位只放降级/加载/空态，**无推荐标识** |
 | `app/src/main/res/values/strings.xml` | `degraded_hint`（`⚠️ 当前为模拟数据，非真实路况`）、`no_key`（未配置 Key 的主页提示）及设置 / Key 弹窗文案 |
@@ -293,16 +293,22 @@ sequenceDiagram
     - `subText`：**恒空串，槽位停用** —— `NotificationHelper` 不再调 `setSubText`。
       Android 12+ 会把 subText 与 title 挤在同一行，停用后整条宽度归 title；
       代价是通知头部不再显示「上班路况 · 08:05」（有意取舍）。
-    - `contentText`（折叠态，锁屏唯一一行）：`{状态词}[ · 堵{km}]` + **两个半角空格** + 6 格色带（`NOTIF_BAND_CELLS_COLLAPSED`）。
+    - `contentText`（折叠态，锁屏唯一一行）：`{状态词}[ · 堵{km}]` + **两个半角空格** + 5 格色带（`NOTIF_BAND_CELLS_COLLAPSED`）。
       色带在**行尾**：窄屏或系统字号调大时系统从尾部截，先丢带子尾段、保住「拥堵」这个结论。
       色带为空（无分段 / 总距离 0）时退化为纯文字，**行尾不留空格**。
-      **不拼「最堵{路名}」**：20 字预算放不下「状态 + 堵多少 + 路名 + 色带」四样，路名留在展开态。
+      **不拼「最堵{路名}」**：实测锁屏一行可用 713px（文字左起 205px、右边界 918px；汉字步进 43px、
+      色块步进 52px），最坏文字「严重拥堵 · 堵12.5公里」+ 两个半角空格 = 431px，加 5 格 260px = 691px 余 22px；
+      6 格 312px = 743px 就会把最右一格截掉。路名在折叠态和展开态多路线行都放不下，只给单条路线。
       锁屏**不出现总里程**，总里程只在详情页（`formatMeters` 规则不变）。全部失败 → `路况没取到，点开重试`。
     - `bigText`（展开态）：**行格式只看一个数 `shown.size`**（`shown` = 按 `sortByDuration` 升序后 `take(MAX_NOTIFICATION_ROUTES)`，**含失败路线**）——
       - `shown.size == 1`：有拥堵 → `statusLine(rt)` 即 `{状态词} · 堵{公里} · 最堵{路名}`；无拥堵 → `全程没有堵点`。
         **不写路线名和耗时**（`title` 已说），这一行只补 `title` 里没有的「堵在哪」。这是唯一**允许折行**的展开态行，路名不截断。
-      - `shown.size >= 2`：每条路线一行 `{名} {n}分 {状态词}[ 堵{公里}][ 最堵{路名}]`（字段之间全部**单空格**，不是 ` · `）。
-        多条时每行必须自报姓名和耗时，否则读者没法把行和路线对上；「最堵{路名}」使 `displayWidth` 超 26 时**整段不给**，不做 `…` 截断。
+      - `shown.size >= 2`：每条路线一行 `{名} {n}分 {状态词}[ 堵{公里}]`（字段之间全部**单空格**，不是 ` · `）。
+        多条时每行必须自报姓名和耗时，否则读者没法把行和路线对上。
+        **这一行不给路名**：实测单行容量 19.5 字（文字左起 206px、汉字步进 42px、可用右边界 1025px），
+        固定部分已是 12.0~16.5，再加 ` 最堵{路名}` 最少 5.5 字 —— 只有「路线名 ≤3 字且路名 ≤3 字」才放得下，
+        真实路名普遍 3~6 字，这条分支线上永不触发，已删除（不再有 26 字预算常量）。
+        残余风险：路线名 ≥7 字时该行仍会折成 2 行（名字长度决定的，行内无可砍字段）。
       - 两种格式的说明行后面都紧跟**它自己那一行 14 格色带**（`NOTIF_BAND_CELLS`，独占一行、格子之间不加空格，左端=出发地、右端=目的地）——
         故**每条路线 2 行**：1 / 2 / 3 条 = 2 / 4 / 6 行，加 `title` 共 3 / 5 / 7 行。
       - 两种格式都**不放状态 emoji**（颜色由紧挨着的色带表达）；行首不留空白。
@@ -314,7 +320,7 @@ sequenceDiagram
       `⚪` 只出现在失败文案里（`⚪ 上班路况` / `⚪ {名} 没取到`），是字面量、不是 `emoji()` 调用。
     - **硬约束**：`title` / `contentText` / `bigText` 第一条都取 `pickRecommended()` 结果，**非**列表第 0 条；
       都基于 `sortByDuration(results)` 之后的结果。
-    - **降级**：`results.any { it.degraded }` 为 true 时**不删任何内容**（第 1 行的路线名/路名是核心信息），
+    - **降级**：`results.any { it.degraded }` 为 true 时**不删任何内容**（说明行的名字/耗时/状态/堵多少是核心信息），
       只裁掉「另有 N 条更慢」给末行提示腾位置；判定口径与 `NotificationHelper` 追加提示的条件一致。
     - **行数预算**：3 条 = 6 行，加 `title` 共 7 行；再叠一行降级提示共 8 行，仍在展开态常见预算内。
       若真机仍被截断：先把 `MAX_NOTIFICATION_ROUTES` 改 2 —— 每条路线已是 2 行（说明行 + 色带行），没有更省的下一档。

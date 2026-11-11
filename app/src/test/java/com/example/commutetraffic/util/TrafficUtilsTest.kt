@@ -169,13 +169,13 @@ class TrafficUtilsTest {
     @Test
     fun buildNotificationContent_contentText_isStatusShort_notStatusLine() {
         // 折叠态正文只用 statusShort（状态词 + 堵多少），**没有**「最堵{路名}」也**没有**「全程{km}」：
-        // 锁屏那一行 20 字要同时放「状态 + 堵多少 + 色带」，这两样都放不下
+        // 锁屏那一行可用 713px，要同时放「状态 + 堵多少 + 色带」，路名塞不下
         val jam = rt(
             "a", "成功大道", 1860, "拥堵", 17800, 5100,
             listOf(CongestedRoad("仙岳路", 3200))
         )
         val c = TrafficUtils.buildNotificationContent(0, listOf(jam), "08:05")
-        assertEquals("拥堵 · 堵5.1公里  🟨🟨🟨🟨🟥🟥", c.contentText)
+        assertEquals("拥堵 · 堵5.1公里  🟨🟨🟨🟨🟥", c.contentText)
         assertFalse("折叠态不显示最堵路名", c.contentText.contains("最堵"))
         assertFalse("折叠态不显示总里程（用户明确说没用）", c.contentText.contains("全程"))
         assertFalse("折叠态不重复路线名", c.contentText.contains("成功大道"))
@@ -212,8 +212,8 @@ class TrafficUtilsTest {
         // title：方向在最前（两态都能看到），路线名全名，耗时垫后
         assertEquals("上班 海翔大道 27分", c.title)
         assertEquals("subText 槽位已停用", "", c.subText)
-        // 折叠态：状态词 + 两个半角空格 + 6 格色带（色带在行尾）
-        assertEquals("顺畅  🟩🟩🟩🟩🟩🟩", c.contentText)
+        // 折叠态：状态词 + 两个半角空格 + 5 格色带（色带在行尾）
+        assertEquals("顺畅  🟩🟩🟩🟩🟩", c.contentText)
         // 展开态：只有 1 条 -> 不重复名字和耗时，改说「堵在哪」；全通畅时只剩一句确认
         assertEquals(
             "全程没有堵点\n🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩",
@@ -226,7 +226,7 @@ class TrafficUtilsTest {
     fun buildNotificationContent_S2_singleRoute_jammed() {
         val c = TrafficUtils.buildNotificationContent(0, listOf(specChengGong()), "08:05")
         assertEquals("上班 成功大道 31分", c.title)
-        assertEquals("拥堵 · 堵5.1公里  🟨🟨🟨🟨🟥🟥", c.contentText)
+        assertEquals("拥堵 · 堵5.1公里  🟨🟨🟨🟨🟥", c.contentText)
         // 单条路线那一行直接用 statusLine（与详情页同一函数），允许折行、路名不截断
         assertEquals(
             "拥堵 · 堵5.1公里 · 最堵仙岳路\n🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟥🟥🟥🟥",
@@ -244,7 +244,7 @@ class TrafficUtilsTest {
         val c = TrafficUtils.buildNotificationContent(0, listOf(a, b, cc), "08:05")
 
         assertEquals("上班 海翔大道 27分", c.title)
-        assertEquals("顺畅  🟩🟩🟩🟩🟩🟩", c.contentText)
+        assertEquals("顺畅  🟩🟩🟩🟩🟩", c.contentText)
         val expected = """
             海翔大道 27分 顺畅
             🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
@@ -263,20 +263,22 @@ class TrafficUtilsTest {
             0, listOf(specHaiXiang(), specChengGong(), specHuanDao()), "08:05"
         )
         assertEquals("上班 海翔大道 27分", c.title)
-        assertEquals("顺畅  🟩🟩🟩🟩🟩🟩", c.contentText)
+        assertEquals("顺畅  🟩🟩🟩🟩🟩", c.contentText)
         val expected = """
             海翔大道 27分 顺畅
             🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
-            成功大道 31分 拥堵 堵5.1公里 最堵仙岳路
+            成功大道 31分 拥堵 堵5.1公里
             🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟥🟥🟥🟥
-            环岛干道 38分 严重拥堵 堵12.5公里 最堵演武大桥
+            环岛干道 38分 严重拥堵 堵12.5公里
             🟨🟨🟨🟨🟨🟨🟥🟥🟥🟥🟥🟥🟥🟥
         """.trimIndent()
         assertEquals(expected, c.bigText)
         val lines = c.bigText.split("\n")
         assertEquals(7, lines.size + 1)
-        // 规格 §3.0 点名的宽度：环岛干道那行 displayWidth = 23.0 ≤ 26，所以「最堵演武大桥」保得住
-        assertEquals(23.0, TrafficUtils.displayWidth(lines[4]), 0.001)
+        // 多路线行不给路名：实测单行可用 819px ≈ 19.5 字，再加「 最堵{路名}」最少 5.5 字必定超
+        // （这里 16.5 字，已经是最“宽松”的一条，仍然没有它的位置）
+        assertEquals(16.5, TrafficUtils.displayWidth(lines[4]), 0.001)
+        assertFalse("多路线行不给最堵路名", c.bigText.contains("最堵"))
         // 展开态每一行都不得带状态 emoji（颜色由紧跟的色带表达）
         for (i in listOf(0, 2, 4)) {
             assertFalse("说明行不放 emoji：${lines[i]}", lines[i].startsWith("🟩") || lines[i].startsWith("🟥"))
@@ -300,7 +302,7 @@ class TrafficUtilsTest {
         val bad = RouteTraffic(route = route("b", "成功大道"), error = "获取失败")
         val c = TrafficUtils.buildNotificationContent(0, listOf(ok, bad), "08:05")
         assertEquals("上班 海翔大道 27分", c.title)
-        assertEquals("顺畅  🟩🟩🟩🟩🟩🟩", c.contentText)
+        assertEquals("顺畅  🟩🟩🟩🟩🟩", c.contentText)
         val expected = """
             海翔大道 27分 顺畅
             🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
@@ -350,19 +352,19 @@ class TrafficUtilsTest {
     }
 
     @Test
-    fun buildNotificationContent_collapsedBand_atEnd_sixCells() {
+    fun buildNotificationContent_collapsedBand_atEnd_fiveCells() {
         val c = TrafficUtils.buildNotificationContent(0, listOf(specChengGong()), "08:05")
-        assertEquals("折叠态色带 6 格", 6, TrafficUtils.NOTIF_BAND_CELLS_COLLAPSED)
+        assertEquals("折叠态色带 5 格", 5, TrafficUtils.NOTIF_BAND_CELLS_COLLAPSED)
         assertEquals("展开态仍是 14 格", 14, TrafficUtils.NOTIF_BAND_CELLS)
         // 结论在前、色带在行尾：被截时先丢带子尾段，不会丢掉「拥堵」这个结论
         val head = "拥堵 · 堵5.1公里"
         assertTrue("contentText 必须以状态词开头", c.contentText.startsWith("拥堵"))
-        assertTrue("色带必须在行尾", c.contentText.endsWith("🟥🟥"))
+        assertTrue("色带必须在行尾", c.contentText.endsWith("🟥"))
         // 文字与色带之间是**两个半角空格**（emoji 自带左右留白不均匀，一个空格会粘在一起）
         assertTrue("文字与色带之间必须两个半角空格", c.contentText.startsWith("$head  🟨"))
         assertFalse("行尾不得留空格", c.contentText.endsWith(" "))
-        // 色带格数按视觉定；displayWidth 对它算 12.0 是假象（这里只核对格数，不用它做预算）
-        assertEquals(6, cells(c.contentText.substring(head.length + 2)))
+        // 色带格数按视觉定；displayWidth 对它算 10.0 是假象（这里只核对格数，不用它做预算）
+        assertEquals(5, cells(c.contentText.substring(head.length + 2)))
     }
 
     @Test
@@ -440,8 +442,10 @@ class TrafficUtilsTest {
     }
 
     @Test
-    fun buildNotificationContent_rowLine_dropsWorstRoadWhenTooWide() {
-        // 26 字里塞省略号既费字又读不出信息 -> 超宽时「最堵{路名}」整段不给，不做 … 截断
+    fun buildNotificationContent_rowLine_neverCarriesWorstRoad() {
+        // 展开态多路线行**永远不给**「最堵{路名}」：实测单行容量 19.5 字，而
+        // 「{名} {n}分 {状态} 堵{公里}」+「 最堵{路名}」对真实路名必定超宽（见 notifRowLine KDoc）。
+        // 最坏情形：8 字路线名 + 严重拥堵 + 12.5 公里 —— 光这一行就 20.5 字，放不下半句路名。
         val wide = rt(
             "a", "一二三四五六七八", 2280, "严重拥堵", 21000, 12500,
             listOf(CongestedRoad("演武大桥", 6000))
@@ -449,31 +453,24 @@ class TrafficUtilsTest {
         val c = TrafficUtils.buildNotificationContent(0, listOf(specHaiXiang(), wide), "08:05")
         val rowLine = c.bigText.split("\n")[2]
         assertEquals("一二三四五六七八 38分 严重拥堵 堵12.5公里", rowLine)
-        assertFalse("超宽时不许截成 …", rowLine.contains("…"))
-        assertFalse("超宽时整段不给路名", rowLine.contains("最堵"))
-        assertTrue(
-            "这一行必须仍在一行内（实际 ${TrafficUtils.displayWidth(rowLine)}）",
-            TrafficUtils.displayWidth(rowLine) <= 26.0
-        )
-        // 放得下时照给：环岛干道那行 23.0 <= 26，路名保住
+        assertFalse("多路线行不给路名", rowLine.contains("最堵"))
+        assertFalse("不许截成 …", rowLine.contains("…"))
+        // 真实路名下的常见行（环岛干道 16.5 字）同样不含路名，且稳定落在一行内
         val s4 = TrafficUtils.buildNotificationContent(
             0, listOf(specHaiXiang(), specChengGong(), specHuanDao()), "08:05"
         )
-        assertEquals("环岛干道 38分 严重拥堵 堵12.5公里 最堵演武大桥", s4.bigText.split("\n")[4])
+        assertEquals("环岛干道 38分 严重拥堵 堵12.5公里", s4.bigText.split("\n")[4])
+        assertFalse("多路线行一律不给路名", s4.bigText.contains("最堵"))
     }
 
     @Test
     fun buildNotificationContent_rowLine_widthInvariant() {
-        // §7.3 不变量：对样例集合，展开态每条说明行都 <= 26（纯文字行，displayWidth 量得准）
+        // §7.3 不变量：展开态每条说明行都要落在一行内。
+        // 实测单行容量 19.5 字，19.0 是安全线（纯文字行，displayWidth 量得准）。
+        // 规格 §3.0 的样例（4 字路名）最宽是「环岛干道 38分 严重拥堵 堵12.5公里」= 16.5。
         val samples = listOf(
             listOf(specHaiXiang(), specChengGong(), specHuanDao()),
-            listOf(
-                rt(
-                    "a", "沪昆高速上海段", 2280, "严重拥堵", 21000, 12500,
-                    listOf(CongestedRoad("沪昆高速上海段北侧辅道", 12500))
-                ),
-                rt("b", "海翔大道", 1620, "畅通", 19300, 0)
-            ),
+            listOf(specChengGong(), specHuanDao(), specHaiXiang()),
             listOf(
                 rt(
                     "a", "银河SOHO线", 1320, "拥堵", 22000, 3200,
@@ -490,19 +487,39 @@ class TrafficUtilsTest {
                 if (cells(line) == TrafficUtils.NOTIF_BAND_CELLS) continue
                 assertTrue(
                     "说明行超预算（${TrafficUtils.displayWidth(line)}）：$line",
-                    TrafficUtils.displayWidth(line) <= 26.0
+                    TrafficUtils.displayWidth(line) <= 19.0
                 )
             }
         }
     }
 
     @Test
+    fun buildNotificationContent_rowLine_longName_stillWraps_knownResidual() {
+        // **已知残留**：路线名 ≥7 字时多路线行仍会折成 2 行 —— 这是名字长度决定的，不是路名造成的。
+        //   6 字名 + 严重拥堵 + 12.5 公里 = 18.5（单行）
+        //   7 字名 = 19.5（压着 19.5 的容量边界，实测口径下按「可能折行」算）
+        //   8 字名 = 20.5、10 字名（规格 §5 上限）= 22.5（必折）
+        // 这一版不处理：行内没有可再砍的字段（耗时是横向对比的依据，状态词是结论），
+        // 而被去掉的「最堵{路名}」正是此前把 4 字名的正常行也推到 19.0+ 折行的那半句。
+        val eight = rt(
+            "a", "一二三四五六七八", 2280, "严重拥堵", 21000, 12500,
+            listOf(CongestedRoad("沪昆高速上海段北侧辅道", 12500))
+        )
+        val lines = TrafficUtils.buildNotificationContent(0, listOf(specHaiXiang(), eight), "08:05")
+            .bigText.split("\n")
+        assertEquals("一二三四五六七八 38分 严重拥堵 堵12.5公里", lines[2])
+        assertEquals(20.5, TrafficUtils.displayWidth(lines[2]), 0.001)
+        assertFalse("即便名字很长也不给路名", lines[2].contains("最堵"))
+    }
+
+    @Test
     fun buildNotificationContent_degraded_keepsRowContent() {
-        // 降级不删任何内容：展开态的说明行照常给路名
+        // 降级不删任何内容：展开态的说明行照常给名字、耗时、状态、堵多少（只是没有路名）
         val jam = specChengGong().copy(degraded = true)
         val c = TrafficUtils.buildNotificationContent(0, listOf(specHaiXiang(), jam), "08:05")
-        assertTrue("降级时展开态仍带路名", c.bigText.contains("最堵仙岳路"))
-        assertEquals("降级不动折叠态", "顺畅  🟩🟩🟩🟩🟩🟩", c.contentText)
+        assertTrue("降级时说明行仍要自报名字和耗时", c.bigText.contains("成功大道 31分 拥堵 堵5.1公里"))
+        assertFalse("多路线行不给路名（与降级无关）", c.bigText.contains("最堵"))
+        assertEquals("降级不动折叠态", "顺畅  🟩🟩🟩🟩🟩", c.contentText)
     }
 
     @Test
@@ -529,7 +546,7 @@ class TrafficUtilsTest {
         val lines = c.bigText.split("\n")
         assertEquals(4, lines.size)
         assertEquals("上班走环线 46分 缓行", lines[0])
-        assertEquals("上班走五环 60分 严重拥堵 堵12.5公里 最堵北五环", lines[2])
+        assertEquals("上班走五环 60分 严重拥堵 堵12.5公里", lines[2])
     }
 
     @Test
