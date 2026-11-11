@@ -16,6 +16,11 @@ class AlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val direction = intent.getIntExtra("direction", DIR_WORK)
+        // 这次本该响的时刻，排闹钟时随 PendingIntent 带过来的（见 ScheduleUtils.EXTRA_SCHEDULED_AT）。
+        // 老版本排下的闹钟没有这个 extra，读到 0L，后面会自动退回「从现在就往后算」。
+        // 不能在这里直接拿 System.currentTimeMillis() 顶替：某些 ROM 会提前触发，
+        // 拿"被叫醒的时刻"当基准就会把下一次排成"20 秒后再响一次"。
+        val firedAtMs = intent.getLongExtra(ScheduleUtils.EXTRA_SCHEDULED_AT, 0L)
 
         // 必须 goAsync()：本次广播要发网络请求、耗时数秒。
         // 若直接 return，系统认为广播已处理完，App 在后台又没有活跃组件，会立刻进入
@@ -28,7 +33,7 @@ class AlarmReceiver : BroadcastReceiver() {
         // 具体处理放在 handleAlarm 里：那边要用「提前 return」退出 0 条路线这条分支，
         // 放在普通函数里最稳 —— 这里的 runnable 是 SAM 转换的 lambda，往里写带标签的
         // return 能不能编译过，本机没 Gradle 验不了，不值得拿线上闹钟赌。
-        Thread { handleAlarm(context, direction, pending) }.start()
+        Thread { handleAlarm(context, direction, firedAtMs, pending) }.start()
     }
 
     /**
@@ -45,6 +50,7 @@ class AlarmReceiver : BroadcastReceiver() {
     private fun handleAlarm(
         context: Context,
         direction: Int,
+        firedAtMs: Long,
         pending: BroadcastReceiver.PendingResult
     ) {
         try {
@@ -64,8 +70,8 @@ class AlarmReceiver : BroadcastReceiver() {
                     }
                 }
                 // 提前退出：下面「取路况 + 发通知」那段不再执行。
-                // 这个 return 不会跳过外层 finally —— ScheduleUtils.reschedule 照常把明天的
-                // 闹钟排上。千万别顺手改成「0 条就不排闹钟」：漏排一次闹钟，用户以后添加了
+                // 这个 return 不会跳过外层 finally —— ScheduleUtils.rescheduleAfterFire 照常把
+                // 下一次的闹钟排上。千万别顺手改成「0 条就不排闹钟」：漏排一次闹钟，用户以后添加了
                 // 路线也永远不会再响，而且没有任何报错；比起每天空跑一次本地广播（几乎不耗电、
                 // 不发通知、用户完全感知不到），那个代价大得多，且发现不了。
                 return
@@ -87,8 +93,14 @@ class AlarmReceiver : BroadcastReceiver() {
         } finally {
             // 排好下一次（AlarmManager 的闹钟不跨天，需要每天续上）。
             // 放在 finally 里：即使本次取数失败、或者上面因为 0 条路线提前 return 了，
-            // 也必须把明天的闹钟排上，否则一次异常会让此后所有天的提醒都消失。
-            ScheduleUtils.reschedule(context, direction)
+            // 也必须把下一次的闹钟排上，否则一次异常会让此后所有天的提醒都消失。
+            //
+            // 按「这次本该响的时刻」（firedAtMs）往后推，而不是按"现在"：
+            // 某些厂商 ROM 会提前触发闹钟（实测 23:25 的闹钟 23:24:39.5 就响了）。若从
+            // "现在"算，"今天 23:25"还在未来 → 不加一天 → 20 秒后再响一次，同一天响两次、
+            // 反复重触发，真正的下一次永远排不出去。firedAtMs 是排闹钟时写进去的那个时刻，
+            // 与"什么时候被叫醒"无关。
+            ScheduleUtils.rescheduleAfterFire(context, direction, firedAtMs)
         }
     }
 

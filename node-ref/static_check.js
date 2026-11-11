@@ -1215,11 +1215,13 @@ function rhsExpression(src, at) {
       if (!/notifyDirection/.test(body)) {
         problems.push('AlarmReceiver.kt: 找不到 notifyDirection 调用（有路线时也不推通知了？）');
       }
-      // reschedule 必须在 finally 里，这不是洁癖：上面那条提前 return 只有在 finally 里
+      // 重排必须在 finally 里，这不是洁癖：上面那条提前 return 只有在 finally 里
       // 排闹钟时才安全；一旦挪到 try 末尾，0 条路线的用户可以永久收不到任何提醒，
       // 而且这种缺失完全静默（用户只会以为「今天就是没推」，不会去查）。
-      if (!/finally\s*\{[^}]*ScheduleUtils\.reschedule\(/.test(body)) {
-        problems.push('AlarmReceiver.kt: ScheduleUtils.reschedule 不在 finally 里（0 条路线提前 return 会把下一次闹钟一起跳过，此后永久静默）');
+      // 调的是 rescheduleAfterFire（按「这次本该响的时刻」往后推），不是 reschedule
+      // （从"现在"重算）—— 后者在提前触发的 ROM 上会让同一天响两次。
+      if (!/finally\s*\{[^}]*ScheduleUtils\.rescheduleAfterFire\(/.test(body)) {
+        problems.push('AlarmReceiver.kt: ScheduleUtils.rescheduleAfterFire 不在 finally 里（0 条路线提前 return 会把下一次闹钟一起跳过，此后永久静默）');
       }
     }
   }
@@ -1535,19 +1537,21 @@ function rhsExpression(src, at) {
       }
     }
 
-    const slotBody = fnBody(src, 'private fun scheduleSlot(');
+    // 真正碰 AlarmManager 的代码在 scheduleSlotAt 里（scheduleSlot 现在只是「钟点 + 偏移 →
+    // 时刻」的薄封装）。这几条检查必须跟着挪过去，否则查的是一个已经没有排程代码的空壳。
+    const slotBody = fnBody(src, 'private fun scheduleSlotAt(');
     if (!slotBody) {
-      problems.push('ScheduleUtils.kt: 未找到 scheduleSlot 函数体（主/备用两个槽位应复用同一套排程逻辑）');
+      problems.push('ScheduleUtils.kt: 未找到 scheduleSlotAt 函数体（主/备用两个槽位应复用同一套排程逻辑）');
     } else {
       // 两个槽位必须走同一套 canExact 判断：精准 / 降级两条分支都要在
       if (!slotBody.includes('canExact')) {
-        problems.push('ScheduleUtils.kt: scheduleSlot 没有 canExact 判断');
+        problems.push('ScheduleUtils.kt: scheduleSlotAt 没有 canExact 判断');
       }
       if (!slotBody.includes('setExactAndAllowWhileIdle(')) {
-        problems.push('ScheduleUtils.kt: scheduleSlot 里没有 setExactAndAllowWhileIdle（有精准权限时应走精准闹钟）');
+        problems.push('ScheduleUtils.kt: scheduleSlotAt 里没有 setExactAndAllowWhileIdle（有精准权限时应走精准闹钟）');
       }
       if (!slotBody.includes('setAndAllowWhileIdle(')) {
-        problems.push('ScheduleUtils.kt: scheduleSlot 里没有 setAndAllowWhileIdle 降级分支（没有精准权限时会排不上闹钟）');
+        problems.push('ScheduleUtils.kt: scheduleSlotAt 里没有 setAndAllowWhileIdle 降级分支（没有精准权限时会排不上闹钟）');
       }
       // 日志前缀是取证接口：外部脚本靠 "scheduled dir=… at h:m exact=…" 判断排程是否发生。
       // 前半段格式一个字都不许动，只允许在后面追加（现在是 slot=main / slot=spare）。
@@ -1560,6 +1564,19 @@ function rhsExpression(src, at) {
       if (!/exact=\$canExact\s+slot=/.test(slotBody)) {
         problems.push('ScheduleUtils.kt: schedule 日志里没有追加槽位标记（形如 "... exact=$canExact slot=…"），线上分不清排的是主槽位还是备用槽位');
       }
+      // scheduleSlotAt 的职责只有「把传进来的时刻放进去」。它一旦自己从"现在"重算，
+      // 闹钟随身带来的应响时刻就白带了 —— 提前触发的 ROM 又会让同一天响两次。
+      if (/System\.currentTimeMillis\s*\(/.test(slotBody)) {
+        problems.push('ScheduleUtils.kt: scheduleSlotAt 里出现 System.currentTimeMillis()（它只该把给定时刻放进系统闹钟；从"现在"重算会让早触发的 ROM 同一天响两次）');
+      }
+    }
+    // scheduleSlot 必须仍然是薄封装：从「钟点 + 偏移」算出时刻，再交给 scheduleSlotAt。
+    // 少这一步，schedule() 排出来的就不是按偏移算好的时刻了。
+    const slotWrapBody = fnBody(src, 'private fun scheduleSlot(');
+    if (!slotWrapBody) {
+      problems.push('ScheduleUtils.kt: 未找到 scheduleSlot 函数体（schedule() 靠它把两个槽位排出去）');
+    } else if (!/scheduleSlotAt\s*\(\s*am\s*,\s*ctx\s*,\s*direction\s*,\s*reqCode\s*,\s*nextTrigger\s*\(\s*hour\s*,\s*minute\s*,\s*plusDays\s*\)\s*,/.test(slotWrapBody)) {
+      problems.push('ScheduleUtils.kt: scheduleSlot 没有把 nextTrigger(hour, minute, plusDays) 的结果交给 scheduleSlotAt（排程路径断了，或者又绕回从"现在"重算）');
     }
     // 「槽位标签存在且互不相同」已经在 A2 里按实参位置校验过了（main ↔ plusDays 0、
     // spare ↔ plusDays 1），这里不再单独搜字符串 —— 按位置绑定比搜存在性严格得多。
@@ -1634,6 +1651,144 @@ function rhsExpression(src, at) {
           }
         }
       }
+    }
+  }
+}
+
+// ===========================================================================
+// 闹钟「按应响时刻续排」守卫（早触发不许同一天响两次 / 晚触发不许连发）
+// ===========================================================================
+// 背景（这是本次要堵的洞）：某些厂商 ROM 会**提前**触发闹钟（真机实测：23:25 的闹钟在
+// 23:24:39.5 就响了）。老实现响完之后用 nextTrigger(hour, minute) 从"现在"算下一次：
+// 那一刻「今天 23:25」还在未来 → 不加一天 → 主槽位被排成 20 秒后再响一次，同一天触发两次；
+// 每次都提前触发的话会反复重触发，真正的下一次永远排不出去，备用槽位被永久压在"明天"，
+// 冗余一并失效。反方向也坏：关机 / 深度休眠几天后才响时，只加一天会落在一个过去的时刻，
+// AlarmManager 立刻再触发 → 连发。
+//
+// 修法：把「这次本该响的时刻」随 PendingIntent 一起带过去，响完按它往后推，而不是按"现在"。
+// 这类改动的危险之处在于它**完全没有可见故障**：编译能过、现有断言全绿、运行也不崩，
+// 区别只是「一天响一次」还是「一天响两次」，用户根本不知道该报什么。所以拿守卫钉住：
+//   A. 应响时刻真的被带上了（常量 + pendingIntent 的 extra + 形参）；
+//   B. scheduleSlotAt 只放「给定时刻」，不许出现 System.currentTimeMillis()（在上一段查）；
+//   C. nextAfterFire 有补推循环（晚几天才响时不会排一个过去的时刻）；
+//   D. rescheduleAfterFire 按 firedAtMs 推，且在"用户改过时间"时退回从现在就重算；
+//   E. AlarmReceiver 读 extra、把它一路传到 finally 里的 rescheduleAfterFire。
+{
+  const f = ktFiles.find((p) => path.basename(p) === 'ScheduleUtils.kt');
+  if (!f) {
+    problems.push('未找到 ScheduleUtils.kt');
+  } else {
+    const src = stripKotlinComments(fs.readFileSync(f, 'utf8'));
+
+    // ---- A. 应响时刻必须随闹钟带过去 ----
+    if (!/const\s+val\s+EXTRA_SCHEDULED_AT\s*=\s*"scheduled_at"/.test(src)) {
+      problems.push('ScheduleUtils.kt: 缺少 const val EXTRA_SCHEDULED_AT = "scheduled_at"（闹钟不带应响时刻，响完只能从"现在"重算，提前触发的 ROM 会让同一天响两次）');
+    }
+    const piSigOk = /private\s+fun\s+pendingIntent\s*\(\s*ctx:\s*Context\s*,\s*direction:\s*Int\s*,\s*reqCode:\s*Int\s*,\s*triggerAt:\s*Long\s*\)/.test(src);
+    if (!piSigOk) {
+      problems.push('ScheduleUtils.kt: pendingIntent 签名必须是 (ctx, direction, reqCode, triggerAt: Long)（少了 triggerAt 就没法把应响时刻写进 extra）');
+    }
+    const piBody = fnBody(src, 'private fun pendingIntent(');
+    if (!piBody) {
+      problems.push('ScheduleUtils.kt: 未找到 pendingIntent 函数体');
+    } else if (!/putExtra\s*\(\s*EXTRA_SCHEDULED_AT\s*,/.test(piBody)) {
+      problems.push('ScheduleUtils.kt: pendingIntent 没有 putExtra(EXTRA_SCHEDULED_AT, …)（应响时刻没带上，AlarmReceiver 只能读到 0L，又退回从"现在"重算）');
+    }
+
+    // ---- C. nextAfterFire：签名（含 internal 与可注入的 nowMs）+ 补推循环 ----
+    if (!/internal\s+fun\s+nextAfterFire\s*\(\s*firedAtMs:\s*Long\s*,\s*plusDays:\s*Int\s*,\s*nowMs:\s*Long\s*=\s*System\.currentTimeMillis\(\)\s*\)/.test(src)) {
+      problems.push('ScheduleUtils.kt: nextAfterFire 必须是 internal fun (firedAtMs: Long, plusDays: Int, nowMs: Long = System.currentTimeMillis())（签名对不上，单测就注入不了 now，补推逻辑等于没测）');
+    }
+    const nafBody = fnBody(src, 'internal fun nextAfterFire(');
+    if (!nafBody) {
+      problems.push('ScheduleUtils.kt: 未找到 nextAfterFire 函数体（缺了它，响完只能从"现在"重算 → 提前触发会一天响两次）');
+    } else {
+      if (!/add\s*\(\s*Calendar\.DAY_OF_MONTH\s*,/.test(nafBody)) {
+        problems.push('ScheduleUtils.kt: nextAfterFire 没有 add(Calendar.DAY_OF_MONTH, …)（按毫秒数硬加，夏令时切换日会偏一小时）');
+      }
+      // 补推循环：只加一天可能仍落在过去 → AlarmManager 立刻再触发 → 连发
+      const whileOnNow = /while\s*\([^)]*<=\s*nowMs/.test(nafBody);
+      const whileAddsDay = /while\s*\([\s\S]{0,200}?\)\s*\{[\s\S]{0,160}?add\s*\(\s*Calendar\.DAY_OF_MONTH\s*,\s*1\s*\)/.test(nafBody);
+      if (!whileOnNow || !whileAddsDay) {
+        problems.push('ScheduleUtils.kt: nextAfterFire 没有「一直加天直到晚于 nowMs」的补推循环（关机几天后才响时会排一个已经过去的时刻，AlarmManager 立刻再触发 → 连发好几条）');
+      }
+      // 循环得有上限，否则 now 给到很远的未来会转很久
+      if (!/<=\s*nowMs\s*&&[^\n]*guard\s*</.test(nafBody)) {
+        problems.push('ScheduleUtils.kt: nextAfterFire 的补推循环没有次数上限（万一 now 给到很远的未来，循环会一直转下去）');
+      }
+    }
+
+    // ---- D. rescheduleAfterFire：按 firedAtMs 推，改过时间则退回从现在就重算 ----
+    if (!/fun\s+rescheduleAfterFire\s*\(\s*ctx:\s*Context\s*,\s*direction:\s*Int\s*,\s*firedAtMs:\s*Long\s*\)/.test(src)) {
+      problems.push('ScheduleUtils.kt: 未找到 fun rescheduleAfterFire(ctx: Context, direction: Int, firedAtMs: Long)（响完之后没有"按应响时刻续排"的入口）');
+    }
+    const rafBody = fnBody(src, 'fun rescheduleAfterFire(');
+    if (!rafBody) {
+      problems.push('ScheduleUtils.kt: 未找到 rescheduleAfterFire 函数体');
+    } else {
+      if (!/nextAfterFire\s*\(\s*firedAtMs\b/.test(rafBody)) {
+        problems.push('ScheduleUtils.kt: rescheduleAfterFire 没有拿 firedAtMs 调 nextAfterFire（从"现在"重算 = 提前触发时同一天会响两次，这次修复就白做了）');
+      }
+      // 用户在这中间改了提醒时间（23:25 → 07:30）时必须从现在就重算，
+      // 否则下一次会被排到"明天 07:30"，把今天 07:30 白丢一天。
+      if (!/HOUR_OF_DAY/.test(rafBody) || !/Calendar\.MINUTE/.test(rafBody) || !/nextTrigger\s*\(/.test(rafBody)) {
+        problems.push('ScheduleUtils.kt: rescheduleAfterFire 没有「先比一下应响时刻的钟点、不一致就从现在重算」那条分支（用户改了提醒时间后，下一次会被排到明天，白丢一天）');
+      }
+      if (!/canScheduleExactAlarms\s*\(/.test(rafBody)) {
+        problems.push('ScheduleUtils.kt: rescheduleAfterFire 没有 canExact 判断（响完这一次之后，降级/精准闹钟就不一致了）');
+      }
+      // 两个槽位都得排上，而且标签不能撞车 —— 按 scheduleSlotAt 的实参位置看，
+      // 下标 4 = trigger、6 = slot 标签（形参顺序：am, ctx, direction, reqCode, trigger, canExact, slot）。
+      const slotAtCalls = [];
+      const slotAtRe = /scheduleSlotAt\s*\(/g;
+      let sm;
+      while ((sm = slotAtRe.exec(rafBody))) {
+        const openIdx = sm.index + sm[0].length - 1;
+        const inner = callArgText(rafBody, openIdx);
+        if (inner === null) break;
+        slotAtCalls.push(splitTopLevelArgs(inner));
+      }
+      if (slotAtCalls.length !== 2) {
+        problems.push(`ScheduleUtils.kt: rescheduleAfterFire 里只排了 ${slotAtCalls.length} 个槽位（应为 2：主槽位 + 备用槽位）（少排一个，冗余兜底就没了）`);
+      } else {
+        const labels = [];
+        slotAtCalls.forEach((args, i) => {
+          const which = `rescheduleAfterFire 里第 ${i + 1} 个 scheduleSlotAt 调用`;
+          if (args.length !== 7) {
+            problems.push(`ScheduleUtils.kt: ${which}的实参个数不对，实有 ${args.length} 个、应为 7 个（am, ctx, direction, reqCode, trigger, canExact, slot）`);
+            return;
+          }
+          if (/^-?\d+$/.test(args[4])) {
+            problems.push(`ScheduleUtils.kt: ${which}的 trigger 实参是写死的数字 ${args[4]}（闹钟会永远指向那一刻，之后再也不往前走）`);
+          }
+          const label = /^"([^"]*)"$/.exec(args[6]);
+          labels.push(label ? label[1] : args[6]);
+        });
+        const uniq = [...new Set(labels)].sort();
+        if (uniq.length !== 2 || uniq[0] !== 'main' || uniq[1] !== 'spare') {
+          problems.push(`ScheduleUtils.kt: rescheduleAfterFire 两个槽位的标签是 ${labels.join(' / ')}，应恰好是 main / spare 各一个（标签撞车就分不清响的是主槽位还是兜底）`);
+        }
+      }
+    }
+  }
+
+  // ---- E. AlarmReceiver 侧：读 extra → 传参 → finally 里按它续排 ----
+  const af = ktFiles.find((p) => path.basename(p) === 'AlarmReceiver.kt');
+  if (!af) {
+    problems.push('未找到 AlarmReceiver.kt');
+  } else {
+    const asrc = stripKotlinComments(fs.readFileSync(af, 'utf8'));
+    const recvBody = fnBody(asrc, 'override fun onReceive(');
+    if (!recvBody) {
+      problems.push('AlarmReceiver.kt: 未找到 onReceive 函数体');
+    } else if (!/getLongExtra\s*\(\s*ScheduleUtils\.EXTRA_SCHEDULED_AT\s*,/.test(recvBody)) {
+      problems.push('AlarmReceiver.kt: onReceive 没有 getLongExtra(ScheduleUtils.EXTRA_SCHEDULED_AT, …)（读不到应响时刻，响完只能从"现在"重算 → 提前触发会一天响两次）');
+    }
+    if (!/private\s+fun\s+handleAlarm\s*\([\s\S]{0,240}?firedAtMs\s*:\s*Long/.test(asrc)) {
+      problems.push('AlarmReceiver.kt: handleAlarm 没有 firedAtMs: Long 形参（应响时刻传不进后续处理，等于白读）');
+    }
+    if (!/finally\s*\{[^}]*ScheduleUtils\.rescheduleAfterFire\(\s*context\s*,\s*direction\s*,\s*firedAtMs\s*\)/.test(asrc)) {
+      problems.push('AlarmReceiver.kt: finally 里不是 ScheduleUtils.rescheduleAfterFire(context, direction, firedAtMs)（改回 reschedule 就是按"现在"重算，提前触发的 ROM 会一天响两次）');
     }
   }
 }
