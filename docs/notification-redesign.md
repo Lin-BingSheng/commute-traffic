@@ -40,7 +40,7 @@
 
 | | 折叠态（锁屏默认看到的那一行正文 + 标题） | 展开态（下拉/点开大图） |
 |---|---|---|
-| 空间 | 标题 1 行（最大字）＋正文 1 行（约 17 字就会被截断） | 约 6～8 行（每条路线 2 行，3 条 = 6 行 + 标题 = 7 行，压得住预算） |
+| 空间 | 标题 1 行（最大字）＋正文 1 行（控件宽 660px，约 15 字就会被截断） | 约 6～8 行（每条路线 2 行，3 条 = 6 行 + 标题 = 7 行，压得住预算） |
 | 放什么 | **结论**：方向 + 走哪条 + 耗时 + 状态 + 色带 | 每条路线 2 行：一行文字（名字/耗时/状态/堵多少）+ 一行 14 格色带；拥堵路段全部米数进 App 详情页 |
 | 不放什么 | 拥堵路段名、距离、第二个备选（除方案 C） | —— |
 
@@ -190,7 +190,7 @@
 | 最堵路段名（只一条） | 展开态文字行（折叠态放不下，让给色带） | ✅ 已落地（`worstCongestedRoad()` 取 `meters` 最大者；` · 最堵{路名}`） |
 | 降级标记 `⚠️` | 标题前缀 | ✅ 已落地（标题前缀 `⚠️` + 展开末行提示） |
 | 拥堵路段名 + 米数 | App 详情页明细区 | ✅ 已落地（`congestedRoads: List<CongestedRoad>`，同名路段的米数已累加） |
-| 全程路况色带 | 折叠态正文行尾（5 格）/ 展开态每条路线独占一行（14 格）/ App 详情页（连续色带，不分格） | ✅ 已落地（通知：`bandCells` + `bandEmoji`；详情页：`widget/BandView` 按原始 tmc 分段绘制） |
+| 全程路况色带 | 折叠态正文行尾（4 格）/ 展开态每条路线独占一行（14 格）/ App 详情页（连续色带，不分格） | ✅ 已落地（通知：`bandCells` + `bandEmoji`；详情页：`widget/BandView` 按原始 tmc 分段绘制） |
 
 ---
 
@@ -200,7 +200,7 @@
 2. **文字行不复述 title。** 只有 1 条路线时讲堵点（`{状态} · 堵{km} · 最堵{路名}`，全通畅时 `全程没有堵点`）；
    有 2 条以上时自报身份（`{名} {n}分 {状态}[ 堵{km}]`）—— 对比表里每一行都得说自己是谁，否则读者对不上。
 3. **展开态文字行不放状态圆点**：颜色由紧挨着的色带表达，宽度留给路线名和数字。
-4. **折叠态讲「多难受」**：`{状态}[ · 堵{km}]` + 行尾 5 格色带；不复述标题里的路线名与耗时，也不再写总里程。
+4. **折叠态讲「多难受」**：`{状态}[ · 堵{km}]` + 行尾 4 格色带；不复述标题里的路线名与耗时，也不再写总里程。
 5. **不再有「推荐」标识**：按耗时排序后第一条就是最快的，排序本身即推荐，几条路线格式完全统一。
 6. **色带格子之间不加空格**（连在一起才像一条带子），左端 = 出发地、右端 = 目的地。
 7. **两套宽度口径不混用**：文字行用 `displayWidth()` 卡，色带按视觉格数定（详见 copy spec §2.0）。
@@ -211,7 +211,7 @@
 
 - 文案由 `TrafficUtils.buildNotificationContent(direction, results, timeLabel): NotificationContent` 生成（返回四槽位 data class：`title` / `subText` / `contentText` / `bigText`）。它有 **node-ref 镜像**，改文案要同步 `node-ref/index.js` 里同一串函数：入口 `buildNotificationContent`；拼装链 `statusLine` / `statusShort` / `notifSingleLine` / `notifRowLine` / `bandLine`；以及它们依赖的 `sortByDuration` / `pickRecommended` / `bandCells` / `bandEmoji` / `formatMeters` / `worstCongestedRoad` / `displayWidth`。常量 `NOTIF_BAND_CELLS` / `NOTIF_BAND_CELLS_COLLAPSED` / `MAX_NOTIFICATION_ROUTES` 两侧同值。`bandColorRes` / `colorRes` 服务于详情页与地图染色，不在通知链上。还要同步 `node-ref/contract.md` 第 7 / 13 节，以及 `node-ref/test.js` / `qa_ext_check.js` / `verify_iter2.js`，否则一致性测试会挂。
 - **`subText` 恒为空串**：`NotificationHelper` 不调 `setSubText`（字段保留只为四槽位结构不变）。
-- 折叠态正文是锁屏那一行，受约 17 字限制（不是 40）；`BigTextStyle` 展开态**每条路线 2 行、最多 3 条 = 6 行**，
+- 折叠态正文是锁屏那一行，受 660px 控件宽限制（约 15 字，不是 40）；`BigTextStyle` 展开态**每条路线 2 行、最多 3 条 = 6 行**，
   加标题 7 行，落在常见 6～8 行预算里。行数账与宽度预算见 copy spec §2.1。
 - `extraMin` 不进任何文案（`RouteTraffic` 里没有这个字段）；`pickRecommended` 的排序键是 `durationSec` 优先、`worstStatus` 次之，**与 extraMin 无关**；展示层改用 `congestedMeters`。
 - 列表顺序是**用户录入顺序**，展示前一律先过 `sortByDuration()`（通知与详情页同一把尺）。
@@ -247,7 +247,7 @@
 
 ### 色带的实现要点
 
-- 通知栏色带**独占一行**（展开态 14 格；折叠态 5 格，跟在正文行尾）。为什么要独占一行：
+- 通知栏色带**独占一行**（展开态 14 格；折叠态 4 格，跟在正文行尾）。为什么要独占一行：
   把它挤在文字行行尾会让整行超宽折行，而折行会**吃掉色带**；独占一行后，折行的代价从「色带被挤掉」降级为「多占一行」。
 - App 详情页**不分格**：改用 `widget/BandView` 按原始 tmc 分段（100~200 段）等比例绘制连续色带
   —— 详情页是像素画布，没有「一行只能放几个字符」的限制，不使用 `DETAIL_BAND_CELLS` 分格。
