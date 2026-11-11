@@ -351,7 +351,8 @@ Android 字符串资源会 trim 首尾空白（除非整串加双引号），`�
     并在 C14 / C19 / C33 与镜像 `displayWidth()` 交叉核对 —— 期望值不取自被测代码。
   - **色带按格数**定（折叠 6 / 展开 14），**永远不进 `displayWidth()`**。
 - **色带字符不作期望值**：一律 `bandCells(segments, cells).map(bandEmoji).join('')` 现算
-  （规格 §3.0 已声明文档里的色带字符是排版示意）。因此跨文档比对只比**格数**（6 / 14）与文字部分。
+  （规格 §3.0 已把样例 `segments` 的构造式定死，色带因此可复算）。跨文档比对只比**格数**（6 / 14）与文字部分 ——
+  字符真值统一在测试内按同一构造式现算，不抄任何文档里的字符。
 - 断言只依赖被测模块**导出的函数名与签名**（`statusShort` / `notifRowLine` / `notifSingleLine` /
   `bandLine` / `buildNotificationContent`），不依赖函数体实现。
 - 样例数据取规格 §3.0 那一组（方向 = 上班）：
