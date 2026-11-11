@@ -32,12 +32,12 @@
 | `parseAmapV5(jsonTree, route)` | `net/AmapClient.kt: parseAmapV5` | 高德 v5 JSON → RouteTraffic |
 | `pickRecommended(list)` | `util/TrafficUtils.kt: pickRecommended` | 推荐：耗时优先、其次更顺畅 |
 | `sortByDuration(list)` | `util/TrafficUtils.kt: sortByDuration` | 展示排序：耗时升序、`error` 置底、同耗时取更顺畅 |
-| `bandCells(segments, cells)` | `util/TrafficUtils.kt: bandCells` | 路况分段 → 固定格数色带（**仅通知栏** 14 格；详情页已改为 `widget/BandView` 连续色带，不再压格） |
-| `statusLine(rt)` | `util/TrafficUtils.kt: statusLine` | 状态行 `{状态词} · 堵{km} · 最堵{路名}`（通知折叠态正文与详情页折叠态共用） |
+| `bandCells(segments, cells)` | `util/TrafficUtils.kt: bandCells` | 路况分段 → 固定格数色带（**仅通知栏**：折叠态 6 格 / 展开态 14 格，同一函数两个格数；详情页是 `widget/BandView` 连续色带，不压格） |
+| `statusLine(rt)` | `util/TrafficUtils.kt: statusLine` | 状态行 `{状态词} · 堵{km} · 最堵{路名}`（**App 详情页折叠态**与**通知展开态「只有 1 条路线」那行**共用；通知折叠态正文走 `statusShort`，不拼路名） |
 | `bandEmoji(status)` | `util/TrafficUtils.kt: bandEmoji` | 色带单元 → 🟩/🟨/🟥/⬜（单字符） |
 | `bandColorRes(status)` | `util/TrafficUtils.kt: bandColorRes` | 色带单元 → 颜色（Node 返回 hex，与 colors.xml 一致） |
 | `worstCongestedRoad(roads)` | `util/TrafficUtils.kt: worstCongestedRoad` | 最堵的那一段路（按 meters 取最大；空列表 → `null`） |
-| `buildNotificationContent(dir, results, timeLabel, routeLines)` | `util/TrafficUtils.kt: buildNotificationContent` | 生成通知四槽位（title / subText / contentText / bigText）；展开态每条路线 3 行（名 + 最堵路名 / 耗时 + 状态 + 拥堵 / 14 格色带） |
+| `buildNotificationContent(dir, results, timeLabel)` | `util/TrafficUtils.kt: buildNotificationContent` | 生成通知四槽位（title / subText / contentText / bigText）；`bigText` 行格式只看 `shown.size`（含失败路线）—— `== 1` 时一行说明（不写名字与耗时，走 `statusLine` 或「全程没有堵点」），`>= 2` 时每行自报名字与耗时；两种格式都是**每条路线 2 行**（说明行 + 它自己那行 14 格色带），3 条 = 6 行 + title = 7 行。折叠态正文走 `statusShort` + 两个半角空格 + 6 格色带 |
 | `maskKey(key)` | `util/TrafficUtils.kt: maskKey` | Key 掩码：前 4 + 固定 4 个 `*` + 后 4；长度 ≤ 8 全掩码 |
 | `parsePoiSearch(jsonTree)` | `net/AmapClient.kt: parsePoiSearch` | 高德 `v3/place/text` → `PoiItem[]`（丢弃无合法坐标的条目） |
 | `poiSubtitle(poi)` | `net/AmapClient.kt: poiSubtitle` | 下拉第二行：`城市+区 · 类型首段` |
