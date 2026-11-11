@@ -7,6 +7,7 @@ const path = require('path');
 const {
   fnv1a32, mockDriving, parseAmapV5, pickRecommended, buildNotificationContent,
   worstCongestedRoad, formatMeters, shortName, REC_RANK,
+  bandCells, bandEmoji, NOTIF_BAND_CELLS, NOTIF_BAND_CELLS_COLLAPSED,
 } = require('./index');
 
 const DATE = '2025-05-12';
@@ -123,7 +124,8 @@ check('B-8 formatMeters / shortName（边界）', () => {
   assert.strictEqual(shortName(s13), s13.slice(0, 11) + '…');
 });
 
-// B-9) 通知槽位分工：title 讲「哪条、多久」，contentText 讲「多难受、堵在哪」（不重复）
+// B-9) 通知槽位分工（docs/notification-copy-spec.md §2.1）：title 讲「谁 + 多久」，
+//      折叠态讲「多难受」（状态词 + 堵多少 + 色带，**没有**最堵路名），展开态讲「堵在哪」。
 check('B-9 通知槽位分工 + worstCongestedRoad（最大 / 空 / 单条）', () => {
   // 直接读样例：东三环 3000 / 西大望路 6000 -> 最堵西大望路
   const json = JSON.parse(fs.readFileSync(path.join(__dirname, 'sample', 'amap_v5_sample.json'), 'utf8'));
@@ -133,25 +135,43 @@ check('B-9 通知槽位分工 + worstCongestedRoad（最大 / 空 / 单条）', 
   assert.strictEqual(worstCongestedRoad([]), null, '空列表应为 null');
   assert.strictEqual(worstCongestedRoad([{ name: 'X', meters: 1 }]).name, 'X', '单条应返回它自己');
 
+  // 色带真值由 bandCells 按 segments 切格算出（规格 §3.0：不许硬编码）
+  const band6 = bandCells(rt.segments, NOTIF_BAND_CELLS_COLLAPSED).map(bandEmoji).join('');
+  const band14 = bandCells(rt.segments, NOTIF_BAND_CELLS).map(bandEmoji).join('');
+  // emoji 是代理对，格数必须按码点算
+  assert.strictEqual([...band6].length, 6, `折叠态色带应 6 格：${band6}`);
+  assert.strictEqual([...band14].length, 14, `展开态色带应 14 格：${band14}`);
+
   const c = buildNotificationContent(0, [rt], '08:00');
-  assert.ok(c.contentText.includes('堵9公里'), `contentText 应含拥堵里程：${c.contentText}`);
-  assert.ok(c.contentText.includes('最堵西大望路'), `contentText 应含最堵路名：${c.contentText}`);
-  // 折叠态不得再重复 title 里的耗时与路线名
-  assert.ok(!c.contentText.includes('分'), `contentText 不应含耗时：${c.contentText}`);
-  assert.ok(!c.contentText.includes(rt.route.name), `contentText 不应含路线名：${c.contentText}`);
-  // 展开态：3 行（名+最堵 / 耗时+拥堵 / 14 格色带），路线名优先
-  const lines = c.bigText.split('\n');
-  assert.strictEqual(lines.length, 3, `单条路线应为 3 行，实际 ${lines.length}`);
-  assert.ok(/^[🟢🟡🔴⚪] /u.test(c.title), `标题应以状态圆点起头：${c.title}`);
-  assert.ok(c.title.endsWith(` ${rt.route.name} ${rt.durationMin}分`),
-    `标题应为「{emoji} {路线名} {N}分」（路线名优先）：${c.title}`);
+
+  // —— title：{方向} {路线名全名} {n}分，无状态 emoji（规格 §5 / §6）——
+  assert.strictEqual(c.title, `上班 ${rt.route.name} ${rt.durationMin}分`,
+    `标题应为「{方向} {路线名} {N}分」：${c.title}`);
+  assert.ok(!/^[🟢🟡🔴⚪]/u.test(c.title), `标题不应以状态圆点起头（已删 emoji）：${c.title}`);
   assert.ok(!c.title.includes('分 · '), `旧格式「46分 · 路线名」已废弃：${c.title}`);
   assert.strictEqual(c.subText, '', `subText 槽位已停用，应为空串：${c.subText}`);
-  assert.strictEqual(lines[0], `${rt.route.name}  最堵西大望路`, `第 1 行应为名 + 最堵路名：${lines[0]}`);
-  assert.ok(!/^[🟢🟡🔴⚪]/u.test(lines[0]), `第 1 行不应有状态 emoji：${lines[0]}`);
-  assert.ok(lines[1].includes('堵9公里'), `第 2 行应含拥堵里程：${lines[1]}`);
-  assert.ok(!lines[1].includes('最堵'), `第 2 行不应重复「最堵」：${lines[1]}`);
-  assert.strictEqual([...lines[2]].length, 14, `色带应为 14 格：${lines[2]}`);
+
+  // —— contentText：{状态词}[ · 堵{km}] + 两个半角空格 + 6 格色带（行尾）——
+  assert.strictEqual(c.contentText, `严重拥堵 · 堵9公里  ${band6}`,
+    `折叠态正文不符：${JSON.stringify(c.contentText)}`);
+  assert.ok(c.contentText.includes('堵9公里'), `contentText 应含拥堵里程：${c.contentText}`);
+  assert.ok(!c.contentText.includes('最堵'),
+    `折叠态不再显示最堵路名（20 字预算放不下，规格 §6）：${c.contentText}`);
+  assert.ok(!c.contentText.includes('全程'),
+    `折叠态不再显示总里程（用户明确说没用，规格 §6）：${c.contentText}`);
+  assert.ok(!c.contentText.includes('分'), `contentText 不应含耗时：${c.contentText}`);
+  assert.ok(!c.contentText.includes(rt.route.name), `contentText 不应含路线名：${c.contentText}`);
+
+  // —— bigText：只有 1 条路线 -> 不重复名字与耗时，改说「堵在哪」；2 行 ——
+  const lines = c.bigText.split('\n');
+  assert.strictEqual(lines.length, 2, `单条路线应为 2 行（+title = 3），实际 ${lines.length}：${JSON.stringify(c.bigText)}`);
+  assert.strictEqual(lines[0], '严重拥堵 · 堵9公里 · 最堵西大望路',
+    `单条首行应 = statusLine（含「堵在哪」）：${lines[0]}`);
+  assert.ok(!/^[🟢🟡🔴⚪]/u.test(lines[0]), `说明行不应有状态 emoji：${lines[0]}`);
+  assert.ok(!lines[0].includes(rt.route.name), `单条路线时展开态不重复路线名：${lines[0]}`);
+  assert.ok(!lines[0].includes(`${rt.durationMin}分`), `单条路线时展开态不重复耗时：${lines[0]}`);
+  assert.strictEqual(lines[1], band14, `第 2 行应为 14 格色带：${lines[1]}`);
+  assert.strictEqual([...lines[1]].length, 14, `色带应为 14 格：${lines[1]}`);
   console.log(`       contentText='${c.contentText}' / bigText='${JSON.stringify(c.bigText)}'`);
 });
 
