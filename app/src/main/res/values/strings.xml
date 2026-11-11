@@ -159,10 +159,14 @@
 
     <!-- 未配置 Key 时主页的醒目提示（运行时语义，不再提 local.properties / 重装） -->
     <string name="no_key">⚠️ 未配置高德 Key，当前显示的是模拟数据（点「设置 → 高德 Key」填入真实 Key）</string>
-    <!-- 到点提醒送不出去时的主页提示：点这一行直接进系统设置页。
-         两种情况系统都不报错、不崩溃，只是通知永远发不出来 / 会晚很久，所以必须写清后果和动作。 -->
-    <string name="notify_blocked">⚠️ 通知被系统关了（权限或通知渠道没开），到点不会提醒。点这里去开启</string>
-    <string name="notify_exact_alarm_off">⚠️ 没开「闹钟和提醒」，提醒可能晚最多 1 小时。点这里去开启</string>
+    <!-- 到点提醒送不出去时的主页提示。两种情况系统都不报错、不崩溃，只是通知永远发不出来 /
+         会晚很久，所以必须写清后果。
+         注意：这里**不要**再写「点这里去开启」——动作交给右边那个真正的按钮（notify_fix_action）。
+         上一版把动作写在句子里、整行只有一行灰字，用户看完不知道点哪儿。 -->
+    <string name="notify_blocked">通知被系统关了，到点收不到提醒</string>
+    <string name="notify_exact_alarm_off">没开「闹钟和提醒」，提醒可能晚最多 1 小时</string>
+    <!-- 上面两条提示右侧的按钮文字，这个按钮是它们唯一的可见入口 -->
+    <string name="notify_fix_action">去开启</string>
     <!-- 已配置 Key 时主页的低调提示（掩码后的 Key 由代码填入） -->
     <string name="key_status_configured">已配置高德 Key：%1$s</string>
 

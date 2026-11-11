@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 主页「提醒送不出去」提示条的底：浅琥珀圆角块。
+     单独做成 drawable 而不是用 ?attr/selectableItemBackground，是因为后者只有点击涟漪、没有底色，
+     整行看上去就是一行普通文字 —— 用户根本看不出它是个入口。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/notify_warn_bg" />
+    <corners android:radius="8dp" />
+</shape>

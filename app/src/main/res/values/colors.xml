@@ -16,6 +16,13 @@
     <color name="status_heavy_text">#8E0000</color>
     <color name="status_unknown_text">#757575</color>
 
+    <!-- 主页「提醒送不出去」提示条的底色与文字色。
+         底色用很浅的暖琥珀：它要表达「有问题但没崩」，不是报错红，也不能抢走上面路况的注意力。
+         文字用深琥珀 #8A4B00 而不是填充色 #FF9F00 —— 后者压在 #FFF4E0 上对比度只有约 2.2:1。
+         #8A4B00 对 #FFF4E0 约 6.0:1，13sp 正常字重也稳过 4.5:1。 -->
+    <color name="notify_warn_bg">#FFF4E0</color>
+    <color name="notify_warn_text">#8A4B00</color>
+
     <!-- 详情页紧凑列表的条目分隔线（推荐高亮底色 card_recommended 已随「推荐」标识一起删除） -->
     <color name="divider">#E0E0E0</color>
 

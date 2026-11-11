@@ -267,14 +267,22 @@ class MainActivity : AppCompatActivity() {
                 !exactAlarmManager().canScheduleExactAlarms() -> showNotifyStatus(
                 R.string.notify_exact_alarm_off
             ) { openExactAlarmSettings() }
-            else -> binding.tvNotifyStatus.visibility = View.GONE
+            else -> binding.notifyStatusBar.visibility = View.GONE
         }
     }
 
+    /**
+     * 文案和按钮两个热区绑同一个动作。
+     *
+     * 为什么按钮必须是个真按钮：上一版只有一行可点的文字，文案写「点这里去开启」，
+     * 没有任何按钮外观 —— 用户看完字不知道点哪儿，是误触整行才发现能点。
+     * 现在整行仍可点（热区大），但「去开启」这个 TonalButton 是给眼睛看的那个入口。
+     */
     private fun showNotifyStatus(textRes: Int, action: () -> Unit) {
         binding.tvNotifyStatus.setText(textRes)
-        binding.tvNotifyStatus.visibility = View.VISIBLE
-        binding.tvNotifyStatus.setOnClickListener { action() }
+        binding.notifyStatusBar.visibility = View.VISIBLE
+        binding.btnNotifyFix.setOnClickListener { action() }
+        binding.notifyStatusBar.setOnClickListener { action() }
     }
 
     private fun openAppNotificationSettings() {

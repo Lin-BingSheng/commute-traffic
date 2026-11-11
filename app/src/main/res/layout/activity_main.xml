@@ -56,21 +56,57 @@
             android:textSize="13sp"
             android:visibility="gone" />
 
-        <!-- 「到点提醒」还能不能真的送达。为什么要有这一行：
+        <!-- 「到点提醒」还能不能真的送达。为什么要有这一条：
              通知权限被拒 / 通知渠道被关 / 精准闹钟权限被关，三者都不崩、不报错，
              表现完全一样 —— 闹钟照排、Receiver 照跑、notify() 照调，用户就是收不到东西。
              原来只在首次启动弹一次框，用户点「以后再说」之后 App 里就没有回到设置页的入口了。
-             这行只在真有问题时出现，点一下直接进对应的系统设置页，返回时 onResume 会重查并收起。 -->
-        <TextView
-            android:id="@+id/tvNotifyStatus"
+             这行只在真有问题时出现，点一下直接进对应的系统设置页，返回时 onResume 会重查并收起。
+
+             为什么不是「一行可点的文字」：上一版就是那么做的，整行 TextView 挂了
+             selectableItemBackground 和点击事件，文案里写「点这里去开启」。结果用户看完字完全
+             不知道点哪儿，是误触整行才发现原来整行都能点 —— 等于入口不存在。
+             所以现在：左边说明（不可点），右边一个真正的 TonalButton「去开启」（和「看路况」
+             同一种次主操作样式，App 里已经有这个视觉语言）。整行仍是热区，但入口是看得见的。 -->
+        <LinearLayout
+            android:id="@+id/notifyStatusBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="12dp"
-            android:padding="4dp"
-            android:background="?attr/selectableItemBackground"
-            android:textColor="@color/status_jam_text"
-            android:textSize="13sp"
-            android:visibility="gone" />
+            android:background="@drawable/bg_notify_warn"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="6dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvNotifyStatus"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textColor="@color/notify_warn_text"
+                android:textSize="13sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnNotifyFix"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="14dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="6dp"
+                android:text="@string/notify_fix_action"
+                android:textSize="13sp" />
+        </LinearLayout>
+
 
         <!-- 上班 -->
         <LinearLayout
