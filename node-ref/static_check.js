@@ -502,6 +502,103 @@ function fnBody(src, signature) {
   return null;
 }
 
+/**
+ * 取一对括号**内部**的文本：从 src 的 openIdx（该位置必须是左括号）向后扫，
+ * 跳过字符串字面量内部的括号与嵌套的 () / [] / {}，配对到对应的右括号为止。
+ *
+ * 为什么不能拿 fnBody() 干这件事：fnBody 只数花括号、也不跳过字符串，
+ * 用它切实参列表时，`f(a, "x,y")` 或 `f(g(1, 2), b)` 里的逗号/括号都会被数错。
+ * @param {string} src 被扫描的源码（已去注释）
+ * @param {number} openIdx 左括号所在下标
+ * @returns {string|null} 括号内的文本（不含两侧括号）；括号没配对返回 null
+ */
+function callArgText(src, openIdx) {
+  let depth = 0;
+  let quote = '';
+  for (let i = openIdx; i < src.length; i++) {
+    const c = src[i];
+    if (quote) {
+      if (c === '\\') i++;
+      else if (c === quote) quote = '';
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      quote = c;
+    } else if (c === '(' || c === '[' || c === '{') {
+      depth++;
+    } else if (c === ')' || c === ']' || c === '}') {
+      depth--;
+      if (depth === 0) return src.slice(openIdx + 1, i);
+      if (depth < 0) return null;
+    }
+  }
+  return null;
+}
+
+/**
+ * 按**顶层**逗号切分实参列表。
+ * 括号 / 方括号 / 花括号内部、以及字符串字面量内部的逗号都不算分隔符
+ * （`am, ctx, "main,spare", listOf(a, b)` 必须切成 4 段，而不是 6 段）。
+ * @param {string} s 实参列表文本（不含两侧括号）
+ * @returns {string[]} 各实参文本，已去掉首尾空白
+ */
+function splitTopLevelArgs(s) {
+  const out = [];
+  let cur = '';
+  let depth = 0;
+  let quote = '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quote) {
+      cur += c;
+      if (c === '\\' && i + 1 < s.length) {
+        cur += s[i + 1];
+        i++;
+      } else if (c === quote) {
+        quote = '';
+      }
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      quote = c;
+      cur += c;
+    } else if (c === '(' || c === '[' || c === '{') {
+      depth++;
+      cur += c;
+    } else if (c === ')' || c === ']' || c === '}') {
+      depth--;
+      cur += c;
+    } else if (c === ',' && depth === 0) {
+      out.push(cur);
+      cur = '';
+    } else {
+      cur += c;
+    }
+  }
+  out.push(cur);
+  return out.map((a) => a.trim());
+}
+
+/**
+ * 把实参文本解析成一个确定的整数。
+ *   · 纯数字（含负号）直接取值；
+ *   · 标识符（偏移被提成常量的等价写法，如 offsetMain / offsetSpare）
+ *     就到整个 .kt 源码里找 `const val X = 123` 或 `val X = 123`（允许 private 前缀）。
+ * 认不出来返回 null —— 守卫宁可报「读不出」，也不猜一个数接着往下判。
+ * @param {string} src 整个 .kt 源文件内容（已去注释）
+ * @param {string} expr 实参文本
+ * @returns {number|null} 解析出的整数；解析不出返回 null
+ */
+function resolveIntConstant(src, expr) {
+  const e = String(expr == null ? '' : expr).trim();
+  if (/^-?\d+$/.test(e)) return Number(e);
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(e)) return null;
+  const m = new RegExp(
+    `(?:private\\s+)?(?:const\\s+)?val\\s+${e}\\s*(?::\\s*Int\\s*)?=\\s*(-?\\d+)(?![0-9A-Za-z_])`
+  ).exec(src);
+  return m ? Number(m[1]) : null;
+}
+
 {
   const editPath = path.join(RES, 'layout/activity_route_edit.xml');
   const edit = fs.readFileSync(editPath, 'utf8');
@@ -1289,6 +1386,255 @@ function rhsExpression(src, at) {
     problems.push('缺少布局 layout/activity_main.xml');
   } else if (!fs.readFileSync(mainLay, 'utf8').replace(/<!--[\s\S]*?-->/g, '').includes('@+id/tvNotifyStatus')) {
     problems.push('activity_main.xml: 缺少 @+id/tvNotifyStatus（用户看不到「通知被关了」，也没有一键进设置的入口）');
+  }
+}
+
+// ===========================================================================
+// 闹钟续约加固守卫（双份预排 + 系统时间/时区变化重排）
+// ===========================================================================
+// 背景（这是本次要堵的洞）：续约原本只挂在 AlarmReceiver.handleAlarm 的
+// `finally { ScheduleUtils.reschedule() }` 上。主槽位到点那一刻，如果进程被系统杀掉、
+// finally 没跑，下一次的闹钟就没排上，此后再也不会响 —— **而且不报错、不崩溃、
+// lint 一个字都不吭**，唯一表现是「App 从此永久静默」。这类回退没有任何别的防线：
+// 把 scheduleSlot 的第二次调用删掉、把 plusDays 参数去掉、把 BootReceiver 那两个 action 删掉，
+// 全部都能编译通过、现有断言全绿，只是兜底没了。
+//
+// 守卫分三层：
+//   A. 两个方向都存在备用 requestCode（1003 / 1004），且 schedule() 真的排了两个槽位；
+//      两个槽位的 plusDays / reqCode / slot 标签按**实参位置**逐个校验（不靠搜标点，
+//      否则偏移写反、被一行诱饵骗过、把偏移提成常量这三种情况它都判不准）；
+//   B. nextTrigger 带 plusDays 偏移，且 scheduleSlot 两个槽位共用同一套 canExact 判断；
+//   C. BootReceiver 处理 TIME_SET / TIMEZONE_CHANGED，Manifest 也声明了这两个 action。
+// 外加两条硬约束的反向守卫：不许用 setAlarmClock（用户明确不要系统闹钟语义），
+// 以及 schedule 那行日志的前缀必须原样保留（外部脚本靠它取证）。
+{
+  const f = ktFiles.find((p) => path.basename(p) === 'ScheduleUtils.kt');
+  if (!f) {
+    problems.push('未找到 ScheduleUtils.kt');
+  } else {
+    const src = stripKotlinComments(fs.readFileSync(f, 'utf8'));
+
+    // ---- A. 备用 requestCode 必须存在且取值正确 ----
+    // 取值写死：1001/1002 已被主槽位占用，备用槽位若复用同一个数字，
+    // PendingIntent.getBroadcast 会互相覆盖，等于只排了一个闹钟，兜底白做。
+    for (const [name, want] of [['REQ_WORK_SPARE', 1003], ['REQ_HOME_SPARE', 1004]]) {
+      const m = new RegExp(`const\\s+val\\s+${name}\\s*=\\s*(\\d+)`).exec(src);
+      if (!m) {
+        problems.push(`ScheduleUtils.kt: 未找到 ${name}（备用槽位被删掉后，主槽位 finally 没跑就永久静默）`);
+      } else if (Number(m[1]) !== want) {
+        problems.push(`ScheduleUtils.kt: ${name} = ${m[1]}，应为 ${want}（与主槽位 1001/1002 撞号会互相覆盖 PendingIntent）`);
+      }
+    }
+    // 主槽位也必须还在（防「为了加备用把主槽位删了」）
+    for (const [name, want] of [['REQ_WORK', 1001], ['REQ_HOME', 1002]]) {
+      const m = new RegExp(`const\\s+val\\s+${name}\\s*=\\s*(\\d+)`).exec(src);
+      if (!m) problems.push(`ScheduleUtils.kt: 未找到 ${name}（主槽位不见了）`);
+      else if (Number(m[1]) !== want) {
+        problems.push(`ScheduleUtils.kt: ${name} = ${m[1]}，应为 ${want}（改号会让系统里已存的旧闹钟对不上，且可能与备用槽位撞号）`);
+      }
+    }
+
+    // ---- A2. schedule() 真的排了两个槽位，且两个槽位的实参逐个对上 ----
+    const schedBody = fnBody(src, 'fun schedule(');
+    if (!schedBody) {
+      problems.push('ScheduleUtils.kt: 未找到 schedule() 函数体');
+    } else {
+      for (const name of ['REQ_WORK_SPARE', 'REQ_HOME_SPARE']) {
+        if (!schedBody.includes(name)) {
+          problems.push(`ScheduleUtils.kt: schedule() 里没有用到 ${name}（备用槽位没排上，等于只排了一个闹钟）`);
+        }
+      }
+      const slots = (schedBody.match(/scheduleSlot\s*\(/g) || []).length;
+      if (slots !== 2) {
+        problems.push(`ScheduleUtils.kt: schedule() 只排了 ${slots} 个槽位（应为 2：主槽位 + 备用槽位）`);
+      }
+
+      // 这里按**实参位置**校验，不再在函数体里搜「, 0 ,」这种标点。搜标点有三个毛病：
+      //   · 漏 —— 把主/备用偏移交换成 main→1、spare→0，两个数字都还在，守卫照样全绿；
+      //   · 骗 —— 函数体里随便写一行 intArrayOf(9, 0, 9, 1, 9) 就能让它满意；
+      //   · 误伤 —— 把 0 / 1 提成常量（语义完全等价、还更好读）就再也搜不到了。
+      // 所以把每个 scheduleSlot(...) 的实参切出来逐个对位。下标对应 scheduleSlot 的形参顺序：
+      //   3 = reqCode，6 = plusDays，8 = slot 标签。
+      const ARG_REQ = 3;
+      const ARG_PLUS_DAYS = 6;
+      const ARG_SLOT = 8;
+      const slotCalls = [];
+      const callRe = /scheduleSlot\s*\(/g;
+      let callMatch;
+      while ((callMatch = callRe.exec(schedBody)) && slotCalls.length < 2) {
+        const openIdx = callMatch.index + callMatch[0].length - 1;
+        const argText = callArgText(schedBody, openIdx);
+        if (argText === null) {
+          problems.push('ScheduleUtils.kt: schedule() 里有个 scheduleSlot( 的括号没配对（数不出实参，就没法确认两个槽位排对了）');
+          break;
+        }
+        slotCalls.push(splitTopLevelArgs(argText));
+      }
+
+      // 每个槽位的正确身份：偏移、requestCode、日志标签三者必须互相对得上。
+      // 只要求「有一个 0 有一个 1」是不够的 —— 偏移和 requestCode / 标签错位同样会毁掉冗余：
+      // 备用槽位被排成 plusDays = 0 时，它自己到点后 reschedule 会把两个槽位都算成「明天」，
+      // 此后每天同一时刻双触发，冗余也就没了。
+      const SLOT_SPEC = {
+        0: { req: 'mainReq', label: '"main"', what: 'plusDays = 0 的主槽位' },
+        1: { req: 'spareReq', label: '"spare"', what: 'plusDays = 1 的备用槽位' },
+      };
+      const offsets = [];
+
+      slotCalls.forEach((args, i) => {
+        const which = `schedule() 里第 ${i + 1} 个 scheduleSlot 调用`;
+        if (args.length !== 9) {
+          problems.push(`ScheduleUtils.kt: ${which}的实参个数不对，实有 ${args.length} 个、应为 9 个（少传或多传一个，后面的实参全部错位，排出来的就不是预期那个槽位）`);
+          return;
+        }
+        const plusDays = resolveIntConstant(src, args[ARG_PLUS_DAYS]);
+        if (plusDays === null) {
+          problems.push(`ScheduleUtils.kt: ${which}的 plusDays 实参是 ${args[ARG_PLUS_DAYS]}，守卫认不出它是几（读不出偏移，就没法确认主槽位排「下一次」、备用槽位排「下一次 + 1 天」）`);
+          return;
+        }
+        if (plusDays !== 0 && plusDays !== 1) {
+          problems.push(`ScheduleUtils.kt: ${which}的 plusDays = ${plusDays}，只能是 0（主槽位）或 1（备用槽位）（两个槽位不再相差一天，主槽位没排上时备用槽位也接不上，兜底就废了）`);
+          return;
+        }
+        offsets.push(plusDays);
+        const spec = SLOT_SPEC[plusDays];
+        if (args[ARG_REQ] !== spec.req) {
+          problems.push(`ScheduleUtils.kt: ${spec.what}的 reqCode 实参是 ${args[ARG_REQ]}，应为 ${spec.req}（两个槽位撞同一个 requestCode 会互相覆盖 PendingIntent，等于只排了一个闹钟，兜底白做）`);
+        }
+        if (args[ARG_SLOT] !== spec.label) {
+          problems.push(`ScheduleUtils.kt: ${spec.what}的 slot 标签实参是 ${args[ARG_SLOT]}，应为 ${spec.label}（两个槽位标签一样，线上就分不清响的是主槽位还是兜底）`);
+        }
+      });
+
+      // 两个槽位的天数偏移必须恰好是 {0, 1}：一个 0 一个 1，谁都不能缺。
+      if (offsets.length === 2) {
+        const shown = offsets.join(' / ');
+        if (!offsets.includes(0)) {
+          problems.push(`ScheduleUtils.kt: 两个槽位的 plusDays 分别是 ${shown}，没有一个是 0（主槽位没排「下一次」，最近的那一次提醒直接不响，用户要等到下一天才有通知）`);
+        }
+        if (!offsets.includes(1)) {
+          problems.push(`ScheduleUtils.kt: 两个槽位的 plusDays 分别是 ${shown}，没有一个是 1（两个闹钟同一时刻都响，每天推两条通知，备用槽位也白排了）`);
+        }
+      }
+    }
+
+    // ---- B. nextTrigger 的 plusDays 参数与 scheduleSlot 的共用判断 ----
+    if (!/private\s+fun\s+nextTrigger\s*\(\s*hour:\s*Int\s*,\s*minute:\s*Int\s*,\s*plusDays:\s*Int\s*=\s*0\s*\)/.test(src)) {
+      problems.push('ScheduleUtils.kt: nextTrigger 签名必须是 (hour, minute, plusDays: Int = 0)（没有 plusDays 就排不出「下一次 + 1 天」）');
+    }
+    const trigBody = fnBody(src, 'private fun nextTrigger(');
+    if (!trigBody) {
+      problems.push('ScheduleUtils.kt: 未找到 nextTrigger 函数体');
+    } else {
+      // 「今天已过就挪到明天」这段是主槽位与备用槽位共同的地基，不许被顺手带走
+      if (!/timeInMillis\s*<=\s*System\.currentTimeMillis\(\)/.test(trigBody)) {
+        problems.push('ScheduleUtils.kt: nextTrigger 丢失「已过点则加一天」判断（会排到一个过去时刻，闹钟立刻触发）');
+      }
+      if (!/if\s*\(\s*plusDays\s*>\s*0\s*\)\s*add\s*\(\s*Calendar\.DAY_OF_MONTH\s*,\s*plusDays\s*\)/.test(trigBody)) {
+        problems.push('ScheduleUtils.kt: nextTrigger 没有 if (plusDays > 0) add(Calendar.DAY_OF_MONTH, plusDays)（备用槽位的天数偏移没生效）');
+      }
+    }
+
+    const slotBody = fnBody(src, 'private fun scheduleSlot(');
+    if (!slotBody) {
+      problems.push('ScheduleUtils.kt: 未找到 scheduleSlot 函数体（主/备用两个槽位应复用同一套排程逻辑）');
+    } else {
+      // 两个槽位必须走同一套 canExact 判断：精准 / 降级两条分支都要在
+      if (!slotBody.includes('canExact')) {
+        problems.push('ScheduleUtils.kt: scheduleSlot 没有 canExact 判断');
+      }
+      if (!slotBody.includes('setExactAndAllowWhileIdle(')) {
+        problems.push('ScheduleUtils.kt: scheduleSlot 里没有 setExactAndAllowWhileIdle（有精准权限时应走精准闹钟）');
+      }
+      if (!slotBody.includes('setAndAllowWhileIdle(')) {
+        problems.push('ScheduleUtils.kt: scheduleSlot 里没有 setAndAllowWhileIdle 降级分支（没有精准权限时会排不上闹钟）');
+      }
+      // 日志前缀是取证接口：外部脚本靠 "scheduled dir=… at h:m exact=…" 判断排程是否发生。
+      // 前半段格式一个字都不许动，只允许在后面追加（现在是 slot=main / slot=spare）。
+      if (!slotBody.includes('Log.i(TAG, "scheduled dir=$direction at $hour:$minute exact=$canExact')) {
+        problems.push('ScheduleUtils.kt: schedule 日志前缀被改动（外部脚本靠 "scheduled dir=… at h:m exact=…" 取证，只允许在后面追加字段）');
+      }
+      // 两个槽位都要留下可区分的标记，否则线上分不清响的是主槽位还是兜底。
+      // 标记可以是写在日志行里的字面量（slot=main / slot=spare），也可以是
+      // 由 schedule() 传进来的 slot 参数 —— 只在末尾追加，前缀已经在上面锁住了。
+      if (!/exact=\$canExact\s+slot=/.test(slotBody)) {
+        problems.push('ScheduleUtils.kt: schedule 日志里没有追加槽位标记（形如 "... exact=$canExact slot=…"），线上分不清排的是主槽位还是备用槽位');
+      }
+    }
+    // 「槽位标签存在且互不相同」已经在 A2 里按实参位置校验过了（main ↔ plusDays 0、
+    // spare ↔ plusDays 1），这里不再单独搜字符串 —— 按位置绑定比搜存在性严格得多。
+  }
+
+  // ---- 硬约束：不许把闹钟做成「系统闹钟」 ----
+  // 用户明确不要 AlarmClockInfo 那套语义（响铃 / 全屏 / 贪睡 / 状态栏闹钟图标）。
+  // setAlarmClock 编译能过、运行也「更可靠」，正因为它看起来更好，才必须拿守卫钉住。
+  for (const kf of ktFiles) {
+    const s = stripKotlinComments(fs.readFileSync(kf, 'utf8'));
+    const rel = path.relative(ROOT, kf).replace(/\\/g, '/');
+    if (/setAlarmClock\s*\(/.test(s)) {
+      problems.push(`${rel}: 出现 setAlarmClock(（用户明确不要系统闹钟语义，只能 setExactAndAllowWhileIdle / setAndAllowWhileIdle）`);
+    }
+    if (/AlarmClockInfo/.test(s)) {
+      problems.push(`${rel}: 出现 AlarmClockInfo（系统闹钟专属 API，本 App 不使用）`);
+    }
+  }
+
+  // ---- C. 系统改时间 / 换时区后重排 ----
+  // RTC_WAKEUP 是绝对墙钟时间：用户手改时间或跨时区飞行后，已排的闹钟会漂到错误钟点。
+  // 这两个广播少了，表现就是「到点没响」或「半夜响」，同样不报错。
+  {
+    const bf = ktFiles.find((p) => path.basename(p) === 'BootReceiver.kt');
+    if (!bf) {
+      problems.push('未找到 BootReceiver.kt');
+    } else {
+      const bsrc = stripKotlinComments(fs.readFileSync(bf, 'utf8'));
+      const body = fnBody(bsrc, 'override fun onReceive(');
+      if (!body) {
+        problems.push('BootReceiver.kt: 未找到 onReceive 函数体');
+      } else {
+        for (const [action, label] of [
+          ['Intent.ACTION_TIME_CHANGED', '系统改时间（TIME_SET）'],
+          ['Intent.ACTION_TIMEZONE_CHANGED', '换时区'],
+        ]) {
+          if (!body.includes(action)) {
+            problems.push(`BootReceiver.kt: 没有处理 ${action}（${label}后已排闹钟会漂到错误钟点，到点不响）`);
+          }
+        }
+        // 原有两条也不许被替换掉
+        for (const action of ['Intent.ACTION_BOOT_COMPLETED', 'Intent.ACTION_MY_PACKAGE_REPLACED']) {
+          if (!body.includes(action)) {
+            problems.push(`BootReceiver.kt: 不再处理 ${action}（开机 / 应用更新后闹钟不会重排）`);
+          }
+        }
+        if (!body.includes('ScheduleUtils.scheduleAll(')) {
+          problems.push('BootReceiver.kt: onReceive 里没有 ScheduleUtils.scheduleAll（收到广播但没重排，等于没接）');
+        }
+      }
+    }
+
+    // Manifest 侧必须声明这两个 action，否则系统根本不会把广播投给 BootReceiver
+    const manPath = path.join(ROOT, 'app/src/main/AndroidManifest.xml');
+    if (!fs.existsSync(manPath)) {
+      problems.push('缺少 app/src/main/AndroidManifest.xml');
+    } else {
+      const man = fs.readFileSync(manPath, 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+      const at = man.indexOf('.BootReceiver');
+      const seg = at < 0 ? '' : man.slice(at, man.indexOf('</receiver>', at) + 1);
+      if (!seg) {
+        problems.push('AndroidManifest.xml: 未找到 BootReceiver 的 <receiver> 声明');
+      } else {
+        for (const action of ['android.intent.action.TIME_SET', 'android.intent.action.TIMEZONE_CHANGED']) {
+          if (!seg.includes(action)) {
+            problems.push(`AndroidManifest.xml: BootReceiver 的 <intent-filter> 缺少 ${action}（系统不会投递该广播，代码里处理了也不生效）`);
+          }
+        }
+        for (const action of ['android.intent.action.BOOT_COMPLETED', 'android.intent.action.MY_PACKAGE_REPLACED']) {
+          if (!seg.includes(action)) {
+            problems.push(`AndroidManifest.xml: BootReceiver 的 <intent-filter> 缺少 ${action}（原有重排入口被删）`);
+          }
+        }
+      }
+    }
   }
 }
 

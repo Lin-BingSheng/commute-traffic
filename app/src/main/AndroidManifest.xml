@@ -70,7 +70,8 @@
             android:name=".AlarmReceiver"
             android:exported="false" />
 
-        <!-- 开机后重新排程 -->
+        <!-- 开机后重新排程；系统改时间 / 换时区后也要重排（闹钟用 RTC_WAKEUP 绝对墙钟时间，
+             不重排就会漂到错误的钟点） -->
         <receiver
             android:name=".BootReceiver"
             android:enabled="true"
@@ -78,6 +79,8 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
 
