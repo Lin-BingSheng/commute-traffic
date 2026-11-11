@@ -350,8 +350,10 @@ class TrafficUtilsTest {
     }
 
     @Test
-    fun buildNotificationContent_collapsedBand_empty_noTrailingSpace() {
-        // 无分段（总距离 0）-> 色带为空 -> 折叠态退化为纯文字，**行尾不留空格**
+    fun buildNotificationContent_emptySegments_unknownAndNoTrailingSpace() {
+        // 「色带为空」的来源之一：**没有分段**。
+        // 注意 worstStatus 是**计算属性**（Models.kt:95），空列表走 maxByOrNull -> ?: "未知"，
+        // 所以这条路线的状态是「未知」，不是「畅通」——「没填状态」不等于「一路畅通」。
         val noSeg = RouteTraffic(
             route = route("x", "海翔大道"),
             durationSec = 1620,
@@ -359,9 +361,26 @@ class TrafficUtilsTest {
             segments = emptyList()
         )
         val c = TrafficUtils.buildNotificationContent(0, listOf(noSeg), "08:05")
+        assertEquals("未知", c.contentText)
+        assertFalse("色带为空时行尾不得留空格", c.contentText.endsWith(" "))
+        // 状态未知但没堵点，展开态仍走「结论一行」：没有分段就没有堵点可报
+        assertEquals("全程没有堵点", c.bigText)
+    }
+
+    @Test
+    fun buildNotificationContent_zeroDistanceSegments_bandEmptyNoTrailingSpace() {
+        // 「色带为空」的来源之二：**有分段但总距离为 0**（bandCells 里 total <= 0 -> []）。
+        // 这条状态是「畅通」（segments 真的给了畅通段），所以折叠态结论是「顺畅」。
+        // 与上一条的差别就在这：色带都为空，状态词却不同 —— 断言不能混用。
+        val zero = RouteTraffic(
+            route = route("x", "海翔大道"),
+            durationSec = 1620,
+            distanceMeters = 0,
+            segments = listOf(TrafficSegment(status = "畅通", distance = 0))
+        )
+        val c = TrafficUtils.buildNotificationContent(0, listOf(zero), "08:05")
         assertEquals("顺畅", c.contentText)
         assertFalse("色带为空时行尾不得留空格", c.contentText.endsWith(" "))
-        // bigText 里对应的色带行整行不输出（不留空行）
         assertEquals("全程没有堵点", c.bigText)
     }
 
