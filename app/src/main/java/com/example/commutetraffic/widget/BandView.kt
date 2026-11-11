@@ -19,10 +19,10 @@ import com.example.commutetraffic.util.TrafficUtils
  * 段数不受格数限制，视觉上是一条真正的色带。
  *
  * **为什么这里能画 100+ 段而通知栏只能 14 格**：
- * - 通知栏是**字符网格**：14 个 emoji 就要占满一行（14 × 1.2 ≈ 16.8 字宽，见 `NOTIF_BAND_CELLS`），
- *   再多必然折行，而折行会把下面的行数预算吃掉（展开态每条路线固定 2 行：一条说明行 +
- *   一条色带行，最多 `MAX_NOTIFICATION_ROUTES` = 3 条 = 6 行，加 title 共 7 行，没有余量给折行）。
- *   所以通知栏必须先用 `TrafficUtils.bandCells(segments, 14)` 把 196 段**压成 14 格**。
+ * - 通知栏是**字符网格**：格数由产品定为 14（看得出红黄分布的粒度，与设备宽度无关，见 `NOTIF_BAND_CELLS`），
+ *   一行放不下时由系统从尾部省略色带尾段。展开态每条路线固定 2 行：一条说明行 +
+ *   一条色带行，最多 `MAX_NOTIFICATION_ROUTES` = 3 条 = 6 行，加 title 共 7 行。
+ *   所以通知栏先用 `TrafficUtils.bandCells(segments, 14)` 把 196 段**压成 14 格**。
  * - 这里是**像素画布**：宽度由屏幕决定（一条 1080px 的带子有 1080 个可寻址像素），
  *   用 `drawRect` 一次循环画完，不生成任何 View。段数多只是画 200 个矩形（GPU 合成一条显示
  *   列表，不是 200 个 View 参与布局/测量），代价可以忽略。

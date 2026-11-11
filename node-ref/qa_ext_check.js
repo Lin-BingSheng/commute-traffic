@@ -11,8 +11,8 @@ const {
 } = require('./index');
 
 const DATE = '2025-05-12';
-// 折叠态色带格数（规格 §4 / §8 定死；按锁屏正文控件 660px 逐像素实测，不是 displayWidth 结论）。
-// 唯一入口：规格拍板改数时只动这一行。
+// 折叠态色带格数：产品定的「锁屏看几段」的粒度，与设备宽度无关，换机型不重新标定。
+// 唯一入口：产品改粒度时只动这一行。
 const SPEC_COLLAPSED_CELLS = 4;
 const R = (id, name) => ({ id, name, direction: 0 });
 let passed = 0, failed = 0;
@@ -143,7 +143,7 @@ check('B-9 通知槽位分工 + worstCongestedRoad（最大 / 空 / 单条）', 
   const band14 = bandCells(rt.segments, NOTIF_BAND_CELLS).map(bandEmoji).join('');
   // 格数由规格 §4 + §8 定死：折叠 4 / 展开 14
   assert.strictEqual(NOTIF_BAND_CELLS_COLLAPSED, SPEC_COLLAPSED_CELLS,
-    `规格 §4/§8：NOTIF_BAND_CELLS_COLLAPSED 必须为 ${SPEC_COLLAPSED_CELLS}，实际 ${NOTIF_BAND_CELLS_COLLAPSED}`);
+    `产品粒度：NOTIF_BAND_CELLS_COLLAPSED 必须为 ${SPEC_COLLAPSED_CELLS}，实际 ${NOTIF_BAND_CELLS_COLLAPSED}`);
   // emoji 是代理对，格数必须按码点算
   assert.strictEqual([...bandC].length, SPEC_COLLAPSED_CELLS, `折叠态色带应 ${SPEC_COLLAPSED_CELLS} 格：${bandC}`);
   assert.strictEqual([...band14].length, 14, `展开态色带应 14 格：${band14}`);
@@ -162,7 +162,7 @@ check('B-9 通知槽位分工 + worstCongestedRoad（最大 / 空 / 单条）', 
     `折叠态正文不符：${JSON.stringify(c.contentText)}`);
   assert.ok(c.contentText.includes('堵9公里'), `contentText 应含拥堵里程：${c.contentText}`);
   assert.ok(!c.contentText.includes('最堵'),
-    `折叠态不再显示最堵路名（锁屏正文控件只有 660px：最坏文字 431px + 3 字路名 129px = 560px，加 4 格色带 208px = 768px > 660px，规格 §6 / §9）：${c.contentText}`);
+    `折叠态不再显示最堵路名（锁屏固定「结论 → 两个空格 → 色带」，路名是最先被系统省略的尾段，给了也看不见）：${c.contentText}`);
   assert.ok(!c.contentText.includes('全程'),
     `折叠态不再显示总里程（用户明确说没用，规格 §6）：${c.contentText}`);
   assert.ok(!c.contentText.includes('分'), `contentText 不应含耗时：${c.contentText}`);
@@ -179,6 +179,15 @@ check('B-9 通知槽位分工 + worstCongestedRoad（最大 / 空 / 单条）', 
   assert.strictEqual(lines[1], band14, `第 2 行应为 14 格色带：${lines[1]}`);
   assert.strictEqual([...lines[1]].length, 14, `色带应为 14 格：${lines[1]}`);
   console.log(`       contentText='${c.contentText}' / bigText='${JSON.stringify(c.bigText)}'`);
+});
+
+check('B-10 色带四级配色：拥堵（橙）与严重拥堵（红）必须可区分', () => {
+  assert.strictEqual(bandEmoji('畅通'), '🟩');
+  assert.strictEqual(bandEmoji('缓行'), '🟨');
+  assert.strictEqual(bandEmoji('拥堵'), '🟧');
+  assert.strictEqual(bandEmoji('严重拥堵'), '🟥');
+  assert.strictEqual(bandEmoji('未知'), '⬜');
+  assert.notStrictEqual(bandEmoji('拥堵'), bandEmoji('严重拥堵'), '四档配色必须可区分');
 });
 
 console.log(`\nQA 扩展断言：${passed} 通过 / ${failed} 失败`);

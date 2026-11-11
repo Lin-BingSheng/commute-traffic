@@ -72,7 +72,7 @@
 | `app/src/main/java/com/example/commutetraffic/model/Models.kt` | `RouteTraffic` 含 `degraded`（非真实路况标识）与派生 `congestedMeters`（拥堵里程）；不设共享速度常量 |
 | `app/src/main/java/com/example/commutetraffic/net/AmapClient.kt` | `resolveKey(ctx)` 解析 Key（App 内 → `BuildConfig` → 空）；`driving(route, key)` / `geocode(address, city, key)` / `searchPoi(keywords, city, key)` / `reverseGeocode(location, key)` / `staticMap(location, key)` 纯 Key 驱动，`evaluate(ctx, routes)` / `geocode(ctx, address, city)` / `searchPoi(ctx, keywords, city)` / `reverseGeocode(ctx, location)` / `staticMap(ctx, location)` 带 Context；纯解析函数 `parsePoiSearch` / `poiSubtitle` / `cleanAmapText` / `isLonLat`（地址录入链路，见 contract §12）；mock 分支与真实失败回退统一置 `degraded=true`；纯解析函数 `parseAmapV5`（`road_name`/`tmc_distance` 取值，回退 `road`/`distance`）；私有 `tmcsOf` 只读 `step.tmcs`（单层） |
 | `app/src/main/java/com/example/commutetraffic/net/MockClient.kt` | 确定性 mock 生成，返回 `RouteTraffic`，`degraded=false` |
-| `app/src/main/java/com/example/commutetraffic/util/TrafficUtils.kt` | 纯函数 `buildNotificationContent(direction, results, timeLabel): NotificationContent`（四槽位）、`statusLine(rt)`（详情页折叠态与通知展开态单条路线行共用的状态行）、`statusShort(rt)`（折叠态正文主体，不拼路名）、`formatMeters`、`shortName`、`maskKey`（Key 掩码）、`pickRecommended`；`bandCells`（**仅通知栏色带**，折叠 4 格 / 展开 14 格）、`bandEmoji`、`bandColorRes`、`displayWidth`（纯文字行宽度判定，**不量色带**） |
+| `app/src/main/java/com/example/commutetraffic/util/TrafficUtils.kt` | 纯函数 `buildNotificationContent(direction, results, timeLabel): NotificationContent`（四槽位）、`statusLine(rt)`（详情页折叠态与通知展开态单条路线行共用的状态行）、`statusShort(rt)`（折叠态正文主体，不拼路名）、`formatMeters`、`shortName`、`maskKey`（Key 掩码）、`pickRecommended`；`bandCells`（**仅通知栏色带**，折叠 4 格 / 展开 14 格，产品定的分段粒度、与设备无关）、`bandEmoji`（高德四级配色 🟩 畅通 / 🟨 缓行 / 🟧 拥堵 / 🟥 严重拥堵 / ⬜ 未知）、`bandColorRes`、`displayWidth`（**只服务详情页路段清单**，通知链不调用、不量色带） |
 | `app/src/main/java/com/example/commutetraffic/widget/BandView.kt` | 连续路况色带（自定义 `View`）：`setSegments(List<TrafficSegment>)` 后按 `distance / total` 等比例 `drawRect`，段数不受格数限制（通知栏是量化色带：折叠 4 格、展开 14 格）；颜色走 `TrafficUtils.colorRes`，两端 2dp 圆角；不做「最小 1px」补偿 |
 | `app/src/main/java/com/example/commutetraffic/util/NotificationHelper.kt` | 改用 `buildNotificationContent` 取四槽位文案；`degraded=true` 时标题前缀 `⚠️` + 展开态末行追加降级提示 |
 | `app/src/main/java/com/example/commutetraffic/RouteDetailActivity.kt` | 紧凑列表（无卡片底色，条目间 1px 分隔线）：折叠态 = 名称+耗时 / `statusLine`（含最堵路名）/ 连续色带；点条目展开摘要 + 全部拥堵路段（起点→终点顺序）；顶部提示位只放降级/加载/空态，**无推荐标识** |
@@ -288,32 +288,30 @@ sequenceDiagram
    - 分段：段数 `nSeg = 2 + (seed mod 3)`（2–4）；至少一段取整体状态（保证 `worstStatus` 一致），另选一段降一级显真实；`拥堵/严重拥堵` 段计入 `congestedRoads`（路名取自固定池按 `(seed+index)` 取模，同名路段的米数累加）。
 10. **通知四槽位文案**（`TrafficUtils.buildNotificationContent(direction, results, timeLabel): NotificationContent`，纯函数，与 `node-ref/index.js: buildNotificationContent` 逐字对应；完整规则见 `docs/notification-copy-spec.md`（**逐字唯一真相源**）与 `node-ref/contract.md` §7 / §13；设计理由见 `docs/notification-redesign.md`）：
     - `title`：`{方向} {全名(最快那条)} {durationMin}分`，例：`上班 海翔大道 27分` —— **方向只写在 title**：`contentText` 在展开态不渲染，方向放别处只能折叠/展开看到一处。
-      **不放状态 emoji**：emoji 是代理对，会白白吃掉路线名 2 字宽；折叠态第二行已有「状态词 + 色带」两个颜色信号。
-      路线名用**全名、不主动截断**（`shortName` 不参与通知；真被系统截断时丢的是末尾「N分」）。降级时由展示层前缀 `⚠️`。
-      宽度：展开态 title 独占 780px（`android:id/title` bounds 204→984）；锁屏上 title 与系统时间标签
-      （`android:id/time`，实测 `• 17 分钟前` 占 136px）**共用 660px 列** → 路线名上限约 **7 字**，
-      超了由系统省略名字尾部（有 `⚠️` 时再少 1 字）。`font_scale 1.3` 实测 title 被截成
-      `⚠️ 上班 环岛干道… · 16分钟` —— 名字尾部和耗时被吃掉、**方向一个字没动**，这就是「方向钉在第一字段」的实测依据。
+      **不放状态 emoji**：折叠态第二行已有「状态词 + 色带」两个颜色信号。
+      **方向钉在第 1 个字段**：通知栏从右往左省略，名字尾部和耗时可能被吃掉，方向一个字都没动。
+      路线名用**全名、不主动截断、不做宽度自检**（`shortName` 不参与通知）；能显示多少由系统决定。降级时由展示层前缀 `⚠️`。
     - `subText`：**恒空串，槽位停用** —— `NotificationHelper` 不再调 `setSubText`。
-      Android 12+ 会把 subText 与 title 挤在同一行，停用后整条宽度归 title；
+      Android 12+ 会把 subText 与 title 挤在同一行，停用后整行归 title；
       代价是通知头部不再显示「上班路况 · 08:05」（有意取舍）。
+    - **通知链不做任何宽度判定**（本轮基准）：不按像素算一行能放几个字，也不按设备决定输出几格。
+      App 只输出固定字段顺序，一行放不下交给系统从右往左省略；只保证「结论在前、色带在后」，
+      被截时先丢最不重要的色带尾段。色带格数（`NOTIF_BAND_CELLS_COLLAPSED = 4` / `NOTIF_BAND_CELLS = 14`）
+      是产品定的分段粒度，与设备宽度、系统字号、ROM 通知模板无关，换机型不重新标定任何常量。
     - `contentText`（折叠态，锁屏唯一一行）：`{状态词}[ · 堵{km}]` + **两个半角空格** + 4 格色带（`NOTIF_BAND_CELLS_COLLAPSED`）。
-      色带在**行尾**：窄屏或系统字号调大时系统从尾部截，先丢带子尾段、保住「拥堵」这个结论。
+      色带在**行尾**：通知栏从尾部省略时先丢带子尾段、保住「拥堵」这个结论。
       色带为空（无分段 / 总距离 0）时退化为纯文字，**行尾不留空格**。
-      **不拼「最堵{路名}」**：锁屏正文容器 **660px**（SystemUI 布局树 `android:id/text` bounds = [204,798][864,858]，
-      x 864 起就是展开箭头栏、与文字列紧贴；汉字步进 43px、色块步进 52px），最坏文字「严重拥堵 · 堵12.5公里」
-      + 两个半角空格 = 431px，加 4 格 208px = 639px 余 21px；5 格 260px = 691px 超 31px、最右一格被截。
-      路名在折叠态和展开态多路线行都放不下，只给单条路线。
+      **不拼「最堵{路名}」**：这一行固定是「结论 → 两个空格 → 色带」，路名是第五个信息、
+      又是最先被系统省略的尾段，给了也看不见；展开态多路线行同理，所以路名只给单条路线。
       锁屏**不出现总里程**，总里程只在详情页（`formatMeters` 规则不变）。全部失败 → `路况没取到，点开重试`。
     - `bigText`（展开态）：**行格式只看一个数 `shown.size`**（`shown` = 按 `sortByDuration` 升序后 `take(MAX_NOTIFICATION_ROUTES)`，**含失败路线**）——
       - `shown.size == 1`：有拥堵 → `statusLine(rt)` 即 `{状态词} · 堵{公里} · 最堵{路名}`；无拥堵 → `全程没有堵点`。
         **不写路线名和耗时**（`title` 已说），这一行只补 `title` 里没有的「堵在哪」。这是唯一**允许折行**的展开态行，路名不截断。
       - `shown.size >= 2`：每条路线一行 `{名} {n}分 {状态词}[ 堵{公里}]`（字段之间全部**单空格**，不是 ` · `）。
         多条时每行必须自报姓名和耗时，否则读者没法把行和路线对上。
-        **这一行不给路名**：容器 780px（`android:id/big_text` bounds 204→984）、汉字步进 42px，实测 19.5 字不折、20.0 字折，
-        固定部分已是 12.0~16.5，再加 ` 最堵{路名}` 最少 5.5 字 —— 只有「路线名 ≤3 字且路名 ≤3 字」才放得下，
-        真实路名普遍 3~6 字，这条分支线上永不触发，已删除（不再有 26 字预算常量）。
-        残余风险：路线名 ≥7 字时该行仍会折成 2 行（名字长度决定的，行内无可砍字段）。
+        **这一行不给路名**：一行里已有「名字 / 耗时 / 状态 / 堵多少」四个固定字段，第五个字段
+        既读不出来、又是最先被系统省略的尾段；而路名只在**单条路线**、用户想细看时才有意义。
+        与设备宽度无关，因此这条分支已整体删除，代码里没有任何「放不放得下」的判断。
       - 两种格式的说明行后面都紧跟**它自己那一行 14 格色带**（`NOTIF_BAND_CELLS`，独占一行、格子之间不加空格，左端=出发地、右端=目的地）——
         故**每条路线 2 行**：1 / 2 / 3 条 = 2 / 4 / 6 行，加 `title` 共 3 / 5 / 7 行。
       - 两种格式都**不放状态 emoji**（颜色由紧挨着的色带表达）；行首不留空白。

@@ -1916,12 +1916,12 @@ function rhsExpression(src, at) {
 //
 // 这类改动最容易被**下一次**顺手推翻，而且推翻之后编译能过、跑起来也不崩、现有断言还全绿，
 // 只有用户的四条意见原封不动地回来。所以拿守卫钉住这五条：
-//   1. title 必须带方向标签，且 buildNotificationContent 整段不许再出现 emoji(
-//      （状态 emoji 是代理对，displayWidth 按 2.0 算，等于白送 2 个字给路线名）；
+//   1. title 必须带方向标签（方向钉在第 1 个字段，被系统省略时永远轮不到它），
+//      且 buildNotificationContent 整段不许再出现 emoji(（折叠态已有「状态词 + 色带」两个颜色信号）；
 //   2. 折叠态正文必须带折叠态格数常量 + **两个**半角空格，且不许再出现「全程{km}」；
-//   3. 折叠态状态函数不许碰 worstCongestedRoad（锁屏 20 字放不下路名）；
-//   4. 折叠态格数必须等于 6（7 格视觉 20.4 就把那一行挤爆了）；
-//   5. 反向：旧三行格式的常量/函数必须绝迹（Kotlin 删了 Node 没删，test.js 会绿着骗人）。
+//   3. 折叠态状态函数不许碰 worstCongestedRoad（锁屏固定四字段顺序，路名是最先被省略的尾段）；
+//   4. 折叠态格数必须等于产品定的 4（与设备宽度无关，换机型不重新标定）；
+//   5. 反向：旧三行格式 / 按宽度裁字段的常量必须绝迹（Kotlin 删了 Node 没删，test.js 会绿着骗人）。
 {
   const f = ktFiles.find((p) => path.basename(p) === 'TrafficUtils.kt');
   if (!f) {
@@ -1930,24 +1930,34 @@ function rhsExpression(src, at) {
     const src = stripKotlinComments(fs.readFileSync(f, 'utf8'));
 
     // ---- 4. 折叠态格数常量必须等于 4 ----
-    // 放在最前面：后面几条都以它为前提（格数一旦变大，折叠态那一行必定超预算）。
-    // 可用宽度取自 SystemUI 布局树（`android:id/text` bounds = [204,798][864,858] → 660px），
-    // 不是从截图墨迹估的。
+    // 4 是产品定的「锁屏看几段」的粒度，与设备无关；换机型不重新标定，也不做宽度判定。
     if (!/const\s+val\s+NOTIF_BAND_CELLS_COLLAPSED\s*=\s*4(?![0-9])/.test(src)) {
-      problems.push('TrafficUtils.kt: NOTIF_BAND_CELLS_COLLAPSED 必须等于 4（锁屏正文容器 660px：x 204→864；汉字步进 43px、色块步进 52px；最坏文字「严重拥堵 · 堵12.5公里」+ 两个半角空格 = 431px，加 4 格 208px = 639px ≤ 660px 余 21px；5 格 260px = 691px 就超 31px、最右一格被截）');
+      problems.push('TrafficUtils.kt: NOTIF_BAND_CELLS_COLLAPSED 必须等于 4（产品定的锁屏分段粒度，不是设备宽度的推算结果；改粒度要 Kotlin 与 node-ref 同步）');
     }
     // 展开态 14 格是另一回事，别被顺手改成 4（那会让色带看不出「哪一段红」）
     if (!/const\s+val\s+NOTIF_BAND_CELLS\s*=\s*14(?![0-9])/.test(src)) {
-      problems.push('TrafficUtils.kt: 展开态色带格数 NOTIF_BAND_CELLS 必须保持 14（它是独占一行、实测 14 × 52 = 728px、容器 780px 余 52px 算的，15 格 780px 正好压线；别和折叠态的 4 混成一个常量）');
+      problems.push('TrafficUtils.kt: 展开态色带格数 NOTIF_BAND_CELLS 必须保持 14（产品定的展开态分段粒度，与设备无关；别和折叠态的 4 混成一个常量）');
     }
     // ---- 4b. 展开态多路线行不许再拼「最堵{路名}」 ----
-    // 实测单行容量 19.5 字：`{名} {n}分 {状态} 堵{公里}` 已用掉 12.0~16.5，
-    // 再加 ` 最堵{路名}` 最少 5.5 字，只有「3 字路线名 + 3 字路名」才放得下 —— 那条分支线上永不触发。
+    // 一行里已有四个固定字段，第五个字段既读不出来、又是最先被系统省略的尾段；
+    // 路名只在单条路线时才有意义。与设备宽度无关。
     const rowLineBody = fnBody(src, 'private fun notifRowLine(');
     if (!rowLineBody) {
       problems.push('TrafficUtils.kt: 未找到 private fun notifRowLine（展开态多路线行就是它拼的；找不到说明有人改名或删了）');
     } else if (rowLineBody.includes('最堵')) {
-      problems.push('TrafficUtils.kt: notifRowLine 又在拼「最堵{路名}」了（实测单行只放得下 19.5 字，加上这半句 3 条路线会折成 10 行；路名只留给单条路线的 statusLine）');
+      problems.push('TrafficUtils.kt: notifRowLine 又在拼「最堵{路名}」了（多路线行只给四个固定字段；路名只在单条路线的 statusLine 里给）');
+    }
+    // ---- 4c. 四级配色：拥堵（橙）与严重拥堵（红）必须可区分 ----
+    const emojiBody = fnBody(src, 'fun bandEmoji(');
+    if (!emojiBody) {
+      problems.push('TrafficUtils.kt: 未找到 fun bandEmoji（通知色带的状态映射）');
+    } else {
+      if (!/"拥堵"\s*->\s*"🟧"/.test(emojiBody)) {
+        problems.push('TrafficUtils.kt: bandEmoji 的「拥堵」必须映射到 🟧（高德四级配色，与严重拥堵区分）');
+      }
+      if (!/"严重拥堵"\s*->\s*"🟥"/.test(emojiBody)) {
+        problems.push('TrafficUtils.kt: bandEmoji 的「严重拥堵」必须映射到 🟥（高德四级配色，与拥堵区分）');
+      }
     }
 
     const body = fnBody(src, 'fun buildNotificationContent(');
@@ -1963,7 +1973,7 @@ function rhsExpression(src, at) {
       }
       // ---- 1'. 整段不许再出现状态 emoji ----
       if (/emoji\s*\(/.test(body)) {
-        problems.push('TrafficUtils.kt: buildNotificationContent 里又出现 emoji( 了（状态 emoji 是代理对，displayWidth 按 2.0 算，白吃 2 个字宽；而折叠态第二行已经有「状态词 + 色带」两个颜色信号，标题再来一个是第三个）');
+        problems.push('TrafficUtils.kt: buildNotificationContent 里又出现 emoji( 了（折叠态第二行已经有「状态词 + 色带」两个颜色信号，标题再来一个是第三个）');
       }
 
       // ---- 2. 折叠态正文：4 格色带 + 两个半角空格，且不许再出现「全程{km}」 ----
@@ -1987,7 +1997,7 @@ function rhsExpression(src, at) {
       problems.push('TrafficUtils.kt: 未找到 private fun statusShort（折叠态正文的状态词+拥堵里程就是它拼的；找不到说明有人把它改名或删了）');
     } else {
       if (/worstCongestedRoad/.test(shortBody)) {
-        problems.push('TrafficUtils.kt: statusShort 里出现了 worstCongestedRoad（锁屏正文容器只有 660px，要放「状态 + 堵多少 + 色带」，塞不下路名；展开态多路线行也不放，路名只给单条路线）');
+        problems.push('TrafficUtils.kt: statusShort 里出现了 worstCongestedRoad（锁屏这行固定是「结论 → 两个空格 → 色带」，路名是最先被系统省略的尾段；展开态多路线行也不放，路名只给单条路线）');
       }
       if (/label\s*\(/.test(shortBody) === false) {
         problems.push('TrafficUtils.kt: statusShort 没有用 label( 取状态词（畅通必须显示成「顺畅」，直接拼 worstStatus 会让折叠态和详情页说出不一样的话）');
@@ -2003,7 +2013,7 @@ function rhsExpression(src, at) {
       ['nameLine(', '三行格式的第 1 行「路线名 + 最堵路名」'],
       ['metricLine(', '三行格式的第 2 行「耗时 + 状态 + 拥堵」'],
       ['compactLine(', '旧的两行退版格式（一条路线一行说明，会折行）'],
-      ['NOTIF_ROW_LINE_MAX_WIDTH', '展开态多路线行的 26 字预算（实测单行容量只有 19.5 字，多路线行已不再拼「最堵{路名}」，这个预算没有对象了）'],
+      ['NOTIF_ROW_LINE_MAX_WIDTH', '按设备宽度裁字段的旧常量（通知链不做任何宽度判定，格数是产品粒度）'],
     ];
     for (const g of ktFiles.concat(testKt)) {
       const gs = stripKotlinComments(fs.readFileSync(g, 'utf8'));
@@ -2025,7 +2035,11 @@ function rhsExpression(src, at) {
         }
       }
       if (!js.includes('NOTIF_BAND_CELLS_COLLAPSED = 4;')) {
-        problems.push('node-ref/index.js: 缺少 NOTIF_BAND_CELLS_COLLAPSED = 4（镜像与 Kotlin 必须逐字一致，折叠态实测账见 Kotlin 侧注释）');
+        problems.push('node-ref/index.js: 缺少 NOTIF_BAND_CELLS_COLLAPSED = 4（镜像与 Kotlin 必须逐字一致；4 是产品定的分段粒度，与设备无关）');
+      }
+      // 四级配色在 node 镜像里也必须拆开，别把拥堵/严重拥堵合并回同一个字符
+      if (!/const\s+BAND_EMOJI\s*=\s*\{[^}]*'拥堵':\s*'🟧'[^}]*'严重拥堵':\s*'🟥'/.test(js)) {
+        problems.push('node-ref/index.js: BAND_EMOJI 必须是「拥堵 🟧 / 严重拥堵 🟥」四级配色（与 Kotlin bandEmoji 逐字一致）');
       }
       if (!js.includes('function statusShort')) {
         problems.push('node-ref/index.js: 缺少 function statusShort（镜像必须与 Kotlin 同名同义）');
