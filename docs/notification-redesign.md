@@ -209,18 +209,18 @@
 
 ## 8. 与实现对齐的提示
 
-- 文案由 `TrafficUtils.buildNotificationContent(direction, results, timeLabel, routeLines = NOTIF_ROUTE_LINES): NotificationContent` 生成（返回四槽位 data class：`title` / `subText` / `contentText` / `bigText`），且有 **node-ref 镜像**：改文案要**同步** `node-ref/index.js`（同名函数 `buildNotificationContent` / `statusLine` / `sortByDuration` / `bandCells` / `bandEmoji` / `bandColorRes`）、`node-ref/contract.md` 第 7 / 13 节、以及 `node-ref/test.js` / `qa_ext_check.js` / `verify_iter2.js`，否则一致性测试会挂。
+- 文案由 `TrafficUtils.buildNotificationContent(direction, results, timeLabel): NotificationContent` 生成（返回四槽位 data class：`title` / `subText` / `contentText` / `bigText`）。它有 **node-ref 镜像**，改文案要同步 `node-ref/index.js` 里同一串函数：入口 `buildNotificationContent`；拼装链 `statusLine` / `statusShort` / `notifSingleLine` / `notifRowLine` / `bandLine`；以及它们依赖的 `sortByDuration` / `pickRecommended` / `bandCells` / `bandEmoji` / `formatMeters` / `worstCongestedRoad` / `displayWidth`。常量 `NOTIF_BAND_CELLS` / `NOTIF_BAND_CELLS_COLLAPSED` / `MAX_NOTIFICATION_ROUTES` / `NOTIF_ROW_LINE_MAX_WIDTH` 两侧同值。`bandColorRes` / `colorRes` 服务于详情页与地图染色，不在通知链上。还要同步 `node-ref/contract.md` 第 7 / 13 节，以及 `node-ref/test.js` / `qa_ext_check.js` / `verify_iter2.js`，否则一致性测试会挂。
 - **`subText` 恒为空串**：`NotificationHelper` 不调 `setSubText`（字段保留只为四槽位结构不变）。
 - 折叠态正文是锁屏那一行，受约 20 字限制（不是 40）；`BigTextStyle` 展开态**每条路线 2 行、最多 3 条 = 6 行**，
   加标题 7 行，落在常见 6～8 行预算里。行数账与宽度预算见 copy spec §2.1。
 - `extraMin` 不进任何文案（`RouteTraffic` 里没有这个字段）；`pickRecommended` 的排序键是 `durationSec` 优先、`worstStatus` 次之，**与 extraMin 无关**；展示层改用 `congestedMeters`。
 - 列表顺序是**用户录入顺序**，展示前一律先过 `sortByDuration()`（通知与详情页同一把尺）。
 
-### ⚠️ 已修复的实现坑（留作回归守卫）
+### 实现坑与回归守卫
 
-旧实现用 `body.substringBefore('\n')` 当折叠态正文 —— 它取的是"第一条路线的行"，而路线顺序是用户录入顺序，**第一条 ≠ 推荐那条**。
+这些坑踩过，改代码时别再踩回去。折叠态正文**不要**用 `body.substringBefore('\n')` 去取 —— 它取的是"第一条路线的行"，而路线顺序是用户录入顺序，**第一条 ≠ 推荐那条**。
 
-**现在的硬约束**：
+**硬约束**：
 1. 折叠行由 `pickRecommended()` 的结果生成，不假定列表第 0 条是推荐。
 2. 展开态每条路线 **2 行**（文字行 + 色带行，按耗时升序）；
    第一条就是最快那条，**不加任何「推荐」标识**。
