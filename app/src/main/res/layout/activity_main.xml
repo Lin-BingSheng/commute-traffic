@@ -107,6 +107,23 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
+        <!-- 「上次提醒」的三个时刻：设定 / 闹钟真正被叫醒 / 通知真正发出。
+             为什么值得占主页一行：真机上出现过「实际推送比设定晚 10 分钟」，而晚只可能来自
+             两处，修法完全不同 —— 系统把唤醒推后（第一、二段就会差一截），或闹钟准时、只有
+             通知被系统冻住（第二段准时、第三段差一截，等用户解锁那一刻才发出）。
+             没有这三个时刻，用户只能描述「大概晚了十几分钟」，我们只能靠猜。
+             它**不是可点项**：没有任何按钮外观，也不挂点击事件、不加下划线/主题色 ——
+             上一版「黄字能点但没有按钮感」的教训就是「看起来能点」比「点不到」更糟。
+             只在有记录时出现（老版本升级上来没有这些键）；12sp/次级灰，不抢主体信息。 -->
+        <TextView
+            android:id="@+id/tvLastFire"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:textColor="#757575"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
 
         <!-- 上班 -->
         <LinearLayout

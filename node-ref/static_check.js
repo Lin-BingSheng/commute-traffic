@@ -1672,7 +1672,10 @@ function rhsExpression(src, at) {
 //   B. scheduleSlotAt 只放「给定时刻」，不许出现 System.currentTimeMillis()（在上一段查）；
 //   C. nextAfterFire 有补推循环（晚几天才响时不会排一个过去的时刻）；
 //   D. rescheduleAfterFire 按 firedAtMs 推，且在"用户改过时间"时退回从现在就重算；
-//   E. AlarmReceiver 读 extra、把它一路传到 finally 里的 rescheduleAfterFire。
+//   E. AlarmReceiver 读 extra、把它一路传到 finally 里的 rescheduleAfterFire，并把
+//      「设定 / 被叫醒 / 通知发出」三个时刻落盘（真机上「晚十分钟」要靠这三个时刻定性）；
+//   F. 主页真的把这三个时刻**和延迟**显示出来，且挂在 onResume 上刷新
+//      （记下来不看等于没记；不刷新，用户看到的永远是旧数据）。
 {
   const f = ktFiles.find((p) => path.basename(p) === 'ScheduleUtils.kt');
   if (!f) {
@@ -1772,7 +1775,7 @@ function rhsExpression(src, at) {
     }
   }
 
-  // ---- E. AlarmReceiver 侧：读 extra → 传参 → finally 里按它续排 ----
+  // ---- E. AlarmReceiver 侧：读两个时刻 → 传参 → finally 里按「应响时刻」续排 → 落盘 ----
   const af = ktFiles.find((p) => path.basename(p) === 'AlarmReceiver.kt');
   if (!af) {
     problems.push('未找到 AlarmReceiver.kt');
@@ -1781,14 +1784,125 @@ function rhsExpression(src, at) {
     const recvBody = fnBody(asrc, 'override fun onReceive(');
     if (!recvBody) {
       problems.push('AlarmReceiver.kt: 未找到 onReceive 函数体');
-    } else if (!/getLongExtra\s*\(\s*ScheduleUtils\.EXTRA_SCHEDULED_AT\s*,/.test(recvBody)) {
-      problems.push('AlarmReceiver.kt: onReceive 没有 getLongExtra(ScheduleUtils.EXTRA_SCHEDULED_AT, …)（读不到应响时刻，响完只能从"现在"重算 → 提前触发会一天响两次）');
+    } else {
+      if (!/getLongExtra\s*\(\s*ScheduleUtils\.EXTRA_SCHEDULED_AT\s*,/.test(recvBody)) {
+        problems.push('AlarmReceiver.kt: onReceive 没有 getLongExtra(ScheduleUtils.EXTRA_SCHEDULED_AT, …)（读不到应响时刻，响完只能从"现在"重算 → 提前触发会一天响两次）');
+      }
+      // 第二个时刻：闹钟真正被叫醒的时刻。少了它，「实际晚了 10 分钟」到底晚在唤醒
+      // 还是晚在通知，线上就永远没有证据（两者修法完全不同）。
+      if (!/System\.currentTimeMillis\s*\(\s*\)/.test(recvBody)) {
+        problems.push('AlarmReceiver.kt: onReceive 没有取 System.currentTimeMillis() 当「被叫醒的时刻」（少了这一项，就分不清 10 分钟是系统推后了唤醒、还是通知被系统冻住，只能靠用户描述猜）');
+      }
+      // 两个时刻都必须真的传进 handleAlarm —— 按实参位置看，别用正则搜名字：
+      // 搜名字的话「取到了但只传了一个」照样全绿。
+      const haRe = /handleAlarm\s*\(/g;
+      const haMatch = haRe.exec(recvBody);
+      const haArgs = haMatch
+        ? splitTopLevelArgs(callArgText(recvBody, haMatch.index + haMatch[0].length - 1) || '')
+        : [];
+      if (haArgs.length !== 5) {
+        problems.push(`AlarmReceiver.kt: onReceive 里的 handleAlarm(...) 传了 ${haArgs.length} 个实参，应为 5 个（context, direction, intendedAt, wokeAt, pending）（少一个，某个时刻就传不进后续处理）`);
+      } else {
+        if (haArgs[2] !== 'intendedAt') {
+          problems.push(`AlarmReceiver.kt: onReceive 传给 handleAlarm 的第 3 个实参是 ${haArgs[2]}，应为 intendedAt（设定时刻）（传错位置会让「应响时刻」和「被叫醒时刻」整体错位）`);
+        }
+        if (haArgs[3] !== 'wokeAt') {
+          problems.push(`AlarmReceiver.kt: onReceive 传给 handleAlarm 的第 4 个实参是 ${haArgs[3]}，应为 wokeAt（真正的叫醒时刻）（拿 intendedAt 顶替它，主页那行就永远显示「闹钟刚好准时」，把「系统推后唤醒」这种情形彻底藏起来）`);
+        }
+      }
     }
-    if (!/private\s+fun\s+handleAlarm\s*\([\s\S]{0,240}?firedAtMs\s*:\s*Long/.test(asrc)) {
-      problems.push('AlarmReceiver.kt: handleAlarm 没有 firedAtMs: Long 形参（应响时刻传不进后续处理，等于白读）');
+
+    if (!/private\s+fun\s+handleAlarm\s*\([\s\S]{0,280}?intendedAt\s*:\s*Long\s*,\s*wokeAt\s*:\s*Long/.test(asrc)) {
+      problems.push('AlarmReceiver.kt: handleAlarm 的形参必须是 (context, direction, intendedAt: Long, wokeAt: Long, pending)（两个时刻缺一个，或者顺序反了，后面记下来的三个时刻就全是错的）');
     }
-    if (!/finally\s*\{[^}]*ScheduleUtils\.rescheduleAfterFire\(\s*context\s*,\s*direction\s*,\s*firedAtMs\s*\)/.test(asrc)) {
-      problems.push('AlarmReceiver.kt: finally 里不是 ScheduleUtils.rescheduleAfterFire(context, direction, firedAtMs)（改回 reschedule 就是按"现在"重算，提前触发的 ROM 会一天响两次）');
+
+    // ★ 本轮最容易犯、后果最严重的一条：finally 里续排必须用 intendedAt，不许用 wokeAt。
+    // 拿叫醒时刻去续排 = 把「早触发导致一天响两次」那个 bug 原样装回去，而且完全没有
+    // 可见症状（不崩、不报错、现有断言全绿）。所以按实参位置取，不搜名字。
+    const rafRe = /ScheduleUtils\.rescheduleAfterFire\s*\(/g;
+    const rafMatch = rafRe.exec(asrc);
+    if (!rafMatch) {
+      problems.push('AlarmReceiver.kt: 找不到 ScheduleUtils.rescheduleAfterFire( 调用（响完之后没人排下一次 → 只响一次就永久静默）');
+    } else {
+      const rafArgs = splitTopLevelArgs(
+        callArgText(asrc, rafMatch.index + rafMatch[0].length - 1) || ''
+      );
+      if (rafArgs.length !== 3) {
+        problems.push(`AlarmReceiver.kt: rescheduleAfterFire(...) 传了 ${rafArgs.length} 个实参，应为 3 个（context, direction, intendedAt）`);
+      } else if (rafArgs[2] !== 'intendedAt') {
+        problems.push(`AlarmReceiver.kt: rescheduleAfterFire 的第 3 个实参是 ${rafArgs[2]}，应为 intendedAt 应响时刻（拿叫醒时刻 wokeAt 去续排，等于把「早触发导致同一天响两次」那个 bug 装回去：提前触发的 ROM 会把下一次排成 20 秒后再响一次）`);
+      }
+      if (!/finally\s*\{[^}]*ScheduleUtils\.rescheduleAfterFire\(/.test(asrc)) {
+        problems.push('AlarmReceiver.kt: rescheduleAfterFire 不在 finally 里（0 条路线提前 return 会把下一次闹钟一起跳过，此后永久静默）');
+      }
+    }
+
+    // 三个时刻必须真的落盘：没有这一笔，主页那行永远是空的，真机上「晚 10 分钟」还是无从定性。
+    const lfRe = /Prefs\.setLastFireRecord\s*\(/g;
+    const lfMatch = lfRe.exec(asrc);
+    if (!lfMatch) {
+      problems.push('AlarmReceiver.kt: 没有写入上次提醒的三个时刻（缺 Prefs.setLastFireRecord 调用）（「实际比设定晚 10 分钟」晚在唤醒还是晚在通知，线上就再没有证据了）');
+    } else {
+      const lfArgs = splitTopLevelArgs(callArgText(asrc, lfMatch.index + lfMatch[0].length - 1) || '');
+      if (lfArgs.length !== 5) {
+        problems.push(`AlarmReceiver.kt: Prefs.setLastFireRecord(...) 传了 ${lfArgs.length} 个实参，应为 5 个（context, direction, intendedAt, wokeAt, notifiedAt）`);
+      } else {
+        if (lfArgs[2] !== 'intendedAt' || lfArgs[3] !== 'wokeAt') {
+          problems.push(`AlarmReceiver.kt: Prefs.setLastFireRecord 的第 3/4 个实参是 ${lfArgs[2]} / ${lfArgs[3]}，应为 intendedAt / wokeAt（写错或写成同一个值，主页那行就分不清是系统晚叫醒还是通知晚发）`);
+        }
+        if (lfArgs[4] === lfArgs[3]) {
+          problems.push(`AlarmReceiver.kt: Prefs.setLastFireRecord 的「通知时刻」和「叫醒时刻」是同一个表达式 ${lfArgs[4]}（两个时刻永远相等，等于没记通知时刻，延迟永远显示 0）`);
+        }
+      }
+      // 两条分支（发通知 / 撤通知）都必须「先记三个时刻、再 finish」：
+      // 先 finish 再记，进程随时可能被回收，记录就丢了；少记一条分支，
+      // 用户把路线删光之后主页会一直挂着上一条对不上的记录。
+      const finCount = (asrc.match(/finally\s*\{[^}]*recordFire\s*\([^}]*\bpending\.finish\(\)/g) || []).length;
+      if (finCount !== 2) {
+        problems.push(`AlarmReceiver.kt: 只有 ${finCount} 个 finally 是「先 recordFire(...) 再 pending.finish()」，应为 2 个（发通知和撤通知两条分支都要记，且记录要在 finish 之前）`);
+      }
+    }
+  }
+
+  // ---- F. 主页必须真的把这三个时刻**以及延迟**显示出来 ----
+  // 记录落盘了但没人显示，等于白记：真机再出现「晚十分钟」，用户依然只能说「大概十几分钟」。
+  // 这一层是整条诊断链的唯一出口，所以查的不只是「有没有读记录」，而是「读了之后有没有
+  // 真的把那句话摆到屏幕上」—— 记录得再准，页面不报「晚 N 分钟」，一样等于没记。
+  const mainKt = ktFiles.find((p) => path.basename(p) === 'MainActivity.kt');
+  if (!mainKt) {
+    problems.push('未找到 MainActivity.kt');
+  } else {
+    const msrc = stripKotlinComments(fs.readFileSync(mainKt, 'utf8'));
+    if (!/Prefs\.getLastFireRecord\s*\(/.test(msrc)) {
+      problems.push('MainActivity.kt: 没有读 Prefs.getLastFireRecord（记下来的三个时刻没人显示，等于没记）');
+    }
+    if (!/binding\.tvLastFire/.test(msrc)) {
+      problems.push('MainActivity.kt: 没有往 tvLastFire 里写东西（主页那行「上次提醒」永远是空的）');
+    }
+
+    const rlfBody = fnBody(msrc, 'private fun refreshLastFire(');
+    if (!rlfBody) {
+      problems.push('MainActivity.kt: 未找到 refreshLastFire 函数体（三个时刻没人算，主页那行永远是空的）');
+    } else {
+      // 两种偏差必须**都**能说出来：少了任何一个分支，「系统推后唤醒」或「通知被冻住」
+      // 就有一半情形永远显示不出来，那正好是这次要定的性。
+      if (!/R\.string\.last_fire_woke_late/.test(rlfBody) || !/R\.string\.last_fire_notify_late/.test(rlfBody)) {
+        problems.push('MainActivity.kt: refreshLastFire 没有把「系统晚叫醒 / 通知晚发」两种偏差都显示出来（偏差算出来了却不说，等于没记 —— 真机「晚 10 分钟」照样无从定性）');
+      }
+      // 赋值必须真的把 suffix 拼上去：只赋 base 的话三个时刻有了、延迟却被吞掉。
+      const flat = rlfBody.replace(/\s+/g, ' ');
+      if (!/binding\.tvLastFire\.text = [^=]{0,80}?\+ suffix/.test(flat)) {
+        problems.push('MainActivity.kt: 主页没有把延迟拼到那一行上（记录写对了却不说，等于没记）');
+      }
+    }
+
+    // 光有 refreshLastFire 还不够：不挂在 onResume 上，用户从系统设置回来、
+    // 或者闹钟刚在后台响过，看到的都是进页面那一刻的旧数据。
+    const resumeBody = fnBody(msrc, 'override fun onResume(');
+    if (!resumeBody) {
+      problems.push('MainActivity.kt: 未找到 onResume 函数体');
+    } else if (!/refreshLastFire\s*\(\s*\)/.test(resumeBody)) {
+      problems.push('MainActivity.kt: onResume 没有刷新上次提醒那一行（用户从系统设置回来、或者刚收到提醒，看到的还是旧数据）');
     }
   }
 }

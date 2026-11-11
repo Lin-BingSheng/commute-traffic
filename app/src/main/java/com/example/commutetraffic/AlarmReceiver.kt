@@ -10,6 +10,7 @@ import com.example.commutetraffic.data.RouteStore
 import com.example.commutetraffic.model.DIR_WORK
 import com.example.commutetraffic.net.AmapClient
 import com.example.commutetraffic.util.NotificationHelper
+import com.example.commutetraffic.util.Prefs
 import com.example.commutetraffic.util.ScheduleUtils
 
 class AlarmReceiver : BroadcastReceiver() {
@@ -18,9 +19,13 @@ class AlarmReceiver : BroadcastReceiver() {
         val direction = intent.getIntExtra("direction", DIR_WORK)
         // 这次本该响的时刻，排闹钟时随 PendingIntent 带过来的（见 ScheduleUtils.EXTRA_SCHEDULED_AT）。
         // 老版本排下的闹钟没有这个 extra，读到 0L，后面会自动退回「从现在就往后算」。
-        // 不能在这里直接拿 System.currentTimeMillis() 顶替：某些 ROM 会提前触发，
-        // 拿"被叫醒的时刻"当基准就会把下一次排成"20 秒后再响一次"。
-        val firedAtMs = intent.getLongExtra(ScheduleUtils.EXTRA_SCHEDULED_AT, 0L)
+        // 不能拿下面那个 wokeAt 顶替它：某些 ROM 会提前触发，拿"被叫醒的时刻"当基准
+        // 就会把下一次排成"20 秒后再响一次"。
+        val intendedAt = intent.getLongExtra(ScheduleUtils.EXTRA_SCHEDULED_AT, 0L)
+        // 闹钟**真正**被叫醒的时刻。和 intendedAt 一起记下来：两者之差就是系统把唤醒
+        // 推后了多少。真机出现过「实际推送比设定晚 10 分钟」，只有把这两个时刻分开落盘，
+        // 才能分清是「系统推后了唤醒」还是「唤醒准时、通知被系统冻住」。
+        val wokeAt = System.currentTimeMillis()
 
         // 必须 goAsync()：本次广播要发网络请求、耗时数秒。
         // 若直接 return，系统认为广播已处理完，App 在后台又没有活跃组件，会立刻进入
@@ -33,7 +38,7 @@ class AlarmReceiver : BroadcastReceiver() {
         // 具体处理放在 handleAlarm 里：那边要用「提前 return」退出 0 条路线这条分支，
         // 放在普通函数里最稳 —— 这里的 runnable 是 SAM 转换的 lambda，往里写带标签的
         // return 能不能编译过，本机没 Gradle 验不了，不值得拿线上闹钟赌。
-        Thread { handleAlarm(context, direction, firedAtMs, pending) }.start()
+        Thread { handleAlarm(context, direction, intendedAt, wokeAt, pending) }.start()
     }
 
     /**
@@ -50,7 +55,8 @@ class AlarmReceiver : BroadcastReceiver() {
     private fun handleAlarm(
         context: Context,
         direction: Int,
-        firedAtMs: Long,
+        intendedAt: Long,
+        wokeAt: Long,
         pending: BroadcastReceiver.PendingResult
     ) {
         try {
@@ -66,6 +72,11 @@ class AlarmReceiver : BroadcastReceiver() {
                     } catch (e: Exception) {
                         Log.e(TAG, "cancel failed", e)
                     } finally {
+                        // 撤通知也是「这次闹钟处理完了」，同样记一笔：否则用户把路线删光后，
+                        // 主页会一直挂着上一条记录，时间对不上反而误导。
+                        // 顺序要紧：先记录再 finish —— 记录若被 catch 兜住，finish 照跑；
+                        // 反过来则可能出现「广播已收尾、记录还没写」时进程被杀的缺口。
+                        recordFire(context, direction, intendedAt, wokeAt)
                         pending.finish()
                     }
                 }
@@ -84,6 +95,11 @@ class AlarmReceiver : BroadcastReceiver() {
                 } catch (e: Exception) {
                     Log.e(TAG, "notify failed", e)
                 } finally {
+                    // 记录点必须在这里：notifyDirection 返回之后才算「通知真的发出去了」。
+                    // notify() 只是把任务交给系统、立刻返回，所以这里记下的时刻就是
+                    // 「我们这边完成投递」的时刻 —— 若它比 intendedAt 晚很多，说明整段处理
+                    // 被系统冻住了（而不是我们算得晚）。
+                    recordFire(context, direction, intendedAt, wokeAt)
                     pending.finish()
                 }
             }
@@ -95,12 +111,37 @@ class AlarmReceiver : BroadcastReceiver() {
             // 放在 finally 里：即使本次取数失败、或者上面因为 0 条路线提前 return 了，
             // 也必须把下一次的闹钟排上，否则一次异常会让此后所有天的提醒都消失。
             //
-            // 按「这次本该响的时刻」（firedAtMs）往后推，而不是按"现在"：
+            // 按「这次本该响的时刻」（intendedAt）往后推，而不是按"现在"、更不是按 wokeAt：
             // 某些厂商 ROM 会提前触发闹钟（实测 23:25 的闹钟 23:24:39.5 就响了）。若从
-            // "现在"算，"今天 23:25"还在未来 → 不加一天 → 20 秒后再响一次，同一天响两次、
-            // 反复重触发，真正的下一次永远排不出去。firedAtMs 是排闹钟时写进去的那个时刻，
-            // 与"什么时候被叫醒"无关。
-            ScheduleUtils.rescheduleAfterFire(context, direction, firedAtMs)
+            // "现在"/"被叫醒的时刻"算，"今天 23:25"还在未来 → 不加一天 → 20 秒后再响一次，
+            // 同一天响两次、反复重触发，真正的下一次永远排不出去。intendedAt 是排闹钟时
+            // 写进去的那个时刻，与"什么时候被叫醒"无关。
+            ScheduleUtils.rescheduleAfterFire(context, direction, intendedAt)
+        }
+    }
+
+    /**
+     * 把这次闹钟的三个时刻落盘，并打一行日志。
+     *
+     * 包 try/catch 是必须的：这行调用就在 `pending.finish()` 之前的同一个 finally 里，
+     * 写记录失败（存储满、进程正在被杀）绝不能把 finish 一起带走 —— 那样系统要等到
+     * 广播超时才认为处理完，而这段时间整段算在「App 还在跑」，反而更容易被判定为
+     * 后台耗电而限制。
+     *
+     * 日志在真机上可能读不到（部分 ROM 屏蔽 shell 读 logcat），但 CI / 模拟器上一条命令
+     * 就能看见三个时刻的差，比让用户描述「大概晚了十几分钟」准得多。
+     */
+    private fun recordFire(context: Context, direction: Int, intendedAt: Long, wokeAt: Long) {
+        try {
+            val notifiedAt = System.currentTimeMillis()
+            Prefs.setLastFireRecord(context, direction, intendedAt, wokeAt, notifiedAt)
+            Log.i(
+                TAG,
+                "fire dir=$direction intended=$intendedAt woke=$wokeAt" +
+                    " notified=$notifiedAt late=${notifiedAt - intendedAt}ms"
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "record fire failed", e)
         }
     }
 

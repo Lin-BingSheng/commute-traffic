@@ -35,6 +35,9 @@ import com.example.commutetraffic.util.Prefs
 import com.example.commutetraffic.util.RouteMirror
 import com.example.commutetraffic.util.ScheduleUtils
 import com.example.commutetraffic.util.TrafficUtils
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
@@ -70,6 +73,9 @@ class MainActivity : AppCompatActivity() {
         // 通知权限 / 渠道 / 精准闹钟开关都可能被用户在系统设置里改掉，每次回来重查一次，
         // 用户在设置页开了权限，返回时这条提示要立刻消失（"改完确实生效了"）
         refreshNotifyState()
+        // 上一次提醒落地的三个时刻（设定 / 叫醒 / 通知发出）。闹钟可能刚在后台响过，
+        // 所以每次回前台都要重读，不能只在 onCreate 里读一次。
+        refreshLastFire()
     }
 
     override fun onRequestPermissionsResult(
@@ -284,6 +290,57 @@ class MainActivity : AppCompatActivity() {
         binding.btnNotifyFix.setOnClickListener { action() }
         binding.notifyStatusBar.setOnClickListener { action() }
     }
+
+    /**
+     * 主页那行「上次提醒：设定 13:00 · 闹钟 13:00 · 通知 13:12」。
+     *
+     * 为什么要有这一行：真机反馈「实际推送比设定晚 10 分钟」，而晚只可能来自两处，
+     * 修法完全不同 ——
+     *  - 闹钟自己就晚了 → 系统把唤醒推后了（国产 ROM 的省电策略常见）；
+     *  - 闹钟准时、只有通知晚 → 我们的进程被系统冻结，网络请求跟着挂起，
+     *    等用户拿起手机解锁那一刻才解冻发出。
+     * 三个时刻摆在一起，用户截个图就能定性；否则只能靠「大概晚了十几分钟」这种描述去猜。
+     *
+     * 偏差 ≥ 1 分钟才追加括号，且两个括号二选一、「唤醒晚了」优先：唤醒都晚了通知必然跟着晚，
+     * 先说通知会把真正的起因藏起来。两段都 < 1 分钟就只显示三个时刻，不写「准时」——
+     * 一行没有括号的记录本身就说明这次是准的，多写一个词只是噪音。
+     */
+    private fun refreshLastFire() {
+        val rec = Prefs.getLastFireRecord(this)
+        if (rec == null) {
+            // 老版本升级上来没有这些键（或还没响过一次）：整行不显示，不留空行占位
+            binding.tvLastFire.visibility = View.GONE
+            return
+        }
+        val base = getString(
+            R.string.last_fire_line,
+            clockText(rec.intendedAt),
+            clockText(rec.wokeAt),
+            clockText(rec.notifiedAt)
+        )
+        val wokeLateMin = lateMinutes(rec.intendedAt, rec.wokeAt)
+        val notifyLateMin = lateMinutes(rec.intendedAt, rec.notifiedAt)
+        val suffix = when {
+            wokeLateMin >= 1 -> getString(R.string.last_fire_woke_late, wokeLateMin)
+            notifyLateMin >= 1 -> getString(R.string.last_fire_notify_late, notifyLateMin)
+            else -> ""
+        }
+        binding.tvLastFire.text = base + suffix
+        binding.tvLastFire.visibility = View.VISIBLE
+    }
+
+    /** 绝对毫秒 → HH:mm（24 小时制，和详情页、通知里的时间写法保持一致）。 */
+    private fun clockText(atMs: Long): String =
+        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(atMs))
+
+    /**
+     * 比设定时刻晚了几分钟（向下取整）。
+     *
+     * 早于设定时刻（ROM 提前触发）会得到 0 或负数，调用方统一用 `>= 1` 判断，
+     * 所以「早」不会被误报成延迟 —— 早期触发是这个 App 已知且已修过的行为，不是问题。
+     */
+    private fun lateMinutes(intendedAt: Long, actualAt: Long): Int =
+        ((actualAt - intendedAt) / 60_000L).toInt()
 
     private fun openAppNotificationSettings() {
         val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
