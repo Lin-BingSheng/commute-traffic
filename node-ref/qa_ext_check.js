@@ -11,6 +11,9 @@ const {
 } = require('./index');
 
 const DATE = '2025-05-12';
+// 折叠态色带格数（规格 §4 / §8 定死；按锁屏正文控件 660px 逐像素实测，不是 displayWidth 结论）。
+// 唯一入口：规格拍板改数时只动这一行。
+const SPEC_COLLAPSED_CELLS = 4;
 const R = (id, name) => ({ id, name, direction: 0 });
 let passed = 0, failed = 0;
 function check(name, fn) {
@@ -136,10 +139,13 @@ check('B-9 通知槽位分工 + worstCongestedRoad（最大 / 空 / 单条）', 
   assert.strictEqual(worstCongestedRoad([{ name: 'X', meters: 1 }]).name, 'X', '单条应返回它自己');
 
   // 色带真值由 bandCells 按 segments 切格算出（规格 §3.0：不许硬编码）
-  const band6 = bandCells(rt.segments, NOTIF_BAND_CELLS_COLLAPSED).map(bandEmoji).join('');
+  const bandC = bandCells(rt.segments, NOTIF_BAND_CELLS_COLLAPSED).map(bandEmoji).join('');
   const band14 = bandCells(rt.segments, NOTIF_BAND_CELLS).map(bandEmoji).join('');
+  // 格数由规格 §4 + §8 定死：折叠 4 / 展开 14
+  assert.strictEqual(NOTIF_BAND_CELLS_COLLAPSED, SPEC_COLLAPSED_CELLS,
+    `规格 §4/§8：NOTIF_BAND_CELLS_COLLAPSED 必须为 ${SPEC_COLLAPSED_CELLS}，实际 ${NOTIF_BAND_CELLS_COLLAPSED}`);
   // emoji 是代理对，格数必须按码点算
-  assert.strictEqual([...band6].length, 6, `折叠态色带应 6 格：${band6}`);
+  assert.strictEqual([...bandC].length, SPEC_COLLAPSED_CELLS, `折叠态色带应 ${SPEC_COLLAPSED_CELLS} 格：${bandC}`);
   assert.strictEqual([...band14].length, 14, `展开态色带应 14 格：${band14}`);
 
   const c = buildNotificationContent(0, [rt], '08:00');
@@ -151,12 +157,12 @@ check('B-9 通知槽位分工 + worstCongestedRoad（最大 / 空 / 单条）', 
   assert.ok(!c.title.includes('分 · '), `旧格式「46分 · 路线名」已废弃：${c.title}`);
   assert.strictEqual(c.subText, '', `subText 槽位已停用，应为空串：${c.subText}`);
 
-  // —— contentText：{状态词}[ · 堵{km}] + 两个半角空格 + 6 格色带（行尾）——
-  assert.strictEqual(c.contentText, `严重拥堵 · 堵9公里  ${band6}`,
+  // —— contentText：{状态词}[ · 堵{km}] + 两个半角空格 + 4 格色带（行尾）（规格 §2.1 第 2 行 / §4）——
+  assert.strictEqual(c.contentText, `严重拥堵 · 堵9公里  ${bandC}`,
     `折叠态正文不符：${JSON.stringify(c.contentText)}`);
   assert.ok(c.contentText.includes('堵9公里'), `contentText 应含拥堵里程：${c.contentText}`);
   assert.ok(!c.contentText.includes('最堵'),
-    `折叠态不再显示最堵路名（20 字预算放不下，规格 §6）：${c.contentText}`);
+    `折叠态不再显示最堵路名（锁屏正文控件只有 660px：最坏文字 431px + 3 字路名 129px = 560px，加 4 格色带 208px = 768px > 660px，规格 §6 / §9）：${c.contentText}`);
   assert.ok(!c.contentText.includes('全程'),
     `折叠态不再显示总里程（用户明确说没用，规格 §6）：${c.contentText}`);
   assert.ok(!c.contentText.includes('分'), `contentText 不应含耗时：${c.contentText}`);

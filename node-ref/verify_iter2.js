@@ -60,14 +60,23 @@ function dw(s) {
   return w;
 }
 
-// 色带：格数由规格 §4 定（折叠 6 / 展开 14），颜色由 bandCells 按 segments 切格算出。
+// 色带：格数由规格 §4 定（折叠 4 / 展开 14）。折叠 4 格是锁屏正文控件 660px（SystemUI 布局树
+// `android:id/text` bounds）+ 色块步进 52px 逐像素算出来的结论，**不是** displayWidth 结论；
+// 颜色由 bandCells 按 segments 切格算出。
+// ⚠️ 折叠格数只有这一个入口（SPEC_COLLAPSED_CELLS）：规格拍板改数时只动这一行 + 各断言里的文案。
+const SPEC_COLLAPSED_CELLS = 4;
 const BAND_CHARS = '🟩🟨🟥⬜';
 const isBandLine = (s) => s.length > 0 && [...s].every((ch) => BAND_CHARS.includes(ch));
 const bandStr = (rt, cells) => I.bandCells(rt.segments, cells).map(I.bandEmoji).join('');
-const band6 = (rt) => bandStr(rt, I.NOTIF_BAND_CELLS_COLLAPSED);
+const bandCollapsed = (rt) => bandStr(rt, I.NOTIF_BAND_CELLS_COLLAPSED);
 const band14 = (rt) => bandStr(rt, I.NOTIF_BAND_CELLS);
 const stripBand = (s) => s.replace(/[🟩🟨🟥⬜]/gu, '').replace(/⏎/g, '').trim();
 const countBand = (s) => [...s].filter((ch) => BAND_CHARS.includes(ch)).length;
+
+// 展开态多路线行的一行容量（规格 §2.0：模拟器实测 ∈ [19.5, 20.0) 字，取 19.5 作门槛；§8 点名要求）。
+// 这是断言的局部常量，不是被测代码里的常量（`NOTIF_ROW_LINE_MAX_WIDTH` 已随「最堵」尾段一起删除，
+// 通知链上不再有任何宽度判定）。
+const ROW_LINE_MAX_WIDTH = 19.5;
 
 // 构造用于「文案四槽位」的 RouteTraffic：buildNotificationContent/pickRecommended 只读
 // route.name / durationMin / worstStatus / distanceMeters / congestedMeters / durationSec / error / segments，
@@ -260,13 +269,14 @@ check('C1', '推荐不在第 0 位（最短那条在第 2 位）→ title/conten
   const c = buildNotificationContent(DIR_WORK, list, '08:05');
   eq(c.title, '上班 海翔大道 27分', 'title = {方向}␣{名}␣{n}分（取推荐那条，无状态 emoji）');
   eq(c.subText, '', 'subText 槽位停用（恒空串）');
-  eq(c.contentText, '顺畅  ' + band6(hai), 'contentText = {状态}␣␣{band6}（推荐那条，不重复 title）');
+  eq(c.contentText, '顺畅  ' + bandCollapsed(hai), 'contentText = {状态}␣␣{band5}（推荐那条，不重复 title）');
 
   const lines = c.bigText.split('\n');
   const exp = [
     '海翔大道 27分 顺畅', band14(hai),
-    '成功大道 31分 拥堵 堵5.1公里 最堵仙岳路', band14(cheng),
-    '环岛干道 38分 严重拥堵 堵12.5公里 最堵演武大桥', band14(huan),
+    // 规格 §2.1 第 4 行 + §7.3：多路线行只到「堵{公里}」为止，不再拼「最堵{路名}」
+    '成功大道 31分 拥堵 堵5.1公里', band14(cheng),
+    '环岛干道 38分 严重拥堵 堵12.5公里', band14(huan),
   ];
   eq(lines.length, exp.length, '3 条 × 2 行 = 6 行 bigText');
   exp.forEach((e, i) => eq(lines[i], e, `bigText 第 ${i + 1} 行`));
@@ -284,10 +294,10 @@ check('C2', '推荐在第 0 位（对照组）→ 同一套格式', () => {
   const cheng = SPEC.chengGong();
   const c = buildNotificationContent(DIR_WORK, [hai, cheng], '08:05');
   eq(c.title, '上班 海翔大道 27分', 'title');
-  eq(c.contentText, '顺畅  ' + band6(hai), 'contentText');
+  eq(c.contentText, '顺畅  ' + bandCollapsed(hai), 'contentText');
   eq(c.bigText, [
     '海翔大道 27分 顺畅', band14(hai),
-    '成功大道 31分 拥堵 堵5.1公里 最堵仙岳路', band14(cheng),
+    '成功大道 31分 拥堵 堵5.1公里', band14(cheng),
   ].join('\n'), 'bigText');
   return '与 C1 同格式（每条 2 行）';
 });
@@ -419,7 +429,7 @@ check('C11', 'S1｜单条 · 全程通畅 → title / contentText / bigText 共 
   const c = buildNotificationContent(DIR_WORK, [a], '08:05');
   eq(c.title, '上班 海翔大道 27分', 'S1 title');
   eq(c.subText, '', 'S1 subText');
-  eq(c.contentText, '顺畅  ' + band6(a), 'S1 contentText = {状态}␣␣{band6}');
+  eq(c.contentText, '顺畅  ' + bandCollapsed(a), 'S1 contentText = {状态}␣␣{band5}');
   eq(c.bigText, '全程没有堵点\n' + band14(a), 'S1 bigText（1 条不重复名字和耗时，改说「堵在哪」）');
   eq(c.bigText.split('\n').length + 1, 3, '1 条 = bigText 2 行 + title = 3 行');
   return '四槽位逐字一致；行数 3';
@@ -428,7 +438,7 @@ check('C11', 'S1｜单条 · 全程通畅 → title / contentText / bigText 共 
 check('C12', '全畅通 → contentText 无「堵」；「堵」字只允许出现在「全程没有堵点」；无「最堵」无里程', () => {
   const a = SPEC.haiXiang(); // 27 分 畅通 19.3 公里 无拥堵
   const c = buildNotificationContent(DIR_WORK, [a], '08:05');
-  eq(c.contentText, '顺畅  ' + band6(a), 'contentText = 状态词 + 色带');
+  eq(c.contentText, '顺畅  ' + bandCollapsed(a), 'contentText = 状态词 + 色带');
   assert(!c.contentText.includes('堵'), 'contentText 不应含「堵」：' + c.contentText);
   assert(!c.contentText.includes('全程'), '折叠态不应再出现「全程{km}」（规格 §6 已删）');
   const lines = c.bigText.split('\n');
@@ -436,7 +446,7 @@ check('C12', '全畅通 → contentText 无「堵」；「堵」字只允许出�
   eq(lines.filter((l) => l.includes('堵')).length, 1, '「堵」字只允许出现在「全程没有堵点」这一行');
   assert(!c.bigText.includes('最堵'), '全畅通不应出现「最堵」：' + c.bigText);
   assert(!/\d/.test(c.bigText), '全畅通不应出现任何里程数字：' + c.bigText);
-  eq(band6(a), '🟩'.repeat(6), '折叠态 6 格全绿');
+  eq(bandCollapsed(a), '🟩'.repeat(SPEC_COLLAPSED_CELLS), `折叠态 ${SPEC_COLLAPSED_CELLS} 格全绿（规格 §4：按锁屏可用宽度像素实测定）`);
   eq(band14(a), '🟩'.repeat(14), '展开态 14 格全绿（无拥堵也要画色带）');
   return 'contentText 无「堵」、无「全程{km}」；色带仍画';
 });
@@ -445,7 +455,7 @@ check('C13', 'S5｜某条失败 → 失败行置底、只占 1 行、不画色�
   const ok = SPEC.haiXiang();
   const c = buildNotificationContent(DIR_WORK, [ok, ERR('成功大道')], '08:05');
   eq(c.title, '上班 海翔大道 27分', 'S5 title（取成功的那条）');
-  eq(c.contentText, '顺畅  ' + band6(ok), 'S5 contentText 只讲推荐那条');
+  eq(c.contentText, '顺畅  ' + bandCollapsed(ok), 'S5 contentText 只讲推荐那条');
   eq(c.bigText, ['海翔大道 27分 顺畅', band14(ok), '⚪ 成功大道 没取到'].join('\n'), 'S5 bigText');
   const lines = c.bigText.split('\n');
   eq(lines.length, 3, '成功 2 行 + 失败 1 行 = 3（+ title = 4）');
@@ -659,11 +669,12 @@ check('C19', 'Kotlin 单测（S4）期望 bigText = JS 镜像输出（逐字）�
   const lines = actual.split('\n');
   eq(lines.length, 6, '3 条 × 2 行');
   eq(lines[0], '海翔大道 27分 顺畅', '表格行 = {名}␣{n}分␣{状态}（字段间单空格）');
-  eq(lines[2], '成功大道 31分 拥堵 堵5.1公里 最堵仙岳路', '表格行（有拥堵）');
-  eq(lines[4], '环岛干道 38分 严重拥堵 堵12.5公里 最堵演武大桥', '表格行（严重拥堵）');
-  // 规格 §2.1 点名的宽度：23.0 ≤ 26，所以「最堵演武大桥」保得住
-  eq(dw(lines[4]), 23.0, '规格 §2.1 的 23.0（按 §2.0 定义自算）');
-  eq(I.displayWidth(lines[4]), 23.0, '镜像 displayWidth 与自算一致');
+  // 规格 §2.1 第 4 行：多路线行 = {名}␣{n}分␣{状态}[␣堵{km}]，不拼「最堵{路名}」（§7.3）
+  eq(lines[2], '成功大道 31分 拥堵 堵5.1公里', '表格行（有拥堵）');
+  eq(lines[4], '环岛干道 38分 严重拥堵 堵12.5公里', '表格行（严重拥堵）');
+  // 规格 §2.1 第 4 行「实测」列点名的三行宽度：9.0 / 14.0 / 16.5
+  eq(dw(lines[4]), 16.5, '规格 §2.1 的 16.5（按 §2.0 定义自算）');
+  eq(I.displayWidth(lines[4]), 16.5, '镜像 displayWidth 与自算一致');
   for (const i of [1, 3, 5]) {
     assert(isBandLine(lines[i]), `第 ${i + 1} 行应为纯色带：${JSON.stringify(lines[i])}`);
     eq([...lines[i]].length, I.NOTIF_BAND_CELLS, `第 ${i + 1} 行色带格数`);
@@ -673,7 +684,7 @@ check('C19', 'Kotlin 单测（S4）期望 bigText = JS 镜像输出（逐字）�
     assert(!/^[🟢🟡🔴⚪🟩🟨🟥⬜]/u.test(lines[i]), `第 ${i + 1} 行不应以 emoji 开头：${JSON.stringify(lines[i])}`);
   }
   // 四边一致：Kotlin 单测 / JS 镜像 / contract / copy spec 同一行格式
-  const ROW = '环岛干道 38分 严重拥堵 堵12.5公里 最堵演武大桥';
+  const ROW = '环岛干道 38分 严重拥堵 堵12.5公里';
   const quad = [
     ['Kotlin 单测', ktExpected.includes(ROW)],
     ['JS 镜像', actual.includes(ROW)],
@@ -695,13 +706,13 @@ check('C20', '多条路线：每条 2 行（表格行 + 14 格色带）；失败
   const lines = r.bigText.split('\n');
   eq(lines.length, 6, 'bigText 行数（3 条 × 2 行）');
 
-  // 1) 文字行：不以空白/emoji 开头，必含「{名} {n}分 」，且满足 26 字预算
+  // 1) 文字行：不以空白/emoji 开头，必含「{名} {n}分 」，且满足 19.5 字预算（规格 §2.0 模拟器实测上限）
   for (let i = 0; i < lines.length; i += 2) {
     const no = i + 1;
     assert(!/^\s/u.test(lines[i]), `第 ${no} 行不得以空白开头`);
     assert(!/^[🟢🟡🔴⚪🟩🟨🟥⬜👉]/u.test(lines[i]), `第 ${no} 行不应以 emoji 开头：${JSON.stringify(lines[i])}`);
     assert(/^.+ \d+分 /.test(lines[i]), `第 ${no} 行应为「{名} {n}分 {状态}…」：${JSON.stringify(lines[i])}`);
-    assert(dw(lines[i]) <= I.NOTIF_ROW_LINE_MAX_WIDTH, `第 ${no} 行 displayWidth ${dw(lines[i])} 超 26 预算：${JSON.stringify(lines[i])}`);
+    assert(dw(lines[i]) <= ROW_LINE_MAX_WIDTH, `第 ${no} 行 displayWidth ${dw(lines[i])} 超 19.5 预算：${JSON.stringify(lines[i])}`);
   }
   // 2) 色带行：14 格、连续无空格、独占一行
   for (let i = 1; i < lines.length; i += 2) {
@@ -710,7 +721,7 @@ check('C20', '多条路线：每条 2 行（表格行 + 14 格色带）；失败
     assert(!lines[i].includes(' '), '色带行内不得有空格');
   }
   // 3) 折叠态：结论在前、两个半角空格、色带在行尾
-  eq(r.contentText, '顺畅  ' + band6(SPEC.haiXiang()), 'contentText');
+  eq(r.contentText, '顺畅  ' + bandCollapsed(SPEC.haiXiang()), 'contentText');
   assert(/^顺畅 {2}[🟩🟨🟥⬜]+$/u.test(r.contentText), 'contentText = 状态词 + 两个半角空格 + 色带：' + r.contentText);
   // 4) 失败行：⚪ 名 没取到，只占 1 行、不画色带
   const rf = buildNotificationContent(DIR_WORK, [SPEC.haiXiang(), ERR('成功大道')], '8:05');
@@ -820,15 +831,34 @@ check('C22', '共享常量/函数名三边一致（含 bandCells / sortByDuratio
   assert(js.includes('DETAIL_BAND_CELLS = 20;'), 'JS DETAIL_BAND_CELLS=20（仅保留给镜像）');
   assert(read(KT).includes('MAX_NOTIFICATION_ROUTES = 3'), 'Kotlin MAX_NOTIFICATION_ROUTES=3');
   assert(js.includes('MAX_NOTIFICATION_ROUTES = 3;'), 'JS MAX_NOTIFICATION_ROUTES=3');
-  // 色带格数（折叠 / 展开两套，按视觉定）：两侧必须同值
-  // 2026-10 第四次改版：`NOTIF_ROUTE_LINES` 已下线（三行格式被两行格式取代），
-  // 换成「折叠态 6 格」与「展开态每行 26 字预算」两个常量；规格 §8 点名要三方核对。
-  assert(read(KT).includes('NOTIF_BAND_CELLS_COLLAPSED = 6'), 'Kotlin NOTIF_BAND_CELLS_COLLAPSED=6');
-  assert(js.includes('NOTIF_BAND_CELLS_COLLAPSED = 6;'), 'JS NOTIF_BAND_CELLS_COLLAPSED=6');
-  assert(read(KT).includes('NOTIF_ROW_LINE_MAX_WIDTH = 26.0'), 'Kotlin NOTIF_ROW_LINE_MAX_WIDTH=26.0');
-  assert(js.includes('NOTIF_ROW_LINE_MAX_WIDTH = 26.0;'), 'JS NOTIF_ROW_LINE_MAX_WIDTH=26.0');
+  // 色带格数（折叠 / 展开两套，按像素定）：两侧必须同值
+  // 2026-10 第五次改版：折叠态 6 格 → 5 格 → 4 格（锁屏一行可用 660px 实测：
+  // 最坏文字 431px + 4 格 208px = 639px 放得下，5 格 691px 超 31px，最右一格被截）。
+  // 同时 `NOTIF_ROW_LINE_MAX_WIDTH`(26.0) 整个常量**删除**：它只服务于多路线行的「最堵{路名}」尾段，
+  // 尾段不存在了就没有判定对象，留一个没人读的常量就是假旋钮（规格 §6 / §8，contract §7）。
+  assert(read(KT).includes(`NOTIF_BAND_CELLS_COLLAPSED = ${SPEC_COLLAPSED_CELLS}`), `Kotlin NOTIF_BAND_CELLS_COLLAPSED=${SPEC_COLLAPSED_CELLS}`);
+  assert(js.includes(`NOTIF_BAND_CELLS_COLLAPSED = ${SPEC_COLLAPSED_CELLS};`), `JS NOTIF_BAND_CELLS_COLLAPSED=${SPEC_COLLAPSED_CELLS}`);
   assert(typeof I.NOTIF_BAND_CELLS_COLLAPSED === 'number', 'index.js 未导出 NOTIF_BAND_CELLS_COLLAPSED');
-  assert(typeof I.NOTIF_ROW_LINE_MAX_WIDTH === 'number', 'index.js 未导出 NOTIF_ROW_LINE_MAX_WIDTH');
+  eq(I.NOTIF_BAND_CELLS_COLLAPSED, SPEC_COLLAPSED_CELLS, 'index.js NOTIF_BAND_CELLS_COLLAPSED 值');
+  // 假旋钮守卫：源码 / 单测 / 导出里零命中；两份文档只允许出现在「已下线的符号」清单里
+  for (const [where, src] of [['Kotlin', read(KT)], ['index.js', js], ['node-ref/test.js', read('./test.js')]]) {
+    assert(!src.includes('NOTIF_ROW_LINE_MAX_WIDTH'), `${where} 仍残留已删除的 NOTIF_ROW_LINE_MAX_WIDTH`);
+  }
+  assert(!('NOTIF_ROW_LINE_MAX_WIDTH' in I), 'index.js 仍在导出已删除的 NOTIF_ROW_LINE_MAX_WIDTH');
+  for (const [where, file] of [['contract.md', './contract.md'],
+    ['notification-copy-spec.md', '../docs/notification-copy-spec.md'],
+    ['ARCHITECTURE.md', '../docs/ARCHITECTURE.md']]) {
+    // 文档里允许「记录删除」：命中行 ±5 行内必须出现「已下线 / 下线 / 删除 / 不再有」这类标记，
+    // 否则说明还把它当活常量在描述。
+    const src = read(file).split('\n');
+    const bad = [];
+    src.forEach((ln, i) => {
+      if (!ln.includes('NOTIF_ROW_LINE_MAX_WIDTH')) return;
+      const ctx = src.slice(Math.max(0, i - 5), i + 6).join('\n');
+      if (!/已下线|下线|删除|不再有/.test(ctx)) bad.push(`${where}:${i + 1}  ${ln.trim()}`);
+    });
+    eq(bad.length, 0, `以下位置仍把已删除的常量当活常量描述：${JSON.stringify(bad)}`);
+  }
   // 新增文案辅助函数：两侧同名、node 侧可 require
   ['statusShort', 'notifSingleLine', 'notifRowLine', 'bandLine'].forEach((f) => {
     assert(js.includes('function ' + f), 'index.js 缺少 ' + f);
@@ -977,7 +1007,7 @@ check('C28', 'S5 变体：失败路线即使排在输入第 0 位，也必须被
   const ok = SPEC.haiXiang();
   const c = buildNotificationContent(DIR_WORK, [ERR('成功大道'), ok], '08:05');
   eq(c.title, '上班 海翔大道 27分', 'title 取成功的那条（失败路线不参与推荐）');
-  eq(c.contentText, '顺畅  ' + band6(ok), 'contentText 只讲推荐那条');
+  eq(c.contentText, '顺畅  ' + bandCollapsed(ok), 'contentText 只讲推荐那条');
   const lines = c.bigText.split('\n');
   eq(lines.length, 3, '成功 2 行 + 失败 1 行 = 3（+ title = 4）');
   eq(lines[0], '海翔大道 27分 顺畅', '第 1 行 = 成功那条（表格行）');
@@ -1013,10 +1043,10 @@ check('C29', 'S7｜降级：title 前缀 ⚠️（NotificationHelper 加）+ 展
   const lines = bigText.split('\n');
   eq(lines[0], '海翔大道 27分 顺畅', 'S7 第 1 行：降级不删内容');
   eq(lines[1], band14(hai), 'S7 第 2 行色带');
-  eq(lines[2], '成功大道 31分 拥堵 堵5.1公里 最堵仙岳路', 'S7 第 3 行：最堵路名保留（展开态放得下）');
+  eq(lines[2], '成功大道 31分 拥堵 堵5.1公里', 'S7 第 3 行：多路线行只到「堵{公里}」为止，不拼最堵路名（§7.3）');
   eq(lines[lines.length - 1], hint, 'S7 末行 = degraded_hint（与 strings.xml 逐字一致）');
   eq(lines.length, 2 * 2 + 1, '2 条 × 2 行 + 1 行降级提示 = 5');
-  eq(base.contentText, '顺畅  ' + band6(hai), 'S7 contentText 不变（折叠态本来就没有路名）');
+  eq(base.contentText, '顺畅  ' + bandCollapsed(hai), 'S7 contentText 不变（折叠态本来就没有路名）');
 
   // >3 条 + 降级：先裁「另有 N 条更慢」（降级要追加末行提示，行数预算不够）
   const mk = (i) => { const r = T('路线' + i, 1800 + i * 60, '畅通', 20000, 0); r.degraded = true; return r; };
@@ -1032,8 +1062,8 @@ check('C30', 'S8｜状态未知：title 不因状态多字符；色带 ⬜；单
   const c = buildNotificationContent(DIR_WORK, [unk], '08:05');
   eq(c.title, '上班 海翔大道 27分', 'S8 title');
   eq(c.title, smooth.title, 'title 与畅通时逐字相同（不因状态多任何字符）');
-  eq(c.contentText, '未知  ' + band6(unk), 'S8 contentText');
-  eq(band6(unk), '⬜'.repeat(6), '未知 -> 折叠态 6 格 ⬜');
+  eq(c.contentText, '未知  ' + bandCollapsed(unk), 'S8 contentText');
+  eq(bandCollapsed(unk), '⬜'.repeat(SPEC_COLLAPSED_CELLS), `未知 -> 折叠态 ${SPEC_COLLAPSED_CELLS} 格 ⬜（规格 §4）`);
   eq(c.bigText, '全程没有堵点\n' + '⬜'.repeat(14), 'S8 单条 bigText（首行 = 全程没有堵点）');
   assert(!c.bigText.includes('堵5') && !c.contentText.includes('堵'), '未知且无拥堵时不应出现「堵{km}」');
 
@@ -1042,10 +1072,10 @@ check('C30', 'S8｜状态未知：title 不因状态多字符；色带 ⬜；单
   eq(multi[0], '海翔大道 27分 未知', '多条时未知行自报名字与耗时');
   assert(!multi[0].includes('堵'), '未知且无拥堵的行不应出现「堵」');
   eq(multi[1], '⬜'.repeat(14), '未知色带 14 格');
-  return 'title 不变；6 / 14 格 ⬜；两种行格式都正确';
+  return `title 不变；${SPEC_COLLAPSED_CELLS} / 14 格 ⬜；两种行格式都正确`;
 });
 
-check('C33', '行数预算（§2.1 行数账）1/2/3/4 条 + 超宽整段丢路名（§7.3，不做 … 截断）', () => {
+check('C33', '行数预算（§2.1 行数账）1/2/3/4 条 + 多路线行不拼路名（§7.3）', () => {
   const mk = (i) => T('路线' + i, 1800 + i * 60, '畅通', 20000, 0);
   const big = (n) => buildNotificationContent(DIR_WORK, Array.from({ length: n }, (_, i) => mk(i)), '8:05')
     .bigText.split('\n');
@@ -1057,21 +1087,29 @@ check('C33', '行数预算（§2.1 行数账）1/2/3/4 条 + 超宽整段丢路�
   eq(big(4).slice(0, 6).filter((l) => !isBandLine(l)).map((l) => l.split(' ')[0]).join(','),
     '路线0,路线1,路线2', '只展示最快 3 条（按耗时升序）');
 
-  // §7.3：超宽时「最堵{路名}」整段不给，不做 … 截断
+  // §7.3：多路线行只到「堵{公里}」为止 —— 「最堵{路名}」尾段整体删除，因此也不存在
+  // 「超宽丢路名」这条分支，任何情况下都不做 … 截断。8 字路线名放不下是**已知残余风险**
+  // （规格 §2.1 第 4 行 / contract §7：8 字名 20.5 字会折成 2 行），与尾段无关。
   const wide = T('一二三四五六七八', 2280, '严重拥堵', 21000, 12500, '演武大桥'); // 名 8 字
   const keep = T('环岛干道', 2280, '严重拥堵', 21000, 12500, '演武大桥');        // 名 4 字
   const rows = buildNotificationContent(DIR_WORK, [SPEC.haiXiang(), wide, keep], '08:05')
     .bigText.split('\n').filter((l) => !isBandLine(l));
   eq(rows.length, 3, '3 个文字行');
-  eq(rows[1], '一二三四五六七八 38分 严重拥堵 堵12.5公里', '超宽：整段丢「最堵{路名}」');
-  assert(!rows[1].includes('…'), '不得出现省略号：' + rows[1]);
-  assert(!rows[1].includes('最堵'), '丢弃后连「最堵」两个字都不留：' + rows[1]);
-  eq(rows[2], '环岛干道 38分 严重拥堵 堵12.5公里 最堵演武大桥', '未超宽：保留路名');
-  eq(dw(rows[2]), 23.0, '保留时宽度 23.0（规格 §2.1）');
-  eq(dw(rows[1] + ' 最堵演武大桥'), 27.0, '丢弃时 candidate 宽度 27.0 > 26（自算）');
-  assert(dw(rows[1]) <= I.NOTIF_ROW_LINE_MAX_WIDTH, '落地行必须在 26 字预算内');
+  eq(rows[1], '一二三四五六七八 38分 严重拥堵 堵12.5公里', '8 字名：格式与样例完全同构，不因宽度丢任何字段');
+  eq(rows[2], '环岛干道 38分 严重拥堵 堵12.5公里', '4 字名：同一格式');
+  assert(!rows.join('').includes('最堵'), '多路线行不得出现「最堵」：' + JSON.stringify(rows));
+  assert(!rows.join('').includes('…'), '不得出现省略号：' + JSON.stringify(rows));
+  eq(dw(rows[2]), 16.5, '样例行宽度 16.5（规格 §2.1 第 4 行实测列）');
+  eq(dw(rows[1]), 20.5, '8 字路线名那一行 20.5 字（规格/契约已声明：会折行，属残余风险，不截断）');
+  assert(dw(rows[2]) <= ROW_LINE_MAX_WIDTH, `样例行必须在 19.5 字预算内：${dw(rows[2])}`);
   eq(I.displayWidth(rows[1]), dw(rows[1]), '镜像 displayWidth 与自算一致（§2.0 口径）');
-  return '2/4/6/7 行；超宽整段丢路名，保留时 23.0';
+  // 规格 §8 的单测门槛：对样例集合，多路线行 displayWidth <= 19.5
+  const sampleRows = buildNotificationContent(DIR_WORK, [SPEC.haiXiang(), SPEC.chengGong(), SPEC.huanDao()], '08:05')
+    .bigText.split('\n').filter((l) => !isBandLine(l));
+  eq(sampleRows.length, 3, '样例 3 个文字行');
+  sampleRows.forEach((l, i) => assert(dw(l) <= ROW_LINE_MAX_WIDTH,
+    `样例第 ${i + 1} 行 displayWidth ${dw(l)} 超 19.5：${JSON.stringify(l)}`));
+  return `2/4/6/7 行；多路线行无「最堵」尾段、无宽度分支；样例行 ${sampleRows.map(dw).join('/')} ≤ 19.5`;
 });
 
 check('C34', 'polylineSegments 优先 tmc_polyline（精确到路况段），缺失时回退 step.polyline', () => {
@@ -1135,8 +1173,8 @@ check('C35', 'polyline 三边镜像：Kotlin / JS / contract 都有 polylineSegm
 // ===========================================================================
 console.log('\n── 九、新规格新增覆盖（§4 格数 / §7.2 分流 / §3 S5 名字）──');
 
-check('C36', '折叠态色带格数 = NOTIF_BAND_CELLS_COLLAPSED(6)；展开态 = NOTIF_BAND_CELLS(14)（§4）', () => {
-  eq(I.NOTIF_BAND_CELLS_COLLAPSED, 6, 'NOTIF_BAND_CELLS_COLLAPSED 必须为 6');
+check('C36', `折叠态色带格数 = NOTIF_BAND_CELLS_COLLAPSED(${SPEC_COLLAPSED_CELLS})；展开态 = NOTIF_BAND_CELLS(14)（§4）`, () => {
+  eq(I.NOTIF_BAND_CELLS_COLLAPSED, SPEC_COLLAPSED_CELLS, `NOTIF_BAND_CELLS_COLLAPSED 必须为 ${SPEC_COLLAPSED_CELLS}（规格 §4 / §8）`);
   eq(I.NOTIF_BAND_CELLS, 14, 'NOTIF_BAND_CELLS 必须为 14');
   const cases = [
     ['畅通', SPEC.haiXiang()],
@@ -1147,10 +1185,10 @@ check('C36', '折叠态色带格数 = NOTIF_BAND_CELLS_COLLAPSED(6)；展开态 
   ];
   for (const [name, rt] of cases) {
     const c = buildNotificationContent(DIR_WORK, [rt], '08:05');
-    // 折叠态：状态词 + 两个半角空格 + 6 格色带，色带在行尾
+    // 折叠态：状态词 + 两个半角空格 + 4 格色带，色带在行尾（规格 §2.1 第 2 行）
     const textPart = c.contentText.replace(/[🟩🟨🟥⬜]+$/u, '');
-    eq(c.contentText, textPart + band6(rt), `折叠态 contentText（${name}）`);
-    eq([...band6(rt)].length, I.NOTIF_BAND_CELLS_COLLAPSED, `折叠态色带格数（${name}）`);
+    eq(c.contentText, textPart + bandCollapsed(rt), `折叠态 contentText（${name}）`);
+    eq([...bandCollapsed(rt)].length, I.NOTIF_BAND_CELLS_COLLAPSED, `折叠态色带格数（${name}）`);
     assert(textPart.endsWith('  '), `文字与色带之间必须是两个半角空格（${name}）：${JSON.stringify(c.contentText)}`);
     // 展开态：14 格独占一行
     const bands = c.bigText.split('\n').filter(isBandLine);
@@ -1159,11 +1197,11 @@ check('C36', '折叠态色带格数 = NOTIF_BAND_CELLS_COLLAPSED(6)；展开态 
   }
   // 色带为空（segments 空 / 总距离 0）：退化且行尾不留空格；展开态整行不输出
   const empty = T('空分段', 1620, '畅通', 0, 0);
-  eq(I.bandCells(empty.segments, 6).length, 0, '前置：空分段切不出格');
+  eq(I.bandCells(empty.segments, SPEC_COLLAPSED_CELLS).length, 0, '前置：空分段切不出格');
   const ce = buildNotificationContent(DIR_WORK, [empty], '08:05');
   eq(ce.contentText, '顺畅', '色带为空时 contentText = {状态}，行尾不留空格');
   eq(ce.bigText, '全程没有堵点', '色带为空时对应色带行整行不输出（不留空行）');
-  return '6 / 14 格一致；空色带退化正确';
+  return `${SPEC_COLLAPSED_CELLS} / 14 格一致；空色带退化正确`;
 });
 
 check('C37', '§7.2 行格式只看 shown.size：==1 不写名字与耗时；>=2 每条都自报名字与耗时', () => {
@@ -1203,6 +1241,28 @@ check('C38', '1 条成功 + 1 条失败：成功那条**必须带名字**（show
   eq(solo.bigText.split('\n')[0], '全程没有堵点', '单条时不写名字');
   assert(!solo.bigText.includes('海翔大道'), '单条时不出现路线名');
   return 'shown.size=2 时成功那条带名字；=1 时不带';
+});
+
+// 规格 §8 写死了折叠态格数（`NOTIF_BAND_CELLS_COLLAPSED = N`），它是「规格 ↔ Kotlin ↔ Node ↔ 契约」
+// 四方核对的锚。锚本身在半迁移时最容易漏改，所以这里单独解析比对，而不是只比代码。
+check('C39', '折叠态格数四方同值：规格 §8 / Kotlin / index.js / contract.md 声明的 N 必须一致', () => {
+  const grab = (src, where) => {
+    const m = src.match(/NOTIF_BAND_CELLS_COLLAPSED\s*=\s*(\d+)/);
+    assert(m, `${where} 里找不到「NOTIF_BAND_CELLS_COLLAPSED = N」的声明`);
+    return Number(m[1]);
+  };
+  const declared = {
+    '规格§8': grab(read('../docs/notification-copy-spec.md'), 'docs/notification-copy-spec.md'),
+    Kotlin: grab(read(KT), 'TrafficUtils.kt'),
+    'index.js': grab(read('./index.js'), 'node-ref/index.js'),
+    契约: grab(read('./contract.md'), 'node-ref/contract.md'),
+    实现导出: I.NOTIF_BAND_CELLS_COLLAPSED,
+  };
+  const vals = Object.values(declared);
+  const detail = Object.entries(declared).map(([k, v]) => `${k}=${v}`).join(' / ');
+  eq(Math.min(...vals), Math.max(...vals), `折叠态格数四方不一致：${detail}`);
+  eq(declared.实现导出, SPEC_COLLAPSED_CELLS, `实现与断言期望不一致：${detail}`);
+  return detail;
 });
 
 console.log(`\n══════════════════════════════════════════════════`);
