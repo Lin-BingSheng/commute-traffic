@@ -696,10 +696,25 @@ check('C22', '共享常量/函数名三边一致（含 bandCells / sortByDuratio
   assert(js.includes('DETAIL_BAND_CELLS = 20;'), 'JS DETAIL_BAND_CELLS=20（仅保留给镜像）');
   assert(read(KT).includes('MAX_NOTIFICATION_ROUTES = 3'), 'Kotlin MAX_NOTIFICATION_ROUTES=3');
   assert(js.includes('MAX_NOTIFICATION_ROUTES = 3;'), 'JS MAX_NOTIFICATION_ROUTES=3');
-  // 「每条几行」开关：两侧必须同为 3（改策略时一起改，避免 Kotlin 9 行 / JS 6 行）
-  assert(read(KT).includes('NOTIF_ROUTE_LINES = 3'), 'Kotlin NOTIF_ROUTE_LINES=3');
-  assert(js.includes('NOTIF_ROUTE_LINES = 3;'), 'JS NOTIF_ROUTE_LINES=3');
-  assert(typeof I.NOTIF_ROUTE_LINES === 'number', 'index.js 未导出 NOTIF_ROUTE_LINES');
+  // 色带格数（折叠 / 展开两套，按视觉定）：两侧必须同值
+  // 2026-10 第四次改版：`NOTIF_ROUTE_LINES` 已下线（三行格式被两行格式取代），
+  // 换成「折叠态 6 格」与「展开态每行 26 字预算」两个常量；规格 §8 点名要三方核对。
+  assert(read(KT).includes('NOTIF_BAND_CELLS_COLLAPSED = 6'), 'Kotlin NOTIF_BAND_CELLS_COLLAPSED=6');
+  assert(js.includes('NOTIF_BAND_CELLS_COLLAPSED = 6;'), 'JS NOTIF_BAND_CELLS_COLLAPSED=6');
+  assert(read(KT).includes('NOTIF_ROW_LINE_MAX_WIDTH = 26.0'), 'Kotlin NOTIF_ROW_LINE_MAX_WIDTH=26.0');
+  assert(js.includes('NOTIF_ROW_LINE_MAX_WIDTH = 26.0;'), 'JS NOTIF_ROW_LINE_MAX_WIDTH=26.0');
+  assert(typeof I.NOTIF_BAND_CELLS_COLLAPSED === 'number', 'index.js 未导出 NOTIF_BAND_CELLS_COLLAPSED');
+  assert(typeof I.NOTIF_ROW_LINE_MAX_WIDTH === 'number', 'index.js 未导出 NOTIF_ROW_LINE_MAX_WIDTH');
+  // 新增文案辅助函数：两侧同名、node 侧可 require
+  ['statusShort', 'notifSingleLine', 'notifRowLine', 'bandLine'].forEach((f) => {
+    assert(js.includes('function ' + f), 'index.js 缺少 ' + f);
+    assert(typeof I[f] === 'function', 'index.js 未导出 ' + f);
+  });
+  ['statusShort', 'notifSingleLine', 'notifRowLine', 'bandLine'].forEach((f) => {
+    assert(read(KT).includes('fun ' + f), 'Kotlin 缺少 ' + f);
+  });
+  assert(!read(KT).includes('NOTIF_ROUTE_LINES'), 'Kotlin 仍残留已下线的 NOTIF_ROUTE_LINES');
+  assert(!js.includes('NOTIF_ROUTE_LINES'), 'index.js 仍残留已下线的 NOTIF_ROUTE_LINES');
   // 新增纯函数：两侧同名、contract 有记录、node 侧可 require
   assert(read(KT).includes('fun worstCongestedRoad'), 'Kotlin worstCongestedRoad');
   assert(js.includes('function worstCongestedRoad'), 'JS worstCongestedRoad');

@@ -1907,6 +1907,121 @@ function rhsExpression(src, at) {
   }
 }
 
+// ===========================================================================
+// 到点通知文案守卫（docs/notification-copy-spec.md 的落地钉子）
+// ===========================================================================
+// 背景：真机三条投诉 + 一条补充 —— ① 锁屏没有色带；② 锁屏显示「全程19.3公里」（对通勤前看一眼
+// 没有意义）；③ 展开态把 title 里的路线名和耗时念了第二遍；④ 折叠态和展开态都看不到「上班/下班」。
+// 改版把「谁 + 多久」钉在 title、「多难受」钉在折叠态、「其他选项 + 堵在哪」钉在展开态。
+//
+// 这类改动最容易被**下一次**顺手推翻，而且推翻之后编译能过、跑起来也不崩、现有断言还全绿，
+// 只有用户的四条意见原封不动地回来。所以拿守卫钉住这五条：
+//   1. title 必须带方向标签，且 buildNotificationContent 整段不许再出现 emoji(
+//      （状态 emoji 是代理对，displayWidth 按 2.0 算，等于白送 2 个字给路线名）；
+//   2. 折叠态正文必须带折叠态格数常量 + **两个**半角空格，且不许再出现「全程{km}」；
+//   3. 折叠态状态函数不许碰 worstCongestedRoad（锁屏 20 字放不下路名）；
+//   4. 折叠态格数必须等于 6（7 格视觉 20.4 就把那一行挤爆了）；
+//   5. 反向：旧三行格式的常量/函数必须绝迹（Kotlin 删了 Node 没删，test.js 会绿着骗人）。
+{
+  const f = ktFiles.find((p) => path.basename(p) === 'TrafficUtils.kt');
+  if (!f) {
+    problems.push('未找到 TrafficUtils.kt');
+  } else {
+    const src = stripKotlinComments(fs.readFileSync(f, 'utf8'));
+
+    // ---- 4. 折叠态格数常量必须等于 6 ----
+    // 放在最前面：后面几条都以它为前提（格数一旦变大，折叠态那一行必定超预算）。
+    if (!/const\s+val\s+NOTIF_BAND_CELLS_COLLAPSED\s*=\s*6(?![0-9])/.test(src)) {
+      problems.push('TrafficUtils.kt: NOTIF_BAND_CELLS_COLLAPSED 必须等于 6（折叠态只剩 20 字：文字最坏 11.0 + 两个空格 1.0 + 6 格 × 1.2 ≈ 19.2；7 格是 20.4 已经挤爆。改之前先看规格 §4 的宽度账）');
+    }
+    // 展开态 14 格是另一回事，别被顺手改成 6（那会让色带看不出「哪一段红」）
+    if (!/const\s+val\s+NOTIF_BAND_CELLS\s*=\s*14(?![0-9])/.test(src)) {
+      problems.push('TrafficUtils.kt: 展开态色带格数 NOTIF_BAND_CELLS 必须保持 14（它是独占一行、按视觉 16.8 算的，别和折叠态的 6 混成一个常量）');
+    }
+
+    const body = fnBody(src, 'fun buildNotificationContent(');
+    if (!body) {
+      problems.push('TrafficUtils.kt: 未找到 buildNotificationContent 函数体');
+    } else {
+      // ---- 1. title：方向打头 ----
+      const titleLine = (/(?:^|\n)\s*val\s+title\s*=\s*([^\n]*)/.exec(body) || [])[1];
+      if (titleLine == null) {
+        problems.push('TrafficUtils.kt: buildNotificationContent 里找不到 `val title = …`（title 是唯一在折叠态和展开态都渲染的槽位，方向只能放它）');
+      } else if (!/dirLabel/.test(titleLine)) {
+        problems.push('TrafficUtils.kt: title 没有方向标签（用户第 4 条意见就是「不知道上班还是下班」；方向写不进 contentText —— 展开态里 contentText 不渲染，写了也只有锁屏能看到）');
+      }
+      // ---- 1'. 整段不许再出现状态 emoji ----
+      if (/emoji\s*\(/.test(body)) {
+        problems.push('TrafficUtils.kt: buildNotificationContent 里又出现 emoji( 了（状态 emoji 是代理对，displayWidth 按 2.0 算，白吃 2 个字宽；而折叠态第二行已经有「状态词 + 色带」两个颜色信号，标题再来一个是第三个）');
+      }
+
+      // ---- 2. 折叠态正文：6 格色带 + 两个半角空格，且不许再出现「全程{km}」 ----
+      if (!/NOTIF_BAND_CELLS_COLLAPSED/.test(body)) {
+        problems.push('TrafficUtils.kt: 折叠态正文没有用 NOTIF_BAND_CELLS_COLLAPSED（锁屏色带必须在，这是用户第 1 条意见）');
+      }
+      if (!/" {2}"/.test(body)) {
+        problems.push('TrafficUtils.kt: 折叠态正文里找不到「两个半角空格」字面量（emoji 自带左右留白不均匀，紧贴一个空格时色带和汉字会粘在一起；规格 §4 要求硬编码两个半角空格）');
+      }
+      if (/formatMeters\s*\(\s*recommended\.distanceMeters\s*\)/.test(body) || body.includes('全程')) {
+        problems.push('TrafficUtils.kt: 折叠态正文又出现「全程{km}」了（用户原话：公里数对于通勤前看一眼路况来说是没有意义；总里程只在详情页保留）');
+      }
+      if (!/statusShort\s*\(/.test(body)) {
+        problems.push('TrafficUtils.kt: buildNotificationContent 没有用 statusShort( 拼折叠态正文（折叠态与展开态要说的话不一样，不能又退回 statusLine）');
+      }
+    }
+
+    // ---- 3. 折叠态状态函数不许碰最堵路名 ----
+    const shortBody = fnBody(src, 'private fun statusShort(');
+    if (!shortBody) {
+      problems.push('TrafficUtils.kt: 未找到 private fun statusShort（折叠态正文的状态词+拥堵里程就是它拼的；找不到说明有人把它改名或删了）');
+    } else {
+      if (/worstCongestedRoad/.test(shortBody)) {
+        problems.push('TrafficUtils.kt: statusShort 里出现了 worstCongestedRoad（锁屏那一行 20 字要放「状态 + 堵多少 + 色带」，塞不下路名；路名留给展开态）');
+      }
+      if (/label\s*\(/.test(shortBody) === false) {
+        problems.push('TrafficUtils.kt: statusShort 没有用 label( 取状态词（畅通必须显示成「顺畅」，直接拼 worstStatus 会让折叠态和详情页说出不一样的话）');
+      }
+      if (/statusLine\s*\(/.test(shortBody)) {
+        problems.push('TrafficUtils.kt: statusShort 调用了 statusLine(（它必然带「最堵{路名}」，折叠态放不下；statusLine 保留给详情页和单条路线的展开态）');
+      }
+    }
+
+    // ---- 5. 反向：旧三行格式必须绝迹 ----
+    const retired = [
+      ['NOTIF_ROUTE_LINES', '三行格式的「每条几行」开关（现在是「按 shown.size 分流」，不再有这个开关）'],
+      ['nameLine(', '三行格式的第 1 行「路线名 + 最堵路名」'],
+      ['metricLine(', '三行格式的第 2 行「耗时 + 状态 + 拥堵」'],
+      ['compactLine(', '旧的两行退版格式（一条路线一行说明，会折行）'],
+    ];
+    for (const g of ktFiles.concat(testKt)) {
+      const gs = stripKotlinComments(fs.readFileSync(g, 'utf8'));
+      const rel = path.relative(ROOT, g).replace(/\\/g, '/');
+      for (const [sym, why] of retired) {
+        if (gs.includes(sym)) {
+          problems.push(`${rel}: 仍残留 ${sym}（${why}；两行格式已取代它，留着就是留了半条旧路径）`);
+        }
+      }
+    }
+    const idxJs = path.join(ROOT, 'node-ref/index.js');
+    if (!fs.existsSync(idxJs)) {
+      problems.push('未找到 node-ref/index.js（通知文案的 Node 镜像；Kotlin 改了它没改，test.js 会绿着骗人）');
+    } else {
+      const js = fs.readFileSync(idxJs, 'utf8');
+      for (const [sym, why] of retired) {
+        if (js.includes(sym)) {
+          problems.push(`node-ref/index.js: 仍残留 ${sym}（${why}；Kotlin 删了 Node 没删，镜像就分家了）`);
+        }
+      }
+      if (!js.includes('NOTIF_BAND_CELLS_COLLAPSED = 6;')) {
+        problems.push('node-ref/index.js: 缺少 NOTIF_BAND_CELLS_COLLAPSED = 6（镜像与 Kotlin 必须逐字一致）');
+      }
+      if (!js.includes('function statusShort')) {
+        problems.push('node-ref/index.js: 缺少 function statusShort（镜像必须与 Kotlin 同名同义）');
+      }
+    }
+  }
+}
+
 console.log(`扫描：${ktFiles.length} 个主源 .kt，${testKt.length} 个测试 .kt，${layouts.length} 个 layout`);
 if (problems.length === 0) console.log('✅ 静态自检通过：R.* / binding.* / AmapClient 调用签名 / SDK 原生相机路径 / 日志脱敏 全部无问题');
 else {

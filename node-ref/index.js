@@ -44,15 +44,16 @@ const WORST_ORDER = { '严重拥堵': 4, '拥堵': 3, '缓行': 2, '畅通': 1, 
 // DETAIL_BAND_CELLS=20 仅作历史规格保留：test.js 的 20 格用例 / verify_iter2 的三边常量核对仍引用它。
 const NOTIF_BAND_CELLS = 14;
 const DETAIL_BAND_CELLS = 20;
-// 通知展开态最多显示几条路线：每条 NOTIF_ROUTE_LINES 行，3 条 × 3 行 = 9 行（+ title = 10 行，已超预算）。
-// 真机若被系统截断，优先把这里改成 2（9 行 → 6 行），不要先砍内容。
+// 通知**折叠态**（锁屏）色带格数：6。与展开态的 14 分开，因为两行的一行预算不一样：
+// 折叠态那行还要跟「严重拥堵 · 堵12.5公里」抢位置，总共只有 20 字。
+// 宽度账**按视觉**：文字最坏 11.0 + 两个空格 1.0 + 6 × 1.2 ≈ 19.2；7 格 20.4 已超。
+// displayWidth('🟩'×6) 会算成 12.0，那是假象（一个方块视觉只有 1.2），别拿它去砍格数。
+const NOTIF_BAND_CELLS_COLLAPSED = 6;
+// 通知展开态最多显示几条路线：每条最多 2 行（说明行 + 色带行），3 条 = 6 行（+ title = 7 行，在预算内）。
 const MAX_NOTIFICATION_ROUTES = 3;
-// 每条路线在展开态占几行（改这一个数字切换策略）：
-//   3 = 路线名行 + 耗时/拥堵行 + 色带行；2 = 退回旧版「说明行 + 色带行」（更宽、会折行，但少 3 行）
-const NOTIF_ROUTE_LINES = 3;
-// 第 1 行（{名}  最堵{路名}）的宽度预算（汉字=1、ASCII=0.5）与超宽时保留的路名字数
-const NAME_LINE_MAX_WIDTH = 18.0;
-const NAME_LINE_ROAD_CHARS = 6;
+// 展开态「多路线行」的宽度预算（汉字=1、ASCII=0.5）。这一行是纯文字（无 emoji、无色带），
+// displayWidth 量得准，可直接用于判定；放不下时**整段不给**「最堵{路名}」，不做 … 截断。
+const NOTIF_ROW_LINE_MAX_WIDTH = 26.0;
 
 // 色带 emoji（需在设备 NotoColorEmoji.ttf 内：🟩 U+1F7E9 / 🟨 U+1F7E8 / 🟥 U+1F7E5 / ⬜ U+2B1C）
 const BAND_EMOJI = { '畅通': '🟩', '缓行': '🟨', '拥堵': '🟥', '严重拥堵': '🟥', '未知': '⬜' };
@@ -532,75 +533,79 @@ function statusLine(rt) {
 // 4f) buildNotificationContent —— 镜像 TrafficUtils.buildNotificationContent
 // 返回四槽位：{ title, subText, contentText, bigText }
 // 降级提示不在本函数内（由 NotificationHelper 追加），与契约 §7 一致。
+// 逐字规格见 docs/notification-copy-spec.md（该文案链的唯一真相源）。
 //
-// 分工：title 讲「哪条、多久」，contentText 讲「多难受、堵在哪」，两者不重复。
+// 三个原则：
+// 1. 一个槽位只说一件事，且说这件事的那一半 —— title 说「谁 + 多久」，折叠态说「多难受」，展开态说「其他选项 + 堵在哪」。
+// 2. 凡是两种状态都能看到的信息只写在 title 里 —— 展开态走 BigTextStyle，contentText 会被 bigText 顶掉。
+//    所以「上班还是下班」只能放 title。
+// 3. 结论在前、颜色在后 —— 折叠态从右往左截，丢色带尾段可以忍，丢「拥堵」这个词不行。
 //
-// title = `{E} {路线名全名} {durationMin}分`。路线名优先（2026-10）：旧格式 `{E} {n}分 · {名}`
-// 在 Android 12+ 折叠态被截成 `🔴 23分 · ...`，路线名最先丢。现在被截断时丢的是末尾「N分」。
-// subText 固定空串（槽位停用）：Android 12+ 把 subText 与 title 挤同一行，停用后整条宽度归 title；
-// 代价是头部不再显示「上班路况 · HH:mm」（有意取舍，见 TrafficUtils NotificationContent 注释）。
+// title = `{方向} {路线名全名} {n}分`（如 `上班 海翔大道 27分`），**没有状态 emoji**：
+// 那个 emoji 是代理对，displayWidth 按 2.0 算，等于白送 2 个字给路线名；而折叠态第二行已经有
+// 「状态词 + 色带」两个颜色信号。路线名全名、不主动截断（被截时丢的是末尾「N分」）。
+// subText 固定空串（槽位停用）：Android 12+ 把 subText 与 title 挤同一行，停用后整条宽度归 title。
 //
-// bigText 结构（2026-10 三行改版）：每条路线 **3 行**（NOTIF_ROUTE_LINES）
-//   ① `{名}  最堵{路名}`（两个空格；无拥堵/无路名只有名；不放状态 emoji；路名超宽截前 6 字 + …）
-//   ② `{n}分 · {状态词} · 堵{km}`（无拥堵 `{n}分 · {状态词}`）
-//   ③ 色带 NOTIF_BAND_CELLS 个 emoji 方块（不加空格，左端=出发地、右端=目的地）
-//   错误路线 `⚪ {名} 没取到`（只占 1 行、不画色带，排最后）
-//   超过 MAX_NOTIFICATION_ROUTES 条：前 3 条 + `另有 N 条更慢`（降级时该行被裁掉）
+// contentText（仅折叠态 / 锁屏）：`{状态词}[ · 堵{公里}]` + 两个半角空格 + NOTIF_BAND_CELLS_COLLAPSED 格色带。
+// 色带在**行尾**；色带为空（无分段 / 总距离 0）时退化为纯文字，行尾不留空格。锁屏不再出现总里程。
+//
+// bigText 按 shown.size 分两种行格式（只看这一个数，含失败路线）：
+//   shown.size == 1 -> 有拥堵 ? statusLine(rt) : `全程没有堵点` + 换行 + 14 格色带（共 2 行）
+//   shown.size >= 2 -> 每条 `{名} {n}分 {状态}[ 堵{公里}][ 最堵{路名}]` + 换行 + 14 格色带（每条 2 行）
+// 两种格式都不放状态 emoji；错误路线 `⚪ {名} 没取到` 只占 1 行、不画色带、排最后；
+// 超过 MAX_NOTIFICATION_ROUTES 条：前 3 条 + `另有 N 条更慢`（降级时该行被裁掉）。
 //
 // 「推荐」标识已取消：按耗时排序后第一条就是最快的，排序本身即推荐，不再加箭头前缀。
 //
-// 行数风险：3 条 = 9 行 + title = 10 行，超展开态常见预算，可能被系统截断。
-// 若截断：优先把 MAX_NOTIFICATION_ROUTES 改 2，或 NOTIF_ROUTE_LINES 改 2（退回说明行 + 色带）。
+// 行数：1/2/3 条 = 3/5/7 行（含 title），3 条时从旧方案的 10 行降下来，色带不会被系统截掉。
 //
-// 降级：本函数不为降级删任何内容（第 1 行的路线名是核心信息）；唯一保留的降级裁剪是
-// 「另有 N 条更慢」——降级时 NotificationHelper 要多占一行提示。判定口径必须与
-// NotificationHelper 追加提示的条件一致（`results.some(r => r.degraded)`）。
+// 降级：本函数不为降级删任何内容；唯一保留的降级裁剪是「另有 N 条更慢」——
+// 降级时 NotificationHelper 要多占一行提示。判定口径必须与 NotificationHelper 追加提示的条件一致
+// （`results.some(r => r.degraded)`）。
 // ---------------------------------------------------------------------------
 
-// 估算显示宽度（汉字/全角=1，ASCII=0.5；按 UTF-16 码元逐个计数，与 Kotlin 的 Char 循环一致）
-// 只用于第 1 行截断判定，不参与输出
+// 估算**纯文字行**的显示宽度（汉字/全角=1，ASCII=0.5；按 UTF-16 码元逐个计数，与 Kotlin 的 Char 循环一致）
+// 只用于展开态多路线行（NOTIF_ROW_LINE_MAX_WIDTH）与详情页路段清单的截断判定，不参与输出。
+// **绝不要拿它量色带**：一个 🟩 是代理对算 2.0，视觉上只有 1.2 —— 差 67%，会白砍格数。
 function displayWidth(s) {
   let w = 0;
   for (let i = 0; i < s.length; i++) w += s.charCodeAt(i) < 0x80 ? 0.5 : 1;
   return w;
 }
 
-// 第 1 行：`{名}  最堵{路名}`（两个空格）；无拥堵 / 无路名 -> 只有名
-function nameLine(rt) {
-  const worst = rt.congestedMeters > 0 ? worstCongestedRoad(rt.congestedRoads) : null;
-  const road = worst && worst.name ? worst.name : '';
-  if (road.length === 0) return rt.route.name;
-  const head = `${rt.route.name}  最堵`;
-  const shown = displayWidth(head + road) > NAME_LINE_MAX_WIDTH && road.length > NAME_LINE_ROAD_CHARS
-    ? road.slice(0, NAME_LINE_ROAD_CHARS) + '…'
-    : road;
-  return head + shown;
-}
-
-// 第 2 行：`{n}分 · {状态词} · 堵{km}`；无拥堵 `{n}分 · {状态词}`（最堵已在第 1 行）
-function metricLine(rt) {
-  let s = `${rt.durationMin}分 · ${label(rt.worstStatus)}`;
+// 折叠态正文主体：`{状态词}[ · 堵{公里}]`。与 statusLine 只差一处：不拼「最堵{路名}」
+// （锁屏那行 20 字，放了「状态 + 堵多少 + 色带」就放不下路名；路名留在展开态）。
+function statusShort(rt) {
+  let s = label(rt.worstStatus);
   if (rt.congestedMeters > 0) s += ` · 堵${formatMeters(rt.congestedMeters)}`;
   return s;
 }
 
-// 2 行模式（NOTIF_ROUTE_LINES = 2）的说明行：旧格式，行宽约 27，会折行
-function compactLine(rt) {
-  let s = `${emoji(rt.worstStatus)} ${rt.route.name} ${rt.durationMin}分 ${label(rt.worstStatus)}`;
-  if (rt.congestedMeters > 0) {
-    s += ` 堵${formatMeters(rt.congestedMeters)}`;
-    const worst = worstCongestedRoad(rt.congestedRoads);
-    if (worst != null && worst.name) s += ` 最堵${worst.name}`;
-  }
-  return s;
+// 展开态、只有 1 条路线时的那一行：有拥堵 -> statusLine(rt)；无拥堵 -> `全程没有堵点`。
+// 不写名字和耗时（title 已说）；这一行允许折行（路名不截断，没有别的路线要跟它对比）。
+function notifSingleLine(rt) {
+  return rt.congestedMeters > 0 ? statusLine(rt) : '全程没有堵点';
 }
 
-// 色带行：格子之间不加空格
-function bandLine(rt) {
-  return bandCells(rt.segments || [], NOTIF_BAND_CELLS).map(bandEmoji).join('');
+// 展开态、2 条及以上时每条路线的那一行：`{名} {n}分 {状态}[ 堵{公里}][ 最堵{路名}]`
+// 字段之间全部一个半角空格（表格行，` · ` 每个多花 1 字，四个就把路名挤掉）。
+// 「最堵{路名}」整行超宽时**整段不给**，不做 … 截断；这一行没有 emoji/色带，displayWidth 量得准。
+function notifRowLine(rt) {
+  let s = `${rt.route.name} ${rt.durationMin}分 ${label(rt.worstStatus)}`;
+  if (rt.congestedMeters > 0) s += ` 堵${formatMeters(rt.congestedMeters)}`;
+  if (rt.congestedMeters <= 0) return s; // 无拥堵时路名没有意义
+  const worst = worstCongestedRoad(rt.congestedRoads);
+  if (worst == null || !worst.name) return s;
+  const candidate = `${s} 最堵${worst.name}`;
+  return displayWidth(candidate) <= NOTIF_ROW_LINE_MAX_WIDTH ? candidate : s;
 }
 
-function buildNotificationContent(direction, results, timeLabel, routeLines = NOTIF_ROUTE_LINES) {
+// 色带行：格子之间不加空格。cells 默认 14（展开态），折叠态传 NOTIF_BAND_CELLS_COLLAPSED（6）。
+function bandLine(rt, cells = NOTIF_BAND_CELLS) {
+  return bandCells(rt.segments || [], cells).map(bandEmoji).join('');
+}
+
+function buildNotificationContent(direction, results, timeLabel) {
   const dirLabel = direction === DIR_HOME ? '下班' : '上班';
   const sorted = sortByDuration(results);
   const recommended = pickRecommended(sorted);
@@ -615,34 +620,29 @@ function buildNotificationContent(direction, results, timeLabel, routeLines = NO
     };
   }
 
-  // 路线名优先：截断时先丢末尾的「N分」，路线名留在最前
-  const title = `${emoji(recommended.worstStatus)} ${recommended.route.name} ${recommended.durationMin}分`;
+  // 方向只放得进 title：展开态里 contentText 不渲染
+  const title = `${dirLabel} ${recommended.route.name} ${recommended.durationMin}分`;
   // subText 停用（恒空串）
   const subText = '';
 
-  // 折叠态（锁屏唯一能看的一行）：状态行（与 App 详情页同一规则）+ 全程不堵时补「全程」
-  let contentText = statusLine(recommended);
-  if (recommended.congestedMeters <= 0 && recommended.distanceMeters > 0) {
-    // 全程不堵时「堵X公里」无处可说，改说全程里程
-    contentText += ` · 全程${formatMeters(recommended.distanceMeters)}`;
-  }
+  // 折叠态正文：结论在前、色带在后；色带为空时行尾不留空格
+  const bandCollapsed = bandLine(recommended, NOTIF_BAND_CELLS_COLLAPSED);
+  const head = statusShort(recommended);
+  const contentText = bandCollapsed.length === 0 ? head : `${head}  ${bandCollapsed}`;
 
   // 与 NotificationHelper 追加降级提示的条件一致（任一结果 degraded）
   const degraded = (results || []).some((r) => r.degraded);
 
   const lines = [];
   const shown = sorted.slice(0, MAX_NOTIFICATION_ROUTES);
+  // 行格式只看条目数（含失败路线）：只剩一条成功、另一条失败时，成功那条也必须带名字
+  const multi = shown.length >= 2;
   for (const rt of shown) {
     if (rt.error != null) {
       lines.push(`⚪ ${rt.route.name} 没取到`);
       continue;
     }
-    if (routeLines >= 3) {
-      lines.push(nameLine(rt));
-      lines.push(metricLine(rt));
-    } else {
-      lines.push(compactLine(rt));
-    }
+    lines.push(multi ? notifRowLine(rt) : notifSingleLine(rt));
     const band = bandLine(rt);
     if (band.length > 0) lines.push(band);
   }
@@ -774,11 +774,10 @@ module.exports = {
   REC_RANK,
   WORST_ORDER,
   NOTIF_BAND_CELLS,
+  NOTIF_BAND_CELLS_COLLAPSED,
   DETAIL_BAND_CELLS,
   MAX_NOTIFICATION_ROUTES,
-  NOTIF_ROUTE_LINES,
-  NAME_LINE_MAX_WIDTH,
-  NAME_LINE_ROAD_CHARS,
+  NOTIF_ROW_LINE_MAX_WIDTH,
   BAND_EMOJI,
   BAND_COLOR,
   TEXT_COLOR,
@@ -796,6 +795,11 @@ module.exports = {
   maskKey,
   worstCongestedRoad,
   statusLine,
+  statusShort,
+  notifSingleLine,
+  notifRowLine,
+  bandLine,
+  displayWidth,
   buildNotificationContent,
   cleanAmapText,
   isLonLat,
