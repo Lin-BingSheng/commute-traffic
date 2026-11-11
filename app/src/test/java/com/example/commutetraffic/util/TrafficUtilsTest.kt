@@ -26,6 +26,10 @@ class TrafficUtilsTest {
      * 构造自洽的 RouteTraffic：worstStatus 与 congestedMeters 都由 segments 派生，二者保持一致。
      * congMeters > 0 时用一段「缓行」填满非拥堵部分 + 一段 status（拥堵/严重拥堵）作为拥堵部分。
      * [roads] 是这条路线的拥堵路段清单（用于「最堵{路名}」）。
+     *
+     * **[status] 必须等于 segments 派生出来的 `worstStatus`**：`worstStatus` 是计算属性
+     * （`model/Models.kt:95`），由 segments 决定，不由入参决定。下面那道 `require` 就是拦这件事——
+     * 注释只在有人翻到函数定义时才看得到，而写用例的人常常是照着上一条复制粘贴。
      */
     private fun rt(
         id: String,
@@ -43,13 +47,25 @@ class TrafficUtilsTest {
         } else {
             segs.add(TrafficSegment(status, dist))
         }
-        return RouteTraffic(
+        val built = RouteTraffic(
             route = route(id, name),
             durationSec = durSec,
             distanceMeters = dist,
             segments = segs,
             congestedRoads = roads
         )
+        // worstStatus 是计算属性（Models.kt:95），由 segments 派生，不由入参决定。
+        // 传入的 status 必须等于派生结果，否则这个组合在真实数据里不存在
+        // （例如「畅通 + cong>0」会派生成「缓行」），拿它写断言等于测一个假场景。
+        require(built.worstStatus == status) {
+            // 注意模板一律用大括号形式（如 ${name}）：裸插值紧跟全角逗号时，Kotlin 词法会把
+            // 「变量名 + 中文标点」当成一个整体标识符（中文字符是合法标识符字符）→ 编译失败。
+            // test.js 的 B-14 守卫专拦这一类，注释里也别写裸插值。
+            "rt(${name})：传入 status=${status}，但 segments 派生出 ${built.worstStatus}。" +
+                "status 应当写「最堵那一段」的状态，不是整条路的平均；" +
+                "想造拥堵就把它放进 cong 参数（拥堵段），不要同时传 status=\"畅通\"。"
+        }
+        return built
     }
 
     @Test
