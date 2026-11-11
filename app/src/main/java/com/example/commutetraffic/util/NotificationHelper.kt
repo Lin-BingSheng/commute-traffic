@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.example.commutetraffic.R
 import com.example.commutetraffic.RouteDetailActivity
@@ -15,8 +16,33 @@ import java.util.Date
 import java.util.Locale
 
 object NotificationHelper {
+    private const val TAG = "NotificationHelper"
     const val CHANNEL_ID = "commute_traffic"
     const val NOTIF_ID_BASE = 2000
+
+    /**
+     * 这条通知到底发不发得出去。
+     *
+     * Android 13（API 33）起 `POST_NOTIFICATIONS` 是运行时权限，用户关掉之后
+     * `NotificationManager.notify()` 是**静默空操作**：不抛异常、不回调、logcat 里一行痕迹都没有，
+     * 只有 `dumpsys notification` 里 `AppSettings ... importance=NONE` 看得出真相。
+     * 用户手动把「通勤路况」渠道调成不显示，结果一模一样。
+     * 而 [ensureChannel] 只问「渠道在不在」，渠道存在但被关掉时它什么也不会做 ——
+     * 所以这两件事必须单独量一次，不能指望建渠道那步顺手发现。
+     *
+     * 在真机（Android 15 / API 35）上实测过：权限 `granted=false` 时闹钟照触发、
+     * `AlarmReceiver` 照跑、`notify()` 照调，通知列表里本 App 一条记录都没有；
+     * `pm grant` 打开权限后，下一条闹钟立刻出现 `id=2001` 的 NotificationRecord。
+     */
+    fun canPostNotifications(ctx: Context): Boolean {
+        val mgr = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (!mgr.areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ch = mgr.getNotificationChannel(CHANNEL_ID)
+            if (ch != null && ch.importance == NotificationManager.IMPORTANCE_NONE) return false
+        }
+        return true
+    }
 
     fun ensureChannel(ctx: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -35,6 +61,14 @@ object NotificationHelper {
 
     fun notifyDirection(ctx: Context, direction: Int, results: List<RouteTraffic>) {
         ensureChannel(ctx)
+        if (!canPostNotifications(ctx)) {
+            // 发不出去就明确记一笔。以前这种情况连一条日志都没有，只能靠 dumpsys 猜；
+            // 现在 logcat 里能直接看到「闹钟响了、Receiver 跑了、通知被系统拦了」。
+            // 不做任何「补发」：权限被关时系统根本不收这条通知，补几次都是空操作，
+            // 真正要做的是让用户在主页看见这个状态并一键去开启（见 MainActivity.refreshNotifyState）。
+            Log.w(TAG, "通知发不出去：App 通知开关或通勤路况渠道被关，notify() 会被系统静默丢弃")
+            return
+        }
 
         // 查询时间在展示层生成后传入纯函数（保证纯函数可测、可镜像）
         val timeLabel = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())

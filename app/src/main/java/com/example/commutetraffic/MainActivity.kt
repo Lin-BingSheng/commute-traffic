@@ -30,6 +30,7 @@ import com.example.commutetraffic.model.DIR_WORK
 import com.example.commutetraffic.model.Route
 import com.example.commutetraffic.net.AmapClient
 import com.example.commutetraffic.util.AmapSdk
+import com.example.commutetraffic.util.NotificationHelper
 import com.example.commutetraffic.util.Prefs
 import com.example.commutetraffic.util.RouteMirror
 import com.example.commutetraffic.util.ScheduleUtils
@@ -66,6 +67,19 @@ class MainActivity : AppCompatActivity() {
         refreshLists()
         // 从设置页回来后复检：若权限刚被授予，把之前降级排的非精准闹钟覆盖成精准
         syncExactAlarmState()
+        // 通知权限 / 渠道 / 精准闹钟开关都可能被用户在系统设置里改掉，每次回来重查一次，
+        // 用户在设置页开了权限，返回时这条提示要立刻消失（"改完确实生效了"）
+        refreshNotifyState()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        // 用户刚在通知权限框里点了允许/拒绝，状态条要马上跟着变，不能等下次进页面
+        refreshNotifyState()
     }
 
     private fun refreshLists() {
@@ -205,16 +219,77 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun requestNotifyPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                ActivityCompat.requestPermissions(
-                    this,
-                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                    1
-                )
-            }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            == PackageManager.PERMISSION_GRANTED
+        ) return
+        // 只主动问一次。原来这段在 onCreate 里、只要还没授权就会每次启动都弹系统权限框，
+        // 用户点「不允许」或忽略之后反而变成反复打扰；而系统问过两次之后本来也不再弹了，
+        // 那时 App 里就彻底没有回到设置的入口。剩下的交给主页那条常驻状态条：不打断操作、
+        // 随时能点，还兼作「为什么收不到通知」的说明。
+        if (Prefs.isNotifyPermissionPrompted(this)) return
+        Prefs.setNotifyPermissionPrompted(this, true)
+        ActivityCompat.requestPermissions(
+            this,
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+            1
+        )
+    }
+
+    /**
+     * 把「到点到底收不收得到通知」摆到主页上。
+     *
+     * 为什么必须有这一条：Android 13 起通知权限被拒、渠道被关、Android 12 起「闹钟和提醒」
+     * 被关，三者都不会让 App 崩，也不会报一行错 —— 闹钟照排、`AlarmReceiver` 照跑、
+     * `notify()` 照调，用户就是收不到东西。原来 `requestNotifyPermission()` 每次启动都弹系统权限框、
+     * 也不复查结果；`maybeRequestExactAlarm()` 是一次性引导，`exact_alarm_prompted` 一旦落盘
+     * 就不再弹（它会拖这么久，跟首次启动的隐私框无关：隐私框只挡第一次启动，
+     * 之后 `maybeShowPrivacyDialog()` 一进来就 return false）。用户点过一次「稍后」，
+     * 或系统问过两次不再弹框之后，App 里就再没有回到设置页的入口了，这个失效会一直静默下去。
+     *
+     * 真机（Android 15）实测：`POST_NOTIFICATIONS granted=false` 时闹钟触发、Receiver 续排都正常，
+     * 但 `dumpsys notification` 里本 App 一条记录都没有；`pm grant` 之后下一条闹钟立刻推送成功。
+     * 也就是说代码链路全是好的，缺的是「让用户知道并一键改回来」。
+     *
+     * 只在真有问题时出现；点一下进对应的系统设置页，从设置返回（onResume）会重查并自动收起。
+     * 顺序按「彻底收不到」排在「会晚到」前面，一次只说最要紧的那件事，不叠两行提示。
+     * 权限恢复后的重排不依赖用户回到这个页面：`syncExactAlarmState()` 会在回来时立即重排，
+     * `ExactAlarmPermissionReceiver` 收系统的权限变化广播也会重排；就算两者都没赶上下一次响，
+     * `AlarmReceiver` 的 `finally` 每次都会重新调 `schedule()` 重算 `canScheduleExactAlarms()`。
+     * 闹钟照排，绝不因为通知权限被关而停排（停排会造成以后开了权限也永远不响）。
+     */
+    private fun refreshNotifyState() {
+        when {
+            !NotificationHelper.canPostNotifications(this) -> showNotifyStatus(
+                R.string.notify_blocked
+            ) { openAppNotificationSettings() }
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                !exactAlarmManager().canScheduleExactAlarms() -> showNotifyStatus(
+                R.string.notify_exact_alarm_off
+            ) { openExactAlarmSettings() }
+            else -> binding.tvNotifyStatus.visibility = View.GONE
+        }
+    }
+
+    private fun showNotifyStatus(textRes: Int, action: () -> Unit) {
+        binding.tvNotifyStatus.setText(textRes)
+        binding.tvNotifyStatus.visibility = View.VISIBLE
+        binding.tvNotifyStatus.setOnClickListener { action() }
+    }
+
+    private fun openAppNotificationSettings() {
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        try {
+            startActivity(intent)
+        } catch (e: Exception) {
+            // 个别 ROM 没有「应用通知」这一页；退回应用详情页，用户至少能自己找到通知开关。
+            // 先留一行日志：真机上跳转失败时如果什么都不打，用户只看到「点了没反应」，
+            // 我们这边也拿不到任何线索，只能靠猜是哪个 ROM 缺了哪一页。
+            Log.w(TAG, "无法打开应用通知设置页，退回应用详情页", e)
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+            )
         }
     }
 

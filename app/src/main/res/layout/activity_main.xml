@@ -56,6 +56,22 @@
             android:textSize="13sp"
             android:visibility="gone" />
 
+        <!-- 「到点提醒」还能不能真的送达。为什么要有这一行：
+             通知权限被拒 / 通知渠道被关 / 精准闹钟权限被关，三者都不崩、不报错，
+             表现完全一样 —— 闹钟照排、Receiver 照跑、notify() 照调，用户就是收不到东西。
+             原来只在首次启动弹一次框，用户点「以后再说」之后 App 里就没有回到设置页的入口了。
+             这行只在真有问题时出现，点一下直接进对应的系统设置页，返回时 onResume 会重查并收起。 -->
+        <TextView
+            android:id="@+id/tvNotifyStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:padding="4dp"
+            android:background="?attr/selectableItemBackground"
+            android:textColor="@color/status_jam_text"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
         <!-- 上班 -->
         <LinearLayout
             android:orientation="vertical"

@@ -11,6 +11,8 @@ object Prefs {
     private const val HOME_M = "home_min"
     private const val EXACT_ALARM_GRANTED = "exact_alarm_granted"
     private const val EXACT_ALARM_PROMPTED = "exact_alarm_prompted"
+    // 通知权限只主动问一次；之后交给主页常驻状态条（不能每次启动都弹系统权限框）
+    private const val NOTIFY_PERMISSION_PROMPTED = "notify_permission_prompted"
     // 高德 Web 服务 Key：App 内运行时填写并持久化（闹钟冷启动进程也能读到）
     private const val AMAP_WEB_KEY = "amap_web_key"
     // 高德 Android 平台 Key：只给地图 SDK（MapView）用，与上面的 Web 服务 Key 是两套东西
@@ -48,6 +50,13 @@ object Prefs {
 
     fun setExactAlarmPrompted(ctx: Context, prompted: Boolean) =
         sp(ctx).edit().putBoolean(EXACT_ALARM_PROMPTED, prompted).apply()
+
+    /** 是否已经主动问过一次通知权限。问过就不再弹框，改由主页状态条常驻提示。 */
+    fun isNotifyPermissionPrompted(ctx: Context): Boolean =
+        sp(ctx).getBoolean(NOTIFY_PERMISSION_PROMPTED, false)
+
+    fun setNotifyPermissionPrompted(ctx: Context, prompted: Boolean) =
+        sp(ctx).edit().putBoolean(NOTIFY_PERMISSION_PROMPTED, prompted).apply()
 
     /**
      * 用户在 App 内填写的高德 Web 服务 Key（未配置时返回空串，绝不返回 null）。

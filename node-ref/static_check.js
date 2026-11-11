@@ -1200,6 +1200,98 @@ function rhsExpression(src, at) {
   }
 }
 
+// ===========================================================================
+// 到点通知「发不出去时不许静默」守卫
+// ===========================================================================
+// 真机（Android 15 / API 35）实测：`POST_NOTIFICATIONS` 被拒时，闹钟照触发、
+// `AlarmReceiver` 照跑、`notify()` 照调，而 `NotificationManager.notify()` 是静默空操作 ——
+// 不抛异常、不回调、logcat 一行痕迹都没有，用户只看到「到点没通知」。
+// 所以这次的修复是「发之前量一次能不能发 + 在主页给用户一个能点回系统设置的入口」。
+//
+// 为什么值得锁：把 `canPostNotifications` 那行删掉、或把主页状态条的刷新从 onResume 拿掉，
+// 编译能过、运行不崩、现有所有断言全绿，只是又退化成「用户永远不知道自己为什么收不到」。
+// 这类回退没有别的防线。
+
+{
+  const helperFile = ktFiles.find((p) => path.basename(p) === 'NotificationHelper.kt');
+  if (!helperFile) {
+    problems.push('未找到 NotificationHelper.kt');
+  } else {
+    const src = stripKotlinComments(fs.readFileSync(helperFile, 'utf8'));
+
+    // ① 判「能不能发」本身必须真的量两个开关，不能退化成 return true
+    const canBody = fnBody(src, 'fun canPostNotifications(');
+    if (!canBody) {
+      problems.push('NotificationHelper.kt: 未找到 canPostNotifications 函数体');
+    } else {
+      if (!canBody.includes('areNotificationsEnabled()')) {
+        problems.push('NotificationHelper.kt: canPostNotifications 没有量 areNotificationsEnabled()（App 级通知权限被关时 notify() 会被静默丢弃）');
+      }
+      if (!canBody.includes('NotificationManager.IMPORTANCE_NONE')) {
+        problems.push('NotificationHelper.kt: canPostNotifications 没有量渠道 IMPORTANCE_NONE（用户单独关掉渠道时同样一条都发不出来）');
+      }
+    }
+
+    // ② 发通知那条路径必须真的先判，且必须真的还调 notify（防「为了让守卫变绿把发送删了」）
+    const notifyBody = fnBody(src, 'fun notifyDirection(');
+    if (!notifyBody) {
+      problems.push('NotificationHelper.kt: 未找到 notifyDirection 函数体');
+    } else {
+      if (!notifyBody.includes('canPostNotifications(')) {
+        problems.push('NotificationHelper.kt: notifyDirection 没有先判 canPostNotifications（通知发不出去时又会变成一行日志都没有的静默失败）');
+      }
+      if (!/mgr\.notify\(/.test(notifyBody)) {
+        problems.push('NotificationHelper.kt: notifyDirection 里没有 mgr.notify(（别为了让守卫变绿把发送本身删掉）');
+      }
+    }
+  }
+
+  const mainFile = ktFiles.find((p) => path.basename(p) === 'MainActivity.kt');
+  if (!mainFile) {
+    problems.push('未找到 MainActivity.kt');
+  } else {
+    const src = stripKotlinComments(fs.readFileSync(mainFile, 'utf8'));
+    const onResume = fnBody(src, 'override fun onResume(');
+    if (!onResume || !onResume.includes('refreshNotifyState()')) {
+      problems.push('MainActivity.kt: onResume 没有刷新通知状态条（用户从系统设置页回来后，提示不会收起，也不会重新判断）');
+    }
+    if (!fnBody(src, 'override fun onRequestPermissionsResult(')) {
+      problems.push('MainActivity.kt: 缺少 onRequestPermissionsResult（用户在通知权限框里刚点完允许，状态条不会马上变）');
+    }
+    const stateBody = fnBody(src, 'private fun refreshNotifyState(');
+    if (!stateBody || !stateBody.includes('NotificationHelper.canPostNotifications(')) {
+      problems.push('MainActivity.kt: refreshNotifyState 没有复用 NotificationHelper.canPostNotifications（主页和发送侧会慢慢说出不一样的话）');
+    }
+
+    // ③ 通知权限只主动问一次：不能退回「每次启动都弹系统权限框」那种骚扰，
+    //    也不能把「用户拒绝后 App 里再无入口」又放回来（入口由上面的状态条常驻提供）
+    const askBody = fnBody(src, 'private fun requestNotifyPermission(');
+    if (!askBody || !askBody.includes('Prefs.isNotifyPermissionPrompted(')) {
+      problems.push('MainActivity.kt: requestNotifyPermission 缺少一次性询问的判断（会变成每次启动都弹权限框骚扰，用户拒绝后更没有入口）');
+    }
+  }
+
+  // ④ 权限恢复后能自动重排：即使在系统设置里开了「闹钟和提醒」而用户不回 App，
+  //    这条系统广播接收器也要把降级闹钟覆盖成精准闹钟；不许被删掉或改成空实现。
+  const permFile = ktFiles.find((p) => path.basename(p) === 'ExactAlarmPermissionReceiver.kt');
+  if (!permFile) {
+    problems.push('未找到 ExactAlarmPermissionReceiver.kt');
+  } else {
+    const permSrc = stripKotlinComments(fs.readFileSync(permFile, 'utf8'));
+    const permBody = fnBody(permSrc, 'override fun onReceive(');
+    if (!permBody || !permBody.includes('ScheduleUtils.scheduleAll(')) {
+      problems.push('ExactAlarmPermissionReceiver.kt: 权限恢复广播里没有 scheduleAll（用户不回界面时，降级闹钟不会被升级成精准闹钟）');
+    }
+  }
+
+  const mainLay = path.join(RES, 'layout/activity_main.xml');
+  if (!fs.existsSync(mainLay)) {
+    problems.push('缺少布局 layout/activity_main.xml');
+  } else if (!fs.readFileSync(mainLay, 'utf8').replace(/<!--[\s\S]*?-->/g, '').includes('@+id/tvNotifyStatus')) {
+    problems.push('activity_main.xml: 缺少 @+id/tvNotifyStatus（用户看不到「通知被关了」，也没有一键进设置的入口）');
+  }
+}
+
 console.log(`扫描：${ktFiles.length} 个主源 .kt，${testKt.length} 个测试 .kt，${layouts.length} 个 layout`);
 if (problems.length === 0) console.log('✅ 静态自检通过：R.* / binding.* / AmapClient 调用签名 / SDK 原生相机路径 / 日志脱敏 全部无问题');
 else {
