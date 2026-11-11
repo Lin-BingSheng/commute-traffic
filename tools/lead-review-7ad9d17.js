@@ -51,6 +51,28 @@ function ok(cond, msg) {
 }
 
 // --- 造数据（自己写，不用 test.js 的 mkRT） --------------------------------
+// 忠实复刻 Kotlin 的 `RouteTraffic.worstStatus`（model/Models.kt:95-100）：
+//   error != null        -> "未知"
+//   否则取 segments 中等级最高者（并列取第一个）；等级表 未知0 < 畅通1 < 缓行2 < 拥堵3 < 严重拥堵4
+//   空 segments          -> maxByOrNull 返回 null -> "未知"
+//
+// 为什么要复刻：Node 侧 `rt.worstStatus` 是**输入字段**，造数据时可以随便指定；
+// Kotlin 侧它是**派生属性**，由 segments 算出来，编不了。不复刻这层派生，
+// 就会构造出真实世界不存在的组合，测出「假过」。
+// （教训来自 CI 42971971634：Kotlin 单测用 `segments = emptyList()` 期望状态「顺畅」，
+//  而派生规则给出「未知」，六道 Node 闸门全绿也没发现——因为 Node 侧数据是编的。）
+function worstStatusOf(segs, error) {
+  if (error != null) return '未知';
+  const order = { 未知: 0, 畅通: 1, 缓行: 2, 拥堵: 3, 严重拥堵: 4 };
+  let best = null;
+  let bestRank = -1;
+  for (const s of segs) {
+    const r = order[s[0]] != null ? order[s[0]] : 0;
+    if (r > bestRank) { bestRank = r; best = s[0]; }
+  }
+  return best == null ? '未知' : best;
+}
+
 // segs: [ [status, meters], ... ]；congestedMeters 由拥堵段累加得出
 function rt(name, durationMin, segs, opts) {
   opts = opts || {};
@@ -59,9 +81,13 @@ function rt(name, durationMin, segs, opts) {
   const congestedMeters = segs
     .filter((s) => s[0] === '拥堵' || s[0] === '严重拥堵')
     .reduce((a, s) => a + s[1], 0);
-  const rank = { 畅通: 0, 缓行: 1, 拥堵: 2, 严重拥堵: 3, 未知: 4 };
-  let worstStatus = '畅通';
-  for (const s of segs) if (rank[s[0]] > rank[worstStatus]) worstStatus = s[0];
+  const derived = worstStatusOf(segs, opts.error || null);
+  // 构造器自检：手写的 worstStatus 与派生结果不一致时立刻报错，不允许出现「编出来的状态」
+  if (opts.worstStatus != null && opts.worstStatus !== derived) {
+    throw new Error(
+      `构造器自检失败：${name} 手写 worstStatus=${opts.worstStatus}，派生规则给出 ${derived}`
+    );
+  }
   return {
     route: { id: name, name, direction: 0 },
     durationSec: durationMin * 60,
@@ -71,7 +97,7 @@ function rt(name, durationMin, segs, opts) {
     congestedRoads: opts.road ? [{ name: opts.road, meters: congestedMeters }] : [],
     error: opts.error || null,
     degraded: !!opts.degraded,
-    worstStatus: opts.worstStatus || worstStatus,
+    worstStatus: derived,
     congestedMeters,
   };
 }
@@ -141,12 +167,25 @@ ck('T2c 折叠态正文里不再出现全程里程', () => {
   ok(!c.includes('19.3'), `总里程还在：${JSON.stringify(c)}`);
 });
 
-ck('T2d 色带为空时退化为纯文字，行尾不留空格', () => {
+ck('T2d 无分段（空 segments）：状态兜底为「未知」，色带为空、行尾不留空格', () => {
   const noSeg = rt('空分段路', 20, []);
+  // worstStatus 的兜底：segments 为空 -> 「未知」（不是「畅通」，这是派生属性，不是字段）
+  eq(noSeg.worstStatus, '未知', '空分段的派生状态');
   const c = buildNotificationContent(0, [noSeg], '08:05');
-  eq(c.contentText, '顺畅', '空色带的折叠态正文');
+  eq(c.contentText, '未知', '无分段时的折叠态正文');
   ok(!/\s$/.test(c.contentText), '行尾有空白');
   ok(!lines(c).includes(''), 'bigText 里有空行');
+});
+
+ck('T2e 有分段但总距离 0：状态仍是「畅通」，色带为空、行尾不留空格', () => {
+  // 这才是「状态正常、只是色带算不出来」的场景 —— 与 T2d 是两个不同的来源
+  const zeroSeg = rt('零距离路', 20, [['畅通', 0]]);
+  eq(zeroSeg.worstStatus, '畅通', '零距离分段的派生状态');
+  const c = buildNotificationContent(0, [zeroSeg], '08:05');
+  eq(c.contentText, '顺畅', '零距离分段时的折叠态正文');
+  ok(!/\s$/.test(c.contentText), '行尾有空白');
+  ok(!lines(c).includes(''), 'bigText 里有空行');
+  eq(c.bigText, '全程没有堵点', '色带为空时展开态只剩这一行');
 });
 
 // =========================================================================
