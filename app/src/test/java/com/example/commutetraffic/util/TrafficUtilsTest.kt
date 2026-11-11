@@ -466,8 +466,9 @@ class TrafficUtilsTest {
     @Test
     fun buildNotificationContent_rowLine_widthInvariant() {
         // §7.3 不变量：展开态每条说明行都要落在一行内。
-        // 实测单行容量 19.5 字，19.0 是安全线（纯文字行，displayWidth 量得准）。
-        // 规格 §3.0 的样例（4 字路名）最宽是「环岛干道 38分 严重拥堵 堵12.5公里」= 16.5。
+        // 门槛 19.5 = 实测放得下的最大点（19.5 字的行渲染到 x=978 未折行、20.0 字就折）；
+        // 现行格式实际最长 16.5 字（`环岛干道 38分 严重拥堵 堵12.5公里`），离门槛还有 3 字余量。
+        // 纯文字行，displayWidth 量得准。
         val samples = listOf(
             listOf(specHaiXiang(), specChengGong(), specHuanDao()),
             listOf(specChengGong(), specHuanDao(), specHaiXiang()),
@@ -487,20 +488,20 @@ class TrafficUtilsTest {
                 if (cells(line) == TrafficUtils.NOTIF_BAND_CELLS) continue
                 assertTrue(
                     "说明行超预算（${TrafficUtils.displayWidth(line)}）：$line",
-                    TrafficUtils.displayWidth(line) <= 19.0
+                    TrafficUtils.displayWidth(line) <= 19.5
                 )
             }
         }
     }
 
     @Test
-    fun buildNotificationContent_rowLine_longName_stillWraps_knownResidual() {
-        // **已知残留**：路线名 ≥7 字时多路线行仍会折成 2 行 —— 这是名字长度决定的，不是路名造成的。
+    fun buildNotificationContent_rowLine_longName_overflow_knownResidual() {
+        // **已知残留**：路线名 ≥8 字时多路线行会折成 2 行 —— 这是名字长度决定的，不是路名造成的。
         //   6 字名 + 严重拥堵 + 12.5 公里 = 18.5（单行）
-        //   7 字名 = 19.5（压着 19.5 的容量边界，实测口径下按「可能折行」算）
+        //   7 字名 = 19.5（正好等于实测放得下的最大点，压线不折）
         //   8 字名 = 20.5、10 字名（规格 §5 上限）= 22.5（必折）
         // 这一版不处理：行内没有可再砍的字段（耗时是横向对比的依据，状态词是结论），
-        // 而被去掉的「最堵{路名}」正是此前把 4 字名的正常行也推到 19.0+ 折行的那半句。
+        // 而被去掉的「最堵{路名}」正是此前把 4 字名的正常行也推过 19.5 折行的那半句。
         val eight = rt(
             "a", "一二三四五六七八", 2280, "严重拥堵", 21000, 12500,
             listOf(CongestedRoad("沪昆高速上海段北侧辅道", 12500))
