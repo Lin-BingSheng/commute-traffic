@@ -1919,7 +1919,7 @@ function rhsExpression(src, at) {
 //   1. title 必须带方向标签（方向钉在第 1 个字段，被系统省略时永远轮不到它），
 //      且 buildNotificationContent 整段不许再出现 emoji(（折叠态已有「状态词 + 色带」两个颜色信号）；
 //   2. 折叠态正文必须带折叠态格数常量 + **两个**半角空格，且不许再出现「全程{km}」；
-//   3. 折叠态状态函数不许碰 worstCongestedRoad（锁屏固定四字段顺序，路名是最先被省略的尾段）；
+//   3. 折叠态状态函数用 statusShort 统一「状态 · 里程」句式（允许拉 worstCongestedRoad 的路名，但不许调 statusLine）；
 //   4. 折叠态格数必须等于产品定的 4（与设备宽度无关，换机型不重新标定）；
 //   5. 反向：旧三行格式 / 按宽度裁字段的常量必须绝迹（Kotlin 删了 Node 没删，test.js 会绿着骗人）。
 {
@@ -1941,7 +1941,7 @@ function rhsExpression(src, at) {
     // ---- 4b. 展开态多路线行不许再拼「最堵{路名}」 ----
     // 一行里已有四个固定字段，第五个字段既读不出来、又是最先被系统省略的尾段；
     // 路名只在单条路线时才有意义。与设备宽度无关。
-    const rowLineBody = fnBody(src, 'private fun notifRowLine(');
+    const rowLineBody = fnBody(src, ' fun notifRowLine(');
     if (!rowLineBody) {
       problems.push('TrafficUtils.kt: 未找到 private fun notifRowLine（展开态多路线行就是它拼的；找不到说明有人改名或删了）');
     } else if (rowLineBody.includes('最堵')) {
@@ -1991,20 +1991,42 @@ function rhsExpression(src, at) {
       }
     }
 
-    // ---- 3. 折叠态状态函数不许碰最堵路名 ----
-    const shortBody = fnBody(src, 'private fun statusShort(');
+    // ---- 3. 折叠态状态函数（statusShort）：改用「状态 · 里程」统一句式，路名由 worstCongestedRoad 拉来 ----
+    // 用户拍板：缓行与拥堵统一「状态 · 里程」，删「堵」字。折叠态这行现在**允许**带路名（拥堵时）。
+    // 所以要保留的钉子：① 用 label( 取状态词（畅通→顺畅）；② 不得调用 statusLine(（它会带「最堵{路名}」且折叠态放不下）；
+    // ③ 用 worstCongestedRoad 拉路名（这是新句式的来源，不是违规）。
+    const shortBody = fnBody(src, ' fun statusShort(');
     if (!shortBody) {
-      problems.push('TrafficUtils.kt: 未找到 private fun statusShort（折叠态正文的状态词+拥堵里程就是它拼的；找不到说明有人把它改名或删了）');
+      problems.push('TrafficUtils.kt: 未找到 private fun statusShort（折叠态正文的状态词+里程就是它拼的；找不到说明有人把它改名或删了）');
     } else {
-      if (/worstCongestedRoad/.test(shortBody)) {
-        problems.push('TrafficUtils.kt: statusShort 里出现了 worstCongestedRoad（锁屏这行固定是「结论 → 两个空格 → 色带」，路名是最先被系统省略的尾段；展开态多路线行也不放，路名只给单条路线）');
-      }
       if (/label\s*\(/.test(shortBody) === false) {
         problems.push('TrafficUtils.kt: statusShort 没有用 label( 取状态词（畅通必须显示成「顺畅」，直接拼 worstStatus 会让折叠态和详情页说出不一样的话）');
       }
       if (/statusLine\s*\(/.test(shortBody)) {
         problems.push('TrafficUtils.kt: statusShort 调用了 statusLine(（它必然带「最堵{路名}」，折叠态放不下；statusLine 保留给详情页和单条路线的展开态）');
       }
+      if (!/worstCongestedRoad/.test(shortBody)) {
+        problems.push('TrafficUtils.kt: statusShort 没有用 worstCongestedRoad 拉路名（统一句式下，有拥堵里程时要在状态词后紧跟路名+里程）');
+      }
+      if (/堵/.test(shortBody)) {
+        problems.push('TrafficUtils.kt: statusShort 又出现「堵」字了（统一句式是「状态 · 里程」，状态词已说明这串数字是什么，不要再补「堵」）');
+      }
+    }
+
+    // ---- 3b. 多路线行（notifRowLine）与单路线行（notifSingleLine）的「堵」字守卫 ----
+    // 多路线行：禁「堵」、禁「最堵」（对比表不逐条报路名，也不重复状态词之外的修饰）。
+    // 单路线行：只许「堵」出现在字面量「全程没有堵点」里（那是唯一合法的「堵」字出处）。
+    const rowBody = fnBody(src, ' fun notifRowLine(');
+    if (!rowBody) {
+      problems.push('TrafficUtils.kt: 未找到 private fun notifRowLine（展开态多路线行就是它拼的）');
+    } else if (/堵/.test(rowBody)) {
+      problems.push('TrafficUtils.kt: notifRowLine 又出现「堵」字了（多路线行统一「{名} {n}分 {状态} {里程}」，不写「堵」）');
+    }
+    const singleBody = fnBody(src, ' fun notifSingleLine(');
+    if (!singleBody) {
+      problems.push('TrafficUtils.kt: 未找到 private fun notifSingleLine（展开态单路线行就是它拼的）');
+    } else if (singleBody.replace('全程没有堵点', '').includes('堵')) {
+      problems.push('TrafficUtils.kt: notifSingleLine 出现了「全程没有堵点」之外的「堵」字（除全通畅确认句外，其余走 statusShort 不应有「堵」）');
     }
 
     // ---- 5. 反向：旧三行格式必须绝迹 ----

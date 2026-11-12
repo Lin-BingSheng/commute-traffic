@@ -335,9 +335,9 @@ check('扩展·S4 多条有拥堵逐字（title 方向在前 + 每条 2 行）',
     c.bigText,
     '海翔大道 27分 顺畅\n' +
     bandOf(14, '🟩') + '\n' +
-    '成功大道 31分 拥堵 堵5.1公里\n' +
+    '成功大道 31分 拥堵 5.1公里\n' +
     bandOf(10, '🟨') + bandOf(4, '🟧') + '\n' +
-    '环岛干道 38分 严重拥堵 堵12.5公里\n' +
+    '环岛干道 38分 严重拥堵 12.5公里\n' +
     bandOf(6, '🟨') + bandOf(8, '🟥'),
     `bigText=${JSON.stringify(c.bigText)}`
   );
@@ -377,14 +377,14 @@ check('扩展·S2 单条有拥堵逐字（展开态用 statusLine）', () => {
   assert.strictEqual(c.title, '上班 成功大道 31分', `title=${c.title}`);
   assert.strictEqual(
     c.contentText,
-    '拥堵 · 堵5.1公里  ' + bandOf(3, '🟨') + bandOf(1, '🟧'),
+    '拥堵 · 仙岳路5.1公里  ' + bandOf(3, '🟨') + bandOf(1, '🟧'),
     `contentText=${c.contentText}`
   );
-  // 单条那一行直接用 statusLine（与详情页同一函数、同一口径），允许折行、路名不截断
-  assert.strictEqual(c.bigText.split('\n')[0], statusLine(specChengGong()), '单条行 = statusLine');
+  // 单条那一行走 notifSingleLine -> statusShort（与折叠态同源，同一条事实两态各出现一次，不是两套说法）
+  assert.strictEqual(c.bigText.split('\n')[0], statusShort(specChengGong()), '单条行 = statusShort');
   assert.strictEqual(
     c.bigText,
-    '拥堵 · 堵5.1公里 · 最堵仙岳路\n' + bandOf(10, '🟨') + bandOf(4, '🟧'),
+    '拥堵 · 仙岳路5.1公里\n' + bandOf(10, '🟨') + bandOf(4, '🟧'),
     `bigText=${JSON.stringify(c.bigText)}`
   );
 });
@@ -406,7 +406,7 @@ check('扩展·S3 多条全通畅逐字（每条仍自报名字和耗时）', ()
 
 // B-10b) 折叠态正文只用 statusShort：没有「最堵」、没有「全程{km}」、没有路线名
 check('扩展·contentText = statusShort（无最堵 / 无全程 / 无路线名）', () => {
-  assert.strictEqual(statusShort(specChengGong()), '拥堵 · 堵5.1公里');
+  assert.strictEqual(statusShort(specChengGong()), '拥堵 · 仙岳路5.1公里');
   assert.strictEqual(statusShort(specHaiXiang()), '顺畅');
   const c = buildNotificationContent(0, [specChengGong()], '08:05');
   assert.ok(!c.contentText.includes('最堵'), `折叠态不显示最堵路名：${c.contentText}`);
@@ -415,10 +415,10 @@ check('扩展·contentText = statusShort（无最堵 / 无全程 / 无路线名�
   // 结论在前、色带在后：被截时先丢的是色带尾段
   assert.ok(c.contentText.startsWith('拥堵'), `结论必须在前：${c.contentText}`);
   assert.ok(c.contentText.endsWith(bandOf(1, '🟧')), `色带必须在行尾：${c.contentText}`);
-  // 有拥堵但路名缺失 -> 只有「堵X」（与 statusLine 的前两段一致）
+  // 有拥堵但路名缺失 -> 只有「{状态} · {里程}」（与 statusLine 的前两段一致，只是无路名）
   const noRoad = specChengGong();
   noRoad.congestedRoads = [];
-  assert.strictEqual(statusShort(noRoad), '拥堵 · 堵5.1公里');
+  assert.strictEqual(statusShort(noRoad), '拥堵 · 5.1公里');
   // 无拥堵 -> 只有状态词（「全程」已被规格 §6 删除）
   assert.strictEqual(statusShort(specHaiXiang()), '顺畅');
 });
@@ -449,18 +449,20 @@ check('扩展·全部失败（V5 逐字）', () => {
 });
 
 // B-12) 仅 1 条：不重复名字和耗时（title 已说），改说「堵在哪」；色带为空时不留空行/不 trailing space
-check('扩展·仅 1 条（不重复名字耗时；notifSingleLine 两态）', () => {
+check('扩展·仅 1 条（不重复名字耗时；notifSingleLine 两态；缓行给里程）', () => {
   const a = mkRT('a', '上班走环线', 2760, '缓行', 22000, 0);
   const c = buildNotificationContent(0, [a], '08:05');
   assert.strictEqual(c.title, '上班 上班走环线 46分', `title=${c.title}`);
-  assert.strictEqual(c.contentText, '缓行  ' + bandOf(4, '🟨'), `contentText=${c.contentText}`);
+  // 纯缓行：缓行段里程（22000 米）现算进折叠态正文，消除「全程没有堵点」误报
+  assert.strictEqual(c.contentText, '缓行 · 22公里  ' + bandOf(4, '🟨'), `contentText=${c.contentText}`);
   assert.ok(!c.bigText.includes('上班走环线'), `单条展开态不重复路线名：${c.bigText}`);
   assert.ok(!c.bigText.includes('46分'), `单条展开态不重复耗时：${c.bigText}`);
-  assert.strictEqual(c.bigText, '全程没有堵点\n' + bandOf(14, '🟨'), `bigText=${JSON.stringify(c.bigText)}`);
+  assert.strictEqual(c.bigText, '缓行 · 22公里\n' + bandOf(14, '🟨'), `bigText=${JSON.stringify(c.bigText)}`);
   assert.strictEqual(c.bigText.split('\n').length, 2, '单条路线 = 2 行');
-  // notifSingleLine：有拥堵 -> statusLine（带「最堵」）；无拥堵 -> 「全程没有堵点」
-  assert.strictEqual(notifSingleLine(specChengGong()), '拥堵 · 堵5.1公里 · 最堵仙岳路');
+  // notifSingleLine：畅通 -> 「全程没有堵点」；缓行 -> statusShort（带里程）；拥堵 -> statusShort（带路名+里程）
+  assert.strictEqual(notifSingleLine(specChengGong()), '拥堵 · 仙岳路5.1公里');
   assert.strictEqual(notifSingleLine(specHaiXiang()), '全程没有堵点');
+  assert.strictEqual(notifSingleLine(a), '缓行 · 22公里', '纯缓行不得误报「全程没有堵点」');
   // 色带为空（无分段 / 总距离 0）：折叠态退化为纯文字、行尾不留空格；色带行整行不输出
   const noSeg = mkRT('x', '海翔大道', 1620, '畅通', 0, 0);
   const c2 = buildNotificationContent(0, [noSeg], '08:05');
@@ -814,8 +816,8 @@ check('扩展·降级不删内容 + 裁掉「另有 N 条更慢」', () => {
   }
   const c = buildNotificationContent(0, routes, '08:05');
   const lines = c.bigText.split('\n');
-  assert.strictEqual(lines[0], '路线0 30分 拥堵 堵5公里', `降级第1行=${lines[0]}`);
-  assert.ok(lines[0].includes('路线0 30分 拥堵 堵5公里'), '降级时说明行仍要自报名字、耗时、状态、堵多少');
+  assert.strictEqual(lines[0], '路线0 30分 拥堵 5公里', `降级第1行=${lines[0]}`);
+  assert.ok(lines[0].includes('路线0 30分 拥堵 5公里'), '降级时说明行仍要自报名字、耗时、状态、里程');
   assert.ok(!c.bigText.includes('最堵'), '多路线行不给路名（与降级无关）');
   assert.ok(!c.bigText.includes('另有'), '降级时应裁掉「另有 N 条更慢」');
   assert.strictEqual(lines.length, MAX_NOTIFICATION_ROUTES * 2, `降级行数=${lines.length}`);
@@ -847,16 +849,19 @@ check('扩展·多路线行不含「最堵」 + 四字段固定顺序', () => {
     }
   }
 
-  // 直接盯住 notifRowLine：即使有拥堵路名，也只输出四个固定字段
+  // 直接盯住 notifRowLine：统一「{名} {n}分 {状态} {里程}」，删「堵」字、不带路名（与行宽无关，是字段取舍）
   const huanDao = specHuanDao();
-  assert.strictEqual(notifRowLine(huanDao), '环岛干道 38分 严重拥堵 堵12.5公里');
-  assert.strictEqual(notifRowLine(specChengGong()), '成功大道 31分 拥堵 堵5.1公里');
+  assert.strictEqual(notifRowLine(huanDao), '环岛干道 38分 严重拥堵 12.5公里');
+  assert.strictEqual(notifRowLine(specChengGong()), '成功大道 31分 拥堵 5.1公里');
   assert.strictEqual(notifRowLine(specHaiXiang()), '海翔大道 27分 顺畅');
   // 3 字路线名 + 3 字路名也一样不给（与行宽无关，是字段取舍）
   const tiny = mkRT('t', '走环线', 1560, '拥堵', 12000, 3000, '某大桥');
-  assert.strictEqual(notifRowLine(tiny), '走环线 26分 拥堵 堵3公里');
+  assert.strictEqual(notifRowLine(tiny), '走环线 26分 拥堵 3公里');
+  // 纯缓行：多路线行也给里程（slowMeters），不带「堵」字、不带路名
+  const slow = mkRT('s', '环岛干道', 2280, '缓行', 20000, 0);
+  assert.strictEqual(notifRowLine(slow), '环岛干道 38分 缓行 20公里');
   // 不允许做 … 截断（这一行不再有会被截掉的字段）
-  for (const rt of [huanDao, tiny]) assert.ok(!notifRowLine(rt).includes('…'), '不做 … 截断');
+  for (const rt of [huanDao, tiny, slow]) assert.ok(!notifRowLine(rt).includes('…'), '不做 … 截断');
 });
 
 check('扩展·行数统计（1 条=2 / 2 条=4 / 3 条=6 / 4 条=7）', () => {

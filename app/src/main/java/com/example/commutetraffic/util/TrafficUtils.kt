@@ -405,15 +405,15 @@ object TrafficUtils {
      * subText    **固定空串，槽位已停用**（`NotificationHelper` 不再调 `setSubText`）。
      *            Android 12+ 把 subText 与 title 挤在同一行并叠加系统时间标签，把它停用后整行归 title。
      *            data class 字段保留，只是不再有值。
-     * contentText 折叠态正文（锁屏唯一一行）：`{状态词}[ · 堵{公里}]` + **两个半角空格** +
+     * contentText 折叠态正文（锁屏唯一一行）：`{状态词} · [{路名}]{里程}` + **两个半角空格** +
      *            4 格色带（[NOTIF_BAND_CELLS_COLLAPSED]）。色带在**行尾**，被系统省略时先丢带子尾段；
      *            这里没有「放不放得下」的判断，输出顺序本身就是适配策略。
      *            色带为空（无分段 / 总距离 0）时退化为纯文字，**行尾不留空格**。
      *            锁屏**不再**出现总里程（用户原话：「公里数对于通勤前看一眼路况来说是没有意义」）。
      * bigText    按 `shown.size` 分两种行格式（**只看这一个数**，含失败路线）：
-     *            - `shown.size == 1`：有拥堵 -> `statusLine(rt)`；无拥堵 -> `全程没有堵点`。
+     *            - `shown.size == 1`：畅通 -> `全程没有堵点`；其余 -> `statusShort(rt)`（与折叠态同源）。
      *              不写名字和耗时（title 已说），下一行是 14 格色带 —— 共 2 行。
-     *            - `shown.size >= 2`：每条路线 `{名} {n}分 {状态}[ 堵{公里}]`
+     *            - `shown.size >= 2`：每条路线 `{名} {n}分 {状态}[ {里程}]`（里程含缓行里程，无「堵」字）
      *              + 下一行 14 格色带 —— 每条 2 行，最多 [MAX_NOTIFICATION_ROUTES] 条 = 6 行。
      *            两种格式都**不放状态 emoji**（颜色由紧跟其后的色带表达）。
      *            错误路线 `⚪ {名} 没取到` 只占 **1 行**、不画色带，排最后；
@@ -458,7 +458,7 @@ object TrafficUtils {
         // subText 停用（恒空串）：把整条宽度让给 title，原因见 KDoc
         val subText = ""
 
-        // 折叠态正文：结论（状态词 + 堵多少）在前，色带在后；色带为空时行尾不留空格
+        // 折叠态正文：结论（状态词 + 里程，有路名时路名紧贴里程前）在前，色带在后；色带为空时行尾不留空格
         val bandCollapsed = bandLine(recommended, NOTIF_BAND_CELLS_COLLAPSED)
         val head = statusShort(recommended)
         val contentText = if (bandCollapsed.isEmpty()) head else head + "  " + bandCollapsed
@@ -492,50 +492,76 @@ object TrafficUtils {
     /**
      * 展开态、**只有 1 条路线**时的那一行说明。
      *
-     * 路线名和耗时 title 已经说过了，展开态再说一遍等于白占一行；这一行改成说 title 里没有的信息：
-     * - 有拥堵 -> 直接用 [statusLine]（`{状态词} · 堵{公里} · 最堵{路名}`，与详情页同一函数、同一口径）；
-     * - 无拥堵 -> `全程没有堵点`（连堵点都没有，只剩一句确认）。
+     * 与折叠态同源（同一个 [statusShort]），是同一条事实在两态各出现一次，不是两套说法：
+     * - 畅通（`worstStatus == "畅通"`）-> `全程没有堵点`（全通畅只剩一句确认）；
+     * - 其余（缓行 / 拥堵 / 严重拥堵 / 未知）-> [statusShort]。
+     *
+     * 过去「无拥堵一律输出『全程没有堵点』」会让纯缓行路线误报「全程没有堵点」——
+     * 缓行也是堵的一种、只是不记录路名。改为「只有畅通才报全通畅」，缓行走 [statusShort]
+     * 输出 `缓行 · 800米`，消除误报（真机实测「缓行 + 全绿色带」却显示「全程没有堵点」的矛盾根源）。
      *
      * 只有 1 条路线时这一行**允许折行**（路名不截断）：没有别的路线要跟它上下对比，折行不会打散版面。
      * 与 node-ref/index.js: notifSingleLine 逐字对应。
      */
-    private fun notifSingleLine(rt: RouteTraffic): String =
-        if (rt.congestedMeters > 0) statusLine(rt) else "全程没有堵点"
+    internal fun notifSingleLine(rt: RouteTraffic): String =
+        if (rt.worstStatus == "畅通") "全程没有堵点" else statusShort(rt)
 
     /**
      * 展开态、**2 条及以上**时每条路线的那一行说明：
-     * `{路线名}␣{分钟}分␣{状态词}[␣堵{公里}]`（字段之间全部是**一个半角空格**）。
+     * `{路线名}␣{分钟}分␣{状态词}[␣{里程}]`（字段之间全部一个半角空格）。
+     *
+     * 与 [statusShort] 共用同一个里程 m（含缓行里程）：缓行也给里程。
+     * 不含「堵」字（状态词已说明这串数字是什么）；不带路名（对比表的行，路名由锁屏那一行给，无需逐条报）。
      *
      * 多条路线时每一行必须自报姓名和耗时，否则读者没法把行和路线对上 —— 横向对比就是展开态存在的理由。
      * 分隔符用单空格而不是 ` · `：表格行字段多，每处 ` · ` 多花 1 个字。
      *
-     * **这一行不给「最堵{路名}」**，两个理由都与设备宽度无关：
-     * - 一行里已经有「名字 / 耗时 / 状态 / 堵多少」四个字段，再塞第五个字段，读起来就成了一串逗号；
-     *   而且窄屏或大字号下系统从右往左省略，先被吃掉的恰好就是这个最次要的尾段 —— 给了也看不见。
-     * - 路名只在**单条路线**、用户想细看时才有意义；多条路线要的是横向比谁快、谁堵，不是逐条报路名。
-     * 所以「最堵{路名}」只保留在 [statusLine]（单条路线那一行，允许折行、路名不截断）。
-     *
      * 与 node-ref/index.js: notifRowLine 逐字对应。
      */
-    private fun notifRowLine(rt: RouteTraffic): String = buildString {
+    internal fun notifRowLine(rt: RouteTraffic): String = buildString {
         append(rt.route.name).append(' ').append(rt.durationMin).append("分 ")
         append(label(rt.worstStatus))
-        if (rt.congestedMeters > 0) append(" 堵").append(formatMeters(rt.congestedMeters))
+        val m = if (rt.congestedMeters > 0) rt.congestedMeters
+                else if (rt.worstStatus == "缓行") slowMeters(rt.segments) else 0
+        if (m > 0) append(' ').append(formatMeters(m))
     }
 
     /**
-     * 折叠态正文的主体：`{状态词}[ · 堵{公里}]`。
+     * 缓行里程：仅统计 `segments` 中 `status == "缓行"` 的分段距离之和。
      *
-     * 与 [statusLine] 的差别只有一处：**不拼「最堵{路名}」**。锁屏这一行固定是
-     * 「结论 → 两个空格 → 色带」，路名是第五个信息、又是最先被系统省略的尾段，加上去没有价值；
-     * 展开态的多路线行同理（见 [notifRowLine]）。所以路名两处都不给，
-     * 只在**单条路线**时由 [statusLine] 提供。
+     * 不改数据模型、不改 [RouteTraffic.congestedMeters] 的语义（后者只统计拥堵 / 严重拥堵）。
+     * 缓行段的路名不记录（见 [buildNotificationContent] 的窄口径说明 / 规格 §11），
+     * 所以缓行里程拼进文案时**不带路名**。
+     *
+     * 纯函数、无 android.* 依赖，与 node-ref/index.js: slowMeters 逐字对应。
+     */
+    internal fun slowMeters(segments: List<TrafficSegment>): Int =
+        segments.filter { it.status == "缓行" }.sumOf { it.distance }
+
+    /**
+     * 折叠态正文主体 + 展开态单路线行：**同一函数**。
+     * `{状态词} · [{路名}]{里程}`（路名与里程紧贴，中间不加空格）。
+     *
+     * 缓行与拥堵统一句式（用户拍板）：都走「状态 · 里程」，不再写「堵」字
+     * （状态词已经把「这串数字是什么」说清楚了，再补一个「堵」字是同一件事说第三次）。
+     * 里程 m 三种行共用：
+     *   - `congestedMeters > 0` -> 拥堵分支，里程 = congestedMeters，路名取自 [worstCongestedRoad]；
+     *   - `worstStatus == "缓行"` -> 缓行里程 = [slowMeters]，缓行段不记录路名，故不带路名；
+     *   - 其余（顺畅 / 未知）-> 0，不拼里程。
+     * 路名缺位（`congestedRoads` 为空，或取到的路名为空串）时退化为 `{状态词} · {里程}`，句式不变。
      *
      * 纯函数、无 android.* 依赖，与 node-ref/index.js: statusShort 逐字对应。
      */
-    private fun statusShort(rt: RouteTraffic): String = buildString {
+    internal fun statusShort(rt: RouteTraffic): String = buildString {
         append(label(rt.worstStatus))
-        if (rt.congestedMeters > 0) append(" · 堵").append(formatMeters(rt.congestedMeters))
+        val m = if (rt.congestedMeters > 0) rt.congestedMeters
+                else if (rt.worstStatus == "缓行") slowMeters(rt.segments) else 0
+        if (m > 0) {
+            append(" · ")
+            val road = worstCongestedRoad(rt.congestedRoads)
+            if (road != null && road.name.isNotBlank()) append(road.name)
+            append(formatMeters(m))
+        }
     }
 
     /**

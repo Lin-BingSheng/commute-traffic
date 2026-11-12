@@ -218,13 +218,13 @@ App 只输出固定字段顺序，一行放不下交给系统省略；格数是�
    路线名**用全名、不主动截断、不做宽度自检**：能显示多少由系统决定。
 2. **`subText` 槽位停用**：`NotificationHelper` **不再调 `setSubText`**，纯函数恒返回空串
    （Android 12+ 会把它与 `title` 挤在同一行并叠加系统时间标签）。
-3. **`contentText` = `{状态词}[ · 堵{km}]` + 两个半角空格 + 4 格色带**，色带**在行尾**。
+3. **`contentText` = `{状态词} · [{路名}]{里程}` + 两个半角空格 + 4 格色带**，色带**在行尾**。
    折叠态**不出现**「最堵{路名}」（路名是最先被系统省略的尾段，给了也看不见），
    也**不再**出现「全程{km}」（总里程对「通勤前看一眼」没有意义）。
    这里没有「放不放得下」的判断，输出顺序本身就是适配策略。
 4. **`bigText` 按 `shown.size` 分两种行格式**（`shown = sorted.take(MAX_NOTIFICATION_ROUTES)`，**含失败路线**）：
-   - `shown.size == 1`：`statusLine(rt)`（有拥堵）或 `全程没有堵点`（无拥堵），下一行 14 格色带 —— **2 行**；
-   - `shown.size >= 2`：每条 `{名}␣{n}分␣{状态}[␣堵{km}]`，下一行 14 格色带 —— **每条 2 行**。
+   - `shown.size == 1`：`notifSingleLine(rt)`（畅通→`全程没有堵点`，其余→`statusShort(rt)`），下一行 14 格色带 —— **2 行**；
+   - `shown.size >= 2`：每条 `{名}␣{n}分␣{状态}[␣{里程}]`，下一行 14 格色带 —— **每条 2 行**。
      多路线行**不给路名**（四个固定字段之外再加第五个既读不出来、又最先被系统省略；
      路名只在单条路线时才有意义）。
    两种格式都**不放状态 emoji**（颜色由紧跟其后的色带表达）。
@@ -238,7 +238,7 @@ App 只输出固定字段顺序，一行放不下交给系统省略；格数是�
 |---|---|
 | `title` | `{方向}␣{名}␣{n}分`（最快那条）；降级时前缀 `⚠️`（由 `NotificationHelper` 加） |
 | `subText` | **恒空串**（槽位停用，不进通知） |
-| `contentText` | `statusShort(rt)` +（色带非空时）`␣␣{band4}`；其中 `statusShort` = `{状态}[ · 堵{km}]`；全部失败 → `路况没取到，点开重试` |
+| `contentText` | `statusShort(rt)` +（色带非空时）`␣␣{band4}`；其中 `statusShort` 用「状态 · 里程」统一句式（`{状态词} · [{路名}]{里程}`）；全部失败 → `路况没取到，点开重试` |
 | `bigText` | 见上第 4 条；错误路线 `⚪ {名} 没取到`（**1 行**、不画色带、排最后）；超过 3 条 → 前 3 条 + `另有 N 条更慢`（**降级时不输出该行**） |
 
 **要点（写进验收）**：
@@ -261,15 +261,15 @@ App 只输出固定字段顺序，一行放不下交给系统省略；格数是�
   「最堵{路名}」只保留在单条路线的 `statusLine()` 里。
 - **分隔符（逐字照抄，不许自创）**：
   - `title`：`{方向}` / `{名}` / `{n}分` 之间各**一个空格**，**行首不放 emoji**；
-  - `contentText`：`{状态}` 与 `堵{km}` 之间是 ` · `（与 `statusLine` 完全一致），
+  - `contentText`：`{状态词}` 与 `{里程}` 之间是 ` · `（路名紧贴里程前，中间不加空格），
     文字与色带之间是**两个半角空格**，色带在**行尾**；
   - `bigText` 多路线行：字段之间**全部单空格**（表格行字段多，每处 ` · ` 多花 1 个字）；
-  - `bigText` 单路线行：直接用 `statusLine(rt)`，它的 ` · ` 不改（与详情页同一函数、同一口径）。
+  - `bigText` 单路线行：直接用 `notifSingleLine(rt)`（= `statusShort(rt)`，畅通→`全程没有堵点`），它的 ` · ` 不改。
 - **单条路线那一行允许折行**：`{路名}` 不截断（只有 1 条路线，折行不会打散上下对比）。
   这是唯一允许折行的展开态行。
 - **色带方向**：`bandCells` 按 `segments` 的原始顺序（从出发地到目的地）切格，
   故色带**左端 = 出发地、右端 = 目的地**，不得反向。色带格子之间**不加空格**（连成一条带子）。
-- **色带为空**（`segments` 空 / 总距离 0）：`contentText` 退化为 `{状态}[ · 堵{km}]`，**行尾不留空格**；
+- **色带为空**（`segments` 空 / 总距离 0）：`contentText` 退化为 `{状态词} · {里程}`，**行尾不留空格**；
   `bigText` 里对应色带行**整行不输出**（不留空行）。
 - **换行**：`bigText` 用 `\n` 连接，**行尾不留空格、行首不留空白**（实测行首空白不占宽）。
 - **状态未知**：`{状态}` = `未知`、色带格 = ⬜，`title` 不因状态变化而多任何字符。
@@ -284,8 +284,11 @@ App 只输出固定字段顺序，一行放不下交给系统省略；格数是�
   `metricLine()` / `compactLine()` / `NOTIF_ROW_LINE_MAX_WIDTH`（按设备宽度裁字段的旧常量；
   通知链不做任何宽度判定，留一个没人读的常量就是假旋钮）。
 - **新增的符号**（Kotlin 与 Node 同名同义）：`NOTIF_BAND_CELLS_COLLAPSED = 4`、
-  `statusShort()`（= `{状态}[ · 堵{km}]`）、
-  `notifSingleLine()`、`notifRowLine()`、`bandLine(rt, cells = 14)`。
+  `slowMeters(segments)`（仅统计 `status == "缓行"` 的分段距离之和；不改 `congestedMeters` 语义）、
+  `statusShort()`（=`{状态词} · [{路名}]{里程}`，与 [notifSingleLine] / [notifRowLine] 共用同一里程 m）、
+  `notifSingleLine()`（单条路线行：畅通→`全程没有堵点`，其余→`statusShort`）、
+  `notifRowLine()`（多路线表格行：`{名} {n}分 {状态}[ {里程}]`，单空格、不带路名）、
+  `bandLine(rt, cells = 14)`。
 - **保留不动**：`formatMeters()` 规则、`label()` 词表、**`statusLine()` 函数本身**
   （详情页 `RouteDetailActivity` 还在用它）、色带方向、失败场景那套文案。
   `bandEmoji()` 本轮改为四级配色（见 §3），已不再「保留不动」。
@@ -353,10 +356,10 @@ App 只输出固定字段顺序，一行放不下交给系统省略；格数是�
   - 行数 3（含 title）。
 - **S2｜单条 · 有拥堵**（只有路线 2）：
   - `title`：`上班 成功大道 31分`
-  - `contentText`：`拥堵 · 堵5.1公里  🟨🟨🟨🟧`
-  - `bigText`（2 行；第一行 = `statusLine(rt)`，**带**「最堵」，允许折行）：
+  - `contentText`：`拥堵 · 仙岳路5.1公里  🟨🟨🟨🟧`
+  - `bigText`（2 行；单条路线行 = `notifSingleLine(rt)` = `statusShort(rt)`，**不带「堵」字、不带「最堵{路名}」**）：
     ```
-    拥堵 · 堵5.1公里 · 最堵仙岳路
+    拥堵 · 仙岳路5.1公里
     🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟧🟧🟧🟧
     ```
 - **S3｜多条 · 全部通畅**（3 条改成 27 / 31 / 38 分且全为畅通）：
@@ -368,13 +371,13 @@ App 只输出固定字段顺序，一行放不下交给系统省略；格数是�
     ```
     海翔大道 27分 顺畅
     🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
-    成功大道 31分 拥堵 堵5.1公里
+    成功大道 31分 拥堵 5.1公里
     🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟧🟧🟧🟧
-    环岛干道 38分 严重拥堵 堵12.5公里
+    环岛干道 38分 严重拥堵 12.5公里
     🟨🟨🟨🟨🟨🟨🟥🟥🟥🟥🟥🟥🟥🟥
     ```
   - 多路线行**一律不带路名**：无论路线名长短，都只输出四个固定字段；
-    即使路线名短到 3 字（`走环线 26分 拥堵 堵3公里`）也不拼，与设备宽度无关。
+    即使路线名短到 3 字（`走环线 26分 拥堵 3公里`）也不拼，与设备宽度无关。
   - 行数 7（含 title）。
 - **S5｜某条失败**（路线 1 正常、路线 2 `error != null`）：
   - `contentText`：`顺畅  🟩🟩🟩🟩`（只讲最快那条）
@@ -391,7 +394,7 @@ App 只输出固定字段顺序，一行放不下交给系统省略；格数是�
   `bigText` 内容不变，仅末行追加 `⚠️ 当前为模拟数据，非真实路况`；`contentText` 不变。
 - **S8｜状态未知**（单条，`worstStatus=未知`、无拥堵）：`title`=`上班 海翔大道 46分`
   （**title 不因状态多任何字符**）、`contentText`=`未知  ⬜⬜⬜⬜`、
-  单条 `bigText` 首行 = `全程没有堵点`、色带 = 14 个 ⬜。
+  单条 `bigText` 首行 = `未知`（只有畅通才报「全程没有堵点」，未知走 `statusShort` → `未知`）、色带 = 14 个 ⬜。
 - **S9｜> 3 条**（7 条，全畅通）：前 3 条各 2 行 + 末行 `另有 4 条更慢` = 7 行（+ title = 8 行）；
   降级时该行被裁掉（其余内容不变）。
   ```
@@ -707,8 +710,27 @@ if congestedMeters > 0:
 
 ### 13.3b `statusShort(rt) -> String`
 
-`label(worstStatus)` +（有拥堵时）`" · 堵" + formatMeters(congestedMeters)`，**不带「最堵{路名}」**。
-只给通知折叠态正文用（`contentText` 的主体）。与 `node-ref/index.js: statusShort` 逐字对应。
+`label(worstStatus)` +（m > 0 时）`" · " + {路名} + formatMeters(m)`，**不带「堵」字、不带「最堵{路名}」**。
+里程 m：`congestedMeters > 0` → 取 `congestedMeters`（拥堵分支，路名取 [worstCongestedRoad]）；
+`worstStatus == "缓行"` → `slowMeters(segments)`（缓行段不记录路名，故不带路名）；其余 → 0。
+路名缺位（[congestedRoads] 为空或路名为空串）退化为 `{状态词} · {里程}`。
+只给通知折叠态正文（`contentText` 主体）与展开态单条路线行用，两者同源。与 `node-ref/index.js: statusShort` 逐字对应。
+
+### 13.3c `slowMeters(segments) -> Int`
+
+纯函数：只把 `status == "缓行"` 的分段 `distance` 加起来。不改数据模型、不改
+[RouteTraffic.congestedMeters] 的语义（后者只统计拥堵 / 严重拥堵）。缓行段的路名不记录，
+所以缓行里程拼进文案时**不带路名**，与 `notifRowLine` / `statusShort` 统一「状态 · 里程」句式。
+与 `node-ref/index.js: slowMeters` 逐字对应（Kotlin 与 Node 同值）。
+
+### 13.3d `notifSingleLine(rt)` / `notifRowLine(rt)`
+
+- `notifSingleLine(rt)`：展开态**只有 1 条路线**时的那一行，与折叠态同源（同一个 [statusShort]）。
+  畅通 → `全程没有堵点`（全通畅只剩一句确认）；其余 → `statusShort(rt)`。
+  **只有畅通才报全通畅**，消除「纯缓行误报全程没有堵点」。
+- `notifRowLine(rt)`：展开态 **2 条及以上**时每条路线的那一行：`{名}␣{n}分␣{状态}[␣{里程}]`
+  （字段间单空格、不带路名、不含「堵」字）。与 [statusShort] 共用同一个里程 m。
+- 两个函数与 `node-ref/index.js` 同名同义（`notifSingleLine` / `notifRowLine`）。
 
 ### 13.4 `bandEmoji(status)` / `bandColorRes(status)` / `colorRes(status)`
 

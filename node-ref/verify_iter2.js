@@ -258,9 +258,9 @@ check('C1', '推荐不在第 0 位（最短那条在第 2 位）→ title/conten
   const lines = c.bigText.split('\n');
   const exp = [
     '海翔大道 27分 顺畅', band14(hai),
-    // 规格 §2.1 第 4 行 + §7.3：多路线行只到「堵{公里}」为止，不再拼「最堵{路名}」
-    '成功大道 31分 拥堵 堵5.1公里', band14(cheng),
-    '环岛干道 38分 严重拥堵 堵12.5公里', band14(huan),
+    // 规格 §2.1 第 4 行 + §7.3：多路线行 = {名} {n}分 {状态} {里程}（删「堵」字、不带路名）
+    '成功大道 31分 拥堵 5.1公里', band14(cheng),
+    '环岛干道 38分 严重拥堵 12.5公里', band14(huan),
   ];
   eq(lines.length, exp.length, '3 条 × 2 行 = 6 行 bigText');
   exp.forEach((e, i) => eq(lines[i], e, `bigText 第 ${i + 1} 行`));
@@ -281,7 +281,7 @@ check('C2', '推荐在第 0 位（对照组）→ 同一套格式', () => {
   eq(c.contentText, '顺畅  ' + bandCollapsed(hai), 'contentText');
   eq(c.bigText, [
     '海翔大道 27分 顺畅', band14(hai),
-    '成功大道 31分 拥堵 堵5.1公里', band14(cheng),
+    '成功大道 31分 拥堵 5.1公里', band14(cheng),
   ].join('\n'), 'bigText');
   return '与 C1 同格式（每条 2 行）';
 });
@@ -651,9 +651,9 @@ check('C19', 'Kotlin 单测（S4）期望 bigText = JS 镜像输出（逐字）�
   const lines = actual.split('\n');
   eq(lines.length, 6, '3 条 × 2 行');
   eq(lines[0], '海翔大道 27分 顺畅', '表格行 = {名}␣{n}分␣{状态}（字段间单空格）');
-  // 规格 §2.1 第 4 行：多路线行 = {名}␣{n}分␣{状态}[␣堵{km}]，不拼「最堵{路名}」（§7.3）
-  eq(lines[2], '成功大道 31分 拥堵 堵5.1公里', '表格行（有拥堵）');
-  eq(lines[4], '环岛干道 38分 严重拥堵 堵12.5公里', '表格行（严重拥堵）');
+  // 规格 §2.1 第 4 行：多路线行 = {名}␣{n}分␣{状态}[␣{里程}]，不拼「最堵{路名}」、不带「堵」字（§7.3）
+  eq(lines[2], '成功大道 31分 拥堵 5.1公里', '表格行（有拥堵）');
+  eq(lines[4], '环岛干道 38分 严重拥堵 12.5公里', '表格行（严重拥堵）');
   // 表格行只核字段顺序与常量，不量任何「一行能放几个字」
   for (const i of [1, 3, 5]) {
     assert(isBandLine(lines[i]), `第 ${i + 1} 行应为纯色带：${JSON.stringify(lines[i])}`);
@@ -664,7 +664,7 @@ check('C19', 'Kotlin 单测（S4）期望 bigText = JS 镜像输出（逐字）�
     assert(!/^[🟢🟡🔴⚪🟩🟨🟧🟥⬜]/u.test(lines[i]), `第 ${i + 1} 行不应以 emoji 开头：${JSON.stringify(lines[i])}`);
   }
   // 四边一致：Kotlin 单测 / JS 镜像 / contract / copy spec 同一行格式
-  const ROW = '环岛干道 38分 严重拥堵 堵12.5公里';
+  const ROW = '环岛干道 38分 严重拥堵 12.5公里';
   const quad = [
     ['Kotlin 单测', ktExpected.includes(ROW)],
     ['JS 镜像', actual.includes(ROW)],
@@ -832,7 +832,7 @@ check('C22', '共享常量/函数名三边一致（含 bandCells / sortByDuratio
     src.forEach((ln, i) => {
       if (!ln.includes('NOTIF_ROW_LINE_MAX_WIDTH')) return;
       const ctx = src.slice(Math.max(0, i - 5), i + 6).join('\n');
-      if (!/已下线|下线|删除|不再有/.test(ctx)) bad.push(`${where}:${i + 1}  ${ln.trim()}`);
+      if (!/已下线|下线|删除|不再有|不存在/.test(ctx)) bad.push(`${where}:${i + 1}  ${ln.trim()}`);
     });
     eq(bad.length, 0, `以下位置仍把已删除的常量当活常量描述：${JSON.stringify(bad)}`);
   }
@@ -1020,7 +1020,7 @@ check('C29', 'S7｜降级：title 前缀 ⚠️（NotificationHelper 加）+ 展
   const lines = bigText.split('\n');
   eq(lines[0], '海翔大道 27分 顺畅', 'S7 第 1 行：降级不删内容');
   eq(lines[1], band14(hai), 'S7 第 2 行色带');
-  eq(lines[2], '成功大道 31分 拥堵 堵5.1公里', 'S7 第 3 行：多路线行只到「堵{公里}」为止，不拼最堵路名（§7.3）');
+  eq(lines[2], '成功大道 31分 拥堵 5.1公里', 'S7 第 3 行：多路线行 = {名} {n}分 {状态} {里程}（删「堵」字、不带路名，§7.3）');
   eq(lines[lines.length - 1], hint, 'S7 末行 = degraded_hint（与 strings.xml 逐字一致）');
   eq(lines.length, 2 * 2 + 1, '2 条 × 2 行 + 1 行降级提示 = 5');
   eq(base.contentText, '顺畅  ' + bandCollapsed(hai), 'S7 contentText 不变（折叠态本来就没有路名）');
@@ -1041,7 +1041,7 @@ check('C30', 'S8｜状态未知：title 不因状态多字符；色带 ⬜；单
   eq(c.title, smooth.title, 'title 与畅通时逐字相同（不因状态多任何字符）');
   eq(c.contentText, '未知  ' + bandCollapsed(unk), 'S8 contentText');
   eq(bandCollapsed(unk), '⬜'.repeat(SPEC_COLLAPSED_CELLS), `未知 -> 折叠态 ${SPEC_COLLAPSED_CELLS} 格 ⬜（规格 §4）`);
-  eq(c.bigText, '全程没有堵点\n' + '⬜'.repeat(14), 'S8 单条 bigText（首行 = 全程没有堵点）');
+  eq(c.bigText, '未知\n' + '⬜'.repeat(14), 'S8 单条 bigText（首行 = 未知：只有畅通才报「全程没有堵点」，缓行/未知走 statusShort）');
   assert(!c.bigText.includes('堵5') && !c.contentText.includes('堵'), '未知且无拥堵时不应出现「堵{km}」');
 
   // 多条：未知那条按表格行自报名字与耗时
@@ -1064,7 +1064,7 @@ check('C33', '行数预算（§2.1 行数账）1/2/3/4 条 + 多路线行不拼�
   eq(big(4).slice(0, 6).filter((l) => !isBandLine(l)).map((l) => l.split(' ')[0]).join(','),
     '路线0,路线1,路线2', '只展示最快 3 条（按耗时升序）');
 
-  // §7.3：多路线行只到「堵{公里}」为止 —— 「最堵{路名}」尾段整体删除，因此也不存在
+  // §7.3：多路线行 = {名} {n}分 {状态} {里程} —— 「最堵{路名}」尾段整体删除，因此也不存在
   // 「按宽度丢字段」这条分支，任何情况下都不做 … 截断。长路线名同样原样输出，
   // 一行放不下交给系统从右往左省略，纯函数不因名字变长而改变输出结构。
   const wide = T('一二三四五六七八', 2280, '严重拥堵', 21000, 12500, '演武大桥'); // 名 8 字
@@ -1072,8 +1072,8 @@ check('C33', '行数预算（§2.1 行数账）1/2/3/4 条 + 多路线行不拼�
   const rows = buildNotificationContent(DIR_WORK, [SPEC.haiXiang(), wide, keep], '08:05')
     .bigText.split('\n').filter((l) => !isBandLine(l));
   eq(rows.length, 3, '3 个文字行');
-  eq(rows[1], '一二三四五六七八 38分 严重拥堵 堵12.5公里', '8 字名：格式与样例完全同构，不因宽度丢任何字段');
-  eq(rows[2], '环岛干道 38分 严重拥堵 堵12.5公里', '4 字名：同一格式');
+  eq(rows[1], '一二三四五六七八 38分 严重拥堵 12.5公里', '8 字名：格式与样例完全同构，不因宽度丢任何字段');
+  eq(rows[2], '环岛干道 38分 严重拥堵 12.5公里', '4 字名：同一格式');
   assert(!rows.join('').includes('最堵'), '多路线行不得出现「最堵」：' + JSON.stringify(rows));
   assert(!rows.join('').includes('…'), '不得出现省略号：' + JSON.stringify(rows));
   const sampleRows = buildNotificationContent(DIR_WORK, [SPEC.haiXiang(), SPEC.chengGong(), SPEC.huanDao()], '08:05')
@@ -1179,8 +1179,8 @@ check('C36', `折叠态色带格数 = NOTIF_BAND_CELLS_COLLAPSED(${SPEC_COLLAPSE
 check('C37', '§7.2 行格式只看 shown.size：==1 不写名字与耗时；>=2 每条都自报名字与耗时', () => {
   // shown.size == 1（有拥堵）
   const one = buildNotificationContent(DIR_WORK, [SPEC.chengGong()], '08:05');
-  eq(one.bigText, ['拥堵 · 堵5.1公里 · 最堵仙岳路', band14(SPEC.chengGong())].join('\n'),
-    '1 条有拥堵：首行 = statusLine（带「堵在哪」）+ 14 格色带');
+  eq(one.bigText, ['拥堵 · 仙岳路5.1公里', band14(SPEC.chengGong())].join('\n'),
+    '1 条有拥堵：首行 = statusShort（与折叠态同源，带路名+里程）+ 14 格色带');
   assert(!one.bigText.includes('成功大道'), '1 条：展开态不出现路线名');
   assert(!one.bigText.includes('31分'), '1 条：展开态不出现耗时');
   // shown.size == 1（无拥堵）

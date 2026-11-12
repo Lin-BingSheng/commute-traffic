@@ -9,7 +9,7 @@
  * 零第三方依赖，仅用 Node 内置模块（fs / path）。
  * 导出纯函数：mockDriving / parseAmapV5 / pickRecommended / sortByDuration
  *                / bandCells / bandEmoji / bandColorRes / colorRes / buildNotificationContent
- *                / worstCongestedRoad
+ *                / worstCongestedRoad / slowMeters
  *                + POI 搜索链路 parsePoiSearch / poiSubtitle / cleanAmapText / isLonLat
  *                + 文案工具 formatMeters / shortName / maskKey
  * 另含 FNV-1a32。
@@ -552,12 +552,12 @@ function statusLine(rt) {
 // 名字尾部和耗时可能被吃掉，方向在最前面就永远保得住。路线名全名、不主动截断、不做宽度自检。
 // subText 固定空串（槽位停用）：Android 12+ 把 subText 与 title 挤同一行，停用后整行归 title。
 //
-// contentText（仅折叠态 / 锁屏）：`{状态词}[ · 堵{公里}]` + 两个半角空格 + NOTIF_BAND_CELLS_COLLAPSED 格色带。
+// contentText（仅折叠态 / 锁屏）：`{状态词} · [{路名}]{里程}` + 两个半角空格 + NOTIF_BAND_CELLS_COLLAPSED 格色带。
 // 色带在**行尾**；色带为空（无分段 / 总距离 0）时退化为纯文字，行尾不留空格。锁屏不再出现总里程。
 //
 // bigText 按 shown.size 分两种行格式（只看这一个数，含失败路线）：
-//   shown.size == 1 -> 有拥堵 ? statusLine(rt) : `全程没有堵点` + 换行 + 14 格色带（共 2 行）
-//   shown.size >= 2 -> 每条 `{名} {n}分 {状态}[ 堵{公里}]` + 换行 + 14 格色带（每条 2 行）
+//   shown.size == 1 -> notifSingleLine(rt)（畅通→`全程没有堵点`，其余→statusShort(rt)）+ 换行 + 14 格色带（共 2 行）
+//   shown.size >= 2 -> 每条 `{名} {n}分 {状态}[ {里程}]` + 换行 + 14 格色带（每条 2 行）
 // 两种格式都不放状态 emoji；错误路线 `⚪ {名} 没取到` 只占 1 行、不画色带、排最后；
 // 超过 MAX_NOTIFICATION_ROUTES 条：前 3 条 + `另有 N 条更慢`（降级时该行被裁掉）。
 //
@@ -583,28 +583,54 @@ function displayWidth(s) {
 // 折叠态正文主体：`{状态词}[ · 堵{公里}]`。与 statusLine 只差一处：不拼「最堵{路名}」
 // （锁屏这行固定是「结论 → 两个空格 → 色带」，路名是第五个信息、又是最先被系统省略的尾段，
 //   加上去没有价值；展开态多路线行同理，见 notifRowLine）。
+// 缓行里程：仅统计 segments 中 status === '缓行' 的 distance 之和。
+// 不改数据模型、不改 congestedMeters 的语义（后者只统计拥堵 / 严重拥堵）。
+// 缓行段不记录路名，故拼进文案时也不带路名。镜像 Kotlin TrafficUtils.slowMeters。
+function slowMeters(segments) {
+  let sum = 0;
+  for (const s of (segments || [])) {
+    if (s.status === '缓行') sum += s.distance;
+  }
+  return sum;
+}
+
+// 折叠态正文主体 + 展开态单路线行：**同一函数**。
+// `{状态词} · [{路名}]{里程}`（路名与里程紧贴，中间不加空格）。
+// 缓行与拥堵统一句式（用户拍板）：都走「状态 · 里程」，不再写「堵」字（状态词已说清这串数字是什么）。
+// 里程 m：congestedMeters > 0 -> 拥堵分支（取 worstCongestedRoad 路名）；
+//         worstStatus === '缓行' -> 缓行里程 slowMeters；其余 -> 0。
+// 路名缺位（congestedRoads 空 / 路名为空串）退化为 `{状态词} · {里程}`，句式不变。
+// 与 Kotlin TrafficUtils.statusShort 逐字对应。
 function statusShort(rt) {
   let s = label(rt.worstStatus);
-  if (rt.congestedMeters > 0) s += ` · 堵${formatMeters(rt.congestedMeters)}`;
+  const m = rt.congestedMeters > 0 ? rt.congestedMeters
+    : rt.worstStatus === '缓行' ? slowMeters(rt.segments) : 0;
+  if (m > 0) {
+    s += ' · ';
+    const road = worstCongestedRoad(rt.congestedRoads);
+    if (road != null && road.name != null && road.name.length > 0) s += road.name;
+    s += formatMeters(m);
+  }
   return s;
 }
 
-// 展开态、只有 1 条路线时的那一行：有拥堵 -> statusLine(rt)；无拥堵 -> `全程没有堵点`。
-// 不写名字和耗时（title 已说）；这一行允许折行（路名不截断，没有别的路线要跟它对比）。
+// 展开态、只有 1 条路线时的那一行：与折叠态同源（同一个 statusShort）。
+//   畅通（worstStatus === '畅通'）-> `全程没有堵点`；其余 -> statusShort(rt)。
+// 过去「无拥堵一律『全程没有堵点』」会让纯缓行路线误报「全程没有堵点」—— 缓行也是堵的一种。
+// 改为「只有畅通才报全通畅」，缓行走 statusShort 输出 `缓行 · 800米`，消除误报。
 function notifSingleLine(rt) {
-  return rt.congestedMeters > 0 ? statusLine(rt) : '全程没有堵点';
+  return rt.worstStatus === '畅通' ? '全程没有堵点' : statusShort(rt);
 }
 
-// 展开态、2 条及以上时每条路线的那一行：`{名} {n}分 {状态}[ 堵{公里}]`
+// 展开态、2 条及以上时每条路线的那一行：`{名} {n}分 {状态}[ {里程}]`
 // 字段之间全部一个半角空格（表格行，` · ` 每个多花 1 字）。
-// **这一行不给「最堵{路名}」**，两个理由都与设备宽度无关：
-//   一行里已经有「名字 / 耗时 / 状态 / 堵多少」四个字段，再塞第五个字段就成了一串逗号；
-//   而且窄屏或大字号下系统从右往左省略，先被吃掉的恰好就是这个最次要的尾段 —— 给了也看不见。
-//   路名只在**单条路线**、用户想细看时才有意义；多条路线要的是横向比谁快、谁堵。
-// 「最堵{路名}」只保留在**单条路线**时的 statusLine。
+// 与 statusShort 共用同一个里程 m（含缓行里程）：缓行也给里程；不含「堵」字、不带路名。
+// 与 Kotlin TrafficUtils.notifRowLine 逐字对应。
 function notifRowLine(rt) {
   let s = `${rt.route.name} ${rt.durationMin}分 ${label(rt.worstStatus)}`;
-  if (rt.congestedMeters > 0) s += ` 堵${formatMeters(rt.congestedMeters)}`;
+  const m = rt.congestedMeters > 0 ? rt.congestedMeters
+    : rt.worstStatus === '缓行' ? slowMeters(rt.segments) : 0;
+  if (m > 0) s += ` ${formatMeters(m)}`;
   return s;
 }
 
@@ -801,6 +827,7 @@ module.exports = {
   shortName,
   maskKey,
   worstCongestedRoad,
+  slowMeters,
   statusLine,
   statusShort,
   notifSingleLine,
