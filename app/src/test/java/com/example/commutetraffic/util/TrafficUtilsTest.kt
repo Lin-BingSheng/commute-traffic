@@ -376,8 +376,9 @@ class TrafficUtilsTest {
         val c = TrafficUtils.buildNotificationContent(0, listOf(noSeg), "08:05")
         assertEquals("未知", c.contentText)
         assertFalse("色带为空时行尾不得留空格", c.contentText.endsWith(" "))
-        // 状态未知但没堵点，展开态仍走「结论一行」：没有分段就没有堵点可报
-        assertEquals("全程没有堵点", c.bigText)
+        // 状态未知既不是「畅通」也不是「拥堵」，展开态同样走 statusShort 给「未知」：
+        // 空分段是「不知道」，不能误报「全程没有堵点」（同轮已修掉纯缓行误报，未知同理）
+        assertEquals("未知", c.bigText)
     }
 
     @Test
