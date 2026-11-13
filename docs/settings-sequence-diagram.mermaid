@@ -1,0 +1,51 @@
+sequenceDiagram
+    participant U as 用户
+    participant MA as MainActivity
+    participant SA as SettingsActivity
+    participant RD as ReminderDayActivity
+    participant SD as SettingsDialogs
+    participant SU as ScheduleUtils
+    participant P as Prefs
+    participant RM as RemindModeUi
+    participant HS as HolidayStore
+    participant SS as SystemSettings
+
+    == 进入设置 ==
+    U->>MA: 点「设置」(btnSettings)
+    MA->>SA: startActivity(SettingsActivity)
+    SA->>SA: 渲染四张分组卡片 + 刷新权限状态
+
+    == 上班时间（下班时间同构） ==
+    U->>SA: 点「上班时间」
+    SA->>SD: pickTime(h, m)
+    SD-->>U: TimePickerDialog
+    U->>SD: 选定时刻
+    SD->>P: setWorkTime(ctx, h, m)
+    SD->>SU: reschedule(ctx, DIR_WORK)
+
+    == 提醒日下钻（唯一下钻） ==
+    U->>SA: 点「提醒日」
+    SA->>RD: startActivity(ReminderDayActivity)
+    RD->>RM: bind(view, ctx, onSaved)
+    RM->>P: getRemindMode / getWeekdaysMask
+    RM->>HS: load(ctx)
+    RM->>RM: 回显 RadioGroup + 星期勾选 + 过期黄字
+    U->>RD: 选模式/星期，点「保存」
+    RD->>RM: onSaved(mode, mask)
+    RM->>P: setRemindMode / setWeekdaysMask
+    Note over RM: 仅持久化，不 reschedule（不改触发时刻）
+
+    == 高德 Key（地图 Key 同构） ==
+    U->>SA: 点「高德 Key」
+    SA->>SD: showAmapKeyDialog(ctx)
+    SD->>P: getAmapKey / setAmapKey（resolveKey 显示生效值）
+
+    == 通知权限状态项 ==
+    U->>SA: 点「通知权限」（未授权时）
+    SA->>SS: openAppNotificationSettings(ctx)
+    Note over SA: 返回后 onResume 重查，状态即时更新
+
+    == 精确闹钟权限状态项 ==
+    U->>SA: 点「精确闹钟权限」（未授权时，API>=31）
+    SA->>SS: openExactAlarmSettings(ctx)
+    Note over MA: 返回主页 onResume 触发 syncExactAlarmState 重排

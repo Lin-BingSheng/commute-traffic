@@ -5,23 +5,14 @@ import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import android.text.Spannable
 import android.text.SpannableStringBuilder
 import android.text.style.RelativeSizeSpan
-import android.util.Log
 import android.view.View
-import android.widget.Button
-import android.widget.CheckBox
-import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.TextView
-import android.widget.TimePicker
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -32,20 +23,17 @@ import com.example.commutetraffic.databinding.ActivityMainBinding
 import com.example.commutetraffic.databinding.ItemRouteBinding
 import com.example.commutetraffic.model.DIR_HOME
 import com.example.commutetraffic.model.DIR_WORK
-import com.example.commutetraffic.model.RemindMode
 import com.example.commutetraffic.model.Route
 import com.example.commutetraffic.net.AmapClient
-import com.example.commutetraffic.net.HolidayClient
 import com.example.commutetraffic.util.AmapSdk
-import com.example.commutetraffic.util.HolidayStore
 import com.example.commutetraffic.util.NotificationHelper
 import com.example.commutetraffic.util.Prefs
-import com.example.commutetraffic.util.RemindPolicy
 import com.example.commutetraffic.util.RouteMirror
 import com.example.commutetraffic.util.ScheduleUtils
+import com.example.commutetraffic.util.SettingsDialogs
+import com.example.commutetraffic.util.SystemSettings
 import com.example.commutetraffic.util.TrafficUtils
 import java.text.SimpleDateFormat
-import java.time.LocalDate
 import java.util.Date
 import java.util.Locale
 
@@ -57,8 +45,14 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        binding.btnSettings.setOnClickListener { openSettings() }
-        binding.tvKeyStatus.setOnClickListener { openAmapKeyDialog() }
+        binding.btnSettings.setOnClickListener {
+            // 设置入口改为进入系统化的设置主页（分组卡片 + 复用弹窗）
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
+        // 主页 Key 状态条：点击直接进入高德 Key 弹窗（零行为损失，与旧 openAmapKeyDialog 一致）
+        binding.tvKeyStatus.setOnClickListener {
+            SettingsDialogs.showAmapKeyDialog(this) { refreshKeyStatus() }
+        }
         binding.addWork.setOnClickListener { openEdit(DIR_WORK) }
         binding.addHome.setOnClickListener { openEdit(DIR_HOME) }
         binding.mirrorFromWork.setOnClickListener { mirrorWorkToHome() }
@@ -204,10 +198,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun fillContainer(container: android.widget.LinearLayout, list: List<Route>) {
+    private fun fillContainer(container: LinearLayout, list: List<Route>) {
         container.removeAllViews()
         if (list.isEmpty()) {
-            val tv = android.widget.TextView(this).apply {
+            val tv = TextView(this).apply {
                 text = getString(R.string.empty_routes)
                 setPadding(0, 8, 0, 8)
             }
@@ -228,7 +222,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openEdit(direction: Int, id: String? = null) {
-        val intent = android.content.Intent(this, RouteEditActivity::class.java)
+        val intent = Intent(this, RouteEditActivity::class.java)
         intent.putExtra("direction", direction)
         id?.let { intent.putExtra("route_id", it) }
         startActivity(intent)
@@ -278,11 +272,11 @@ class MainActivity : AppCompatActivity() {
         when {
             !NotificationHelper.canPostNotifications(this) -> showNotifyStatus(
                 R.string.notify_blocked
-            ) { openAppNotificationSettings() }
+            ) { SystemSettings.openAppNotificationSettings() }
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 !exactAlarmManager().canScheduleExactAlarms() -> showNotifyStatus(
                 R.string.notify_exact_alarm_off
-            ) { openExactAlarmSettings() }
+            ) { SystemSettings.openExactAlarmSettings() }
             else -> binding.notifyStatusBar.visibility = View.GONE
         }
     }
@@ -352,296 +346,6 @@ class MainActivity : AppCompatActivity() {
     private fun lateMinutes(intendedAt: Long, actualAt: Long): Int =
         ((actualAt - intendedAt) / 60_000L).toInt()
 
-    private fun openAppNotificationSettings() {
-        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-        try {
-            startActivity(intent)
-        } catch (e: Exception) {
-            // 个别 ROM 没有「应用通知」这一页；退回应用详情页，用户至少能自己找到通知开关。
-            // 先留一行日志：真机上跳转失败时如果什么都不打，用户只看到「点了没反应」，
-            // 我们这边也拿不到任何线索，只能靠猜是哪个 ROM 缺了哪一页。
-            Log.w(TAG, "无法打开应用通知设置页，退回应用详情页", e)
-            startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
-            )
-        }
-    }
-
-    /**
-     * 设置入口。AlertDialog 最多只有 正/负/中 三个按钮，而这里需要 4 个入口
-     * （上班时间 / 下班时间 / 高德 Key / 地图 Key），故改用列表选择（setItems）+「关闭」负按钮。
-     */
-    private fun openSettings() {
-        val (wh, wm) = Prefs.getWorkTime(this)
-        val (hh, hm) = Prefs.getHomeTime(this)
-        val items = arrayOf(
-            getString(R.string.settings_work_time, fmt(wh, wm)),
-            getString(R.string.settings_home_time, fmt(hh, hm)),
-            getString(R.string.settings_amap_key),
-            getString(R.string.settings_map_key),
-            getString(R.string.settings_remind_mode)
-        )
-        AlertDialog.Builder(this)
-            .setTitle(R.string.settings_title)
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> pickTime(wh, wm) { h, m ->
-                        Prefs.setWorkTime(this, h, m)
-                        ScheduleUtils.reschedule(this, DIR_WORK)
-                        openSettings()
-                    }
-                    1 -> pickTime(hh, hm) { h, m ->
-                        Prefs.setHomeTime(this, h, m)
-                        ScheduleUtils.reschedule(this, DIR_HOME)
-                        openSettings()
-                    }
-                    2 -> openAmapKeyDialog()
-                    3 -> openMapKeyDialog()
-                    4 -> openRemindModeDialog()
-                }
-            }
-            .setNegativeButton(R.string.settings_close, null)
-            .show()
-    }
-
-    /**
-     * 高德 Key 填写弹窗：
-     * - 「当前」显示的是**生效值**（`AmapClient.resolveKey`：App 内填的优先，否则用编译期注入的），
-     *   与主页状态条口径一致；两者不同源时会显式标注「来自编译期注入，清空后仍会使用它」，
-     *   避免用户清空后主页仍显示已配置而产生困惑。
-     * - 输入框留空保存 = 不改动；「清空」只清 App 内那份，回到编译期注入值或模拟数据。
-     */
-    private fun openAmapKeyDialog() {
-        val view = layoutInflater.inflate(R.layout.dialog_amap_key, null)
-        val tvCurrent = view.findViewById<TextView>(R.id.tvCurrentKey)
-        val etKey = view.findViewById<EditText>(R.id.etKey)
-
-        val appKey = Prefs.getAmapKey(this)
-        val effectiveKey = AmapClient.resolveKey(this)
-        tvCurrent.text = when {
-            appKey.isNotBlank() ->
-                getString(R.string.amap_key_current, TrafficUtils.maskKey(appKey))
-            effectiveKey.isNotBlank() ->
-                getString(R.string.amap_key_current_injected, TrafficUtils.maskKey(effectiveKey))
-            else -> getString(R.string.amap_key_current_none)
-        }
-
-        AlertDialog.Builder(this)
-            .setTitle(R.string.amap_key_title)
-            .setView(view)
-            .setPositiveButton(R.string.amap_key_save) { _, _ ->
-                val typed = etKey.text.toString().trim()
-                if (typed.isEmpty()) {
-                    Toast.makeText(this, R.string.amap_key_unchanged, Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
-                Prefs.setAmapKey(this, typed)
-                Toast.makeText(
-                    this,
-                    getString(R.string.amap_key_saved, TrafficUtils.maskKey(typed)),
-                    Toast.LENGTH_LONG
-                ).show()
-                refreshKeyStatus()
-            }
-            .setNeutralButton(R.string.amap_key_clear) { _, _ ->
-                Prefs.setAmapKey(this, "")
-                // 清空后仍然生效的 Key 可能来自编译期注入，此时不能说「已改为模拟数据」
-                val remaining = AmapClient.resolveKey(this)
-                val msg = if (remaining.isNotBlank())
-                    getString(R.string.amap_key_cleared_fallback, TrafficUtils.maskKey(remaining))
-                else
-                    getString(R.string.amap_key_cleared)
-                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-                refreshKeyStatus()
-            }
-            .setNegativeButton(R.string.btn_cancel, null)
-            .show()
-    }
-
-    /**
-     * 地图 Key（Android 平台）填写弹窗。
-     *
-     * 与 [openAmapKeyDialog] 分开的原因不是洁癖：这两个 Key 的「服务平台」不同
-     * （Web 服务 / Android 平台），填错了搜索能用一个地图全黑，说明文字必须各写一套。
-     * 这里没有「编译期注入」的兜底值，所以掩码只显示 App 内这一份。
-     */
-    private fun openMapKeyDialog() {
-        val view = layoutInflater.inflate(R.layout.dialog_map_key, null)
-        val tvCurrent = view.findViewById<TextView>(R.id.tvMapKeyCurrent)
-        val tvHelp = view.findViewById<TextView>(R.id.tvMapKeyHelp)
-        val etKey = view.findViewById<EditText>(R.id.etMapKey)
-
-        // 把真实包名填进说明：绑定 Key 时必须原样抄到高德控制台，让用户自己去「设置 → 关于」里找太折腾
-        tvHelp.text = getString(R.string.map_key_help, packageName)
-
-        val current = Prefs.getAmapAndroidKey(this)
-        tvCurrent.text = if (current.isNotBlank())
-            getString(R.string.map_key_current, TrafficUtils.maskKey(current))
-        else
-            getString(R.string.map_key_current_none)
-
-        AlertDialog.Builder(this)
-            .setTitle(R.string.map_key_title)
-            .setView(view)
-            .setPositiveButton(R.string.map_key_save) { _, _ ->
-                val typed = etKey.text.toString().trim()
-                if (typed.isEmpty()) {
-                    Toast.makeText(this, R.string.map_key_unchanged, Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
-                Prefs.setAmapAndroidKey(this, typed)
-                Toast.makeText(
-                    this,
-                    getString(R.string.map_key_saved, TrafficUtils.maskKey(typed)),
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-            .setNeutralButton(R.string.map_key_clear) { _, _ ->
-                Prefs.setAmapAndroidKey(this, "")
-                Toast.makeText(this, R.string.map_key_cleared, Toast.LENGTH_LONG).show()
-            }
-            .setNegativeButton(R.string.btn_cancel, null)
-            .show()
-    }
-
-    /**
-     * 提醒日模式选择：法定工作日 / 自选星期 / 每天，三选一，互斥单选、不叠加。
-     * 选「自选星期」时展开 7 个勾选框；选「法定工作日」且放假表过期时，显示黄字提示 + 更新按钮。
-     *
-     * 改模式**只持久化、不调 reschedule**：提醒日模式只决定「今天响不响」，不改闹钟的触发时刻
-     * （触发时刻由 ScheduleUtils 管，只有上班/下班时间改了才需要 reschedule）。
-     */
-    private fun openRemindModeDialog() {
-        val view = layoutInflater.inflate(R.layout.dialog_remind_mode, null)
-        val rg = view.findViewById<RadioGroup>(R.id.rgMode)
-        val rbStatutory = view.findViewById<RadioButton>(R.id.rbStatutory)
-        val rbCustom = view.findViewById<RadioButton>(R.id.rbCustom)
-        val rbEvery = view.findViewById<RadioButton>(R.id.rbEvery)
-        val weekdaysRow = view.findViewById<LinearLayout>(R.id.weekdaysRow)
-        val tvWeekdaysTitle = view.findViewById<TextView>(R.id.tvWeekdaysTitle)
-        val tvExpired = view.findViewById<TextView>(R.id.tvExpired)
-        val btnUpdate = view.findViewById<Button>(R.id.btnUpdate)
-        val cbMon = view.findViewById<CheckBox>(R.id.cbMon)
-        val cbTue = view.findViewById<CheckBox>(R.id.cbTue)
-        val cbWed = view.findViewById<CheckBox>(R.id.cbWed)
-        val cbThu = view.findViewById<CheckBox>(R.id.cbThu)
-        val cbFri = view.findViewById<CheckBox>(R.id.cbFri)
-        val cbSat = view.findViewById<CheckBox>(R.id.cbSat)
-        val cbSun = view.findViewById<CheckBox>(R.id.cbSun)
-
-        val mask = Prefs.getWeekdaysMask(this)
-
-        // 回显当前选择（存的是枚举名字符串，解析失败兜底法定工作日）
-        val currentMode = runCatching { RemindMode.valueOf(Prefs.getRemindMode(this)) }
-            .getOrDefault(RemindMode.STATUTORY_WORKDAY)
-        when (currentMode) {
-            RemindMode.STATUTORY_WORKDAY -> rbStatutory.isChecked = true
-            RemindMode.CUSTOM_WEEKDAYS -> rbCustom.isChecked = true
-            RemindMode.EVERY_DAY -> rbEvery.isChecked = true
-        }
-
-        // 位掩码 → 勾选框：位序 0..6 对应周一..周日（与 RemindPolicy 的 (dayOfWeek.value-1) 一致）
-        fun setMaskToCheckboxes(m: Int) {
-            cbMon.isChecked = (m and (1 shl 0)) != 0
-            cbTue.isChecked = (m and (1 shl 1)) != 0
-            cbWed.isChecked = (m and (1 shl 2)) != 0
-            cbThu.isChecked = (m and (1 shl 3)) != 0
-            cbFri.isChecked = (m and (1 shl 4)) != 0
-            cbSat.isChecked = (m and (1 shl 5)) != 0
-            cbSun.isChecked = (m and (1 shl 6)) != 0
-        }
-        setMaskToCheckboxes(mask)
-
-        fun selectedMode(): RemindMode = when (rg.checkedRadioButtonId) {
-            R.id.rbCustom -> RemindMode.CUSTOM_WEEKDAYS
-            R.id.rbEvery -> RemindMode.EVERY_DAY
-            else -> RemindMode.STATUTORY_WORKDAY
-        }
-
-        // 选「自选星期」才显示 7 个勾选框
-        fun refreshCustomVisibility() {
-            val show = selectedMode() == RemindMode.CUSTOM_WEEKDAYS
-            weekdaysRow.visibility = if (show) View.VISIBLE else View.GONE
-            tvWeekdaysTitle.visibility = if (show) View.VISIBLE else View.GONE
-        }
-
-        // 放假表过期黄字提示：仅法定工作日模式有意义（另两种模式不依赖表）
-        fun refreshExpiredHint() {
-            val table = HolidayStore.load(this)
-            val expired = selectedMode() == RemindMode.STATUTORY_WORKDAY &&
-                RemindPolicy.shouldRemind(LocalDate.now(), RemindMode.STATUTORY_WORKDAY, mask, table).second
-            if (expired) {
-                val missingYear = if (table != null)
-                    LocalDate.parse(table.coveredThrough).year + 1 else LocalDate.now().year
-                tvExpired.text = getString(R.string.remind_expired_hint, missingYear)
-                tvExpired.visibility = View.VISIBLE
-                btnUpdate.visibility = View.VISIBLE
-                // 记一笔「已经提示过用户放假表过期」，供其它入口判断是否还要重复提示。
-                Prefs.setHolidayExpiredShown(this, true)
-            } else {
-                tvExpired.visibility = View.GONE
-                btnUpdate.visibility = View.GONE
-            }
-        }
-
-        refreshCustomVisibility()
-        refreshExpiredHint()
-        rg.setOnCheckedChangeListener { _, _ ->
-            refreshCustomVisibility()
-            refreshExpiredHint()
-        }
-
-        // lateinit：下面的监听器在 show() 之前就绑在 view 上，但只有在用户点击时才会执行到，
-        // 那时 dialog 必然已经赋值完。用 lateinit 让编译器放行这种"先捕获、后赋值"的写法。
-        // 必须在本函数作用域内「先声明」再在监听器里引用，否则会是 Unresolved reference。
-        lateinit var dialog: AlertDialog
-
-        // 更新按钮：手动触发一次联网校验（force=true，不受"本月已校验过"阻挡）。
-        // 在子线程跑，避免卡 UI；完成后回主线程按 checkFreshness 的返回值区分真/假成功
-        // （断网四个源全失败、表仍过期时会返回 false，绝不弹「已更新」这种假成功），
-        // 再重开本弹窗刷新黄字。
-        btnUpdate.setOnClickListener {
-            Toast.makeText(this, R.string.remind_updating, Toast.LENGTH_SHORT).show()
-            Thread {
-                val ok = HolidayClient.checkFreshness(this, force = true)
-                runOnUiThread {
-                    Toast.makeText(
-                        this,
-                        if (ok) R.string.remind_updated else R.string.remind_update_failed,
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    dialog.dismiss()
-                    openRemindModeDialog()
-                }
-            }.start()
-        }
-
-        dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.remind_dialog_title)
-            .setView(view)
-            .setPositiveButton(R.string.btn_save) { _, _ ->
-                val mode = selectedMode()
-                Prefs.setRemindMode(this, mode.name)
-                if (mode == RemindMode.CUSTOM_WEEKDAYS) {
-                    var m = 0
-                    if (cbMon.isChecked) m = m or (1 shl 0)
-                    if (cbTue.isChecked) m = m or (1 shl 1)
-                    if (cbWed.isChecked) m = m or (1 shl 2)
-                    if (cbThu.isChecked) m = m or (1 shl 3)
-                    if (cbFri.isChecked) m = m or (1 shl 4)
-                    if (cbSat.isChecked) m = m or (1 shl 5)
-                    if (cbSun.isChecked) m = m or (1 shl 6)
-                    Prefs.setWeekdaysMask(this, m)
-                }
-                dialog.dismiss()
-                // 只持久化、不 reschedule：提醒日模式不改变闹钟触发时刻。
-                openSettings()
-            }
-            .setNegativeButton(R.string.btn_cancel, null)
-            .show()
-    }
-
     /**
      * 首次启动的高德隐私同意。只弹一次（拒绝也不再打扰，用户可以在选点页重新同意）。
      *
@@ -669,17 +373,6 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
-    private fun pickTime(h: Int, m: Int, cb: (Int, Int) -> Unit) {
-        val dialog = android.app.TimePickerDialog(
-            this,
-            { _: TimePicker, hh, mm -> cb(hh, mm) },
-            h, m, true
-        )
-        dialog.show()
-    }
-
-    private fun fmt(h: Int, m: Int) = "%02d:%02d".format(h, m)
-
     // Android 12(31) 起才有精准闹钟概念；低版本视为始终可用，避免调用不存在的方法崩溃
     private fun exactAlarmManager(): AlarmManager =
         getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -702,24 +395,10 @@ class MainActivity : AppCompatActivity() {
             .setTitle(R.string.exact_alarm_dialog_title)
             .setMessage(R.string.exact_alarm_dialog_message)
             .setPositiveButton(R.string.exact_alarm_dialog_confirm) { _, _ ->
-                openExactAlarmSettings()
+                SystemSettings.openExactAlarmSettings(this)
             }
             .setNegativeButton(R.string.exact_alarm_dialog_later, null)
             .show()
-    }
-
-    private fun openExactAlarmSettings() {
-        try {
-            startActivity(
-                Intent(
-                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                    Uri.parse("package:$packageName")
-                )
-            )
-        } catch (e: Exception) {
-            // 个别 ROM 没有这个设置页，跳转失败不能崩溃
-            Log.w(TAG, "无法打开精准闹钟设置页", e)
-        }
     }
 
     // 权限状态闭环：检测到"上次未授权、这次已授权"就重排，把降级闹钟升级为精准闹钟

@@ -191,6 +191,27 @@
     <string name="settings_map_key">地图 Key（Android 平台）</string>
     <string name="settings_close">关闭</string>
 
+    <!-- ============ 设置菜单（系统化 redesign） ============ -->
+    <!-- 四张分组卡片标题 -->
+    <string name="settings_cat_reminder">提醒设置</string>
+    <string name="settings_cat_keys">高德 Key</string>
+    <string name="settings_cat_notifications">通知与权限</string>
+    <string name="settings_cat_about">关于</string>
+    <!-- 时间项标题（值由代码填当前时刻） -->
+    <string name="settings_work_time_label">上班时间</string>
+    <string name="settings_home_time_label">下班时间</string>
+    <!-- 权限项标题 -->
+    <string name="settings_notif_permission">通知权限</string>
+    <string name="settings_exact_alarm_permission">精确闹钟权限</string>
+    <!-- 状态文字：精确闹钟 / 通知 -->
+    <string name="status_enabled">已开启</string>
+    <string name="status_disabled">未开启</string>
+    <string name="status_granted">已授权</string>
+    <string name="status_not_granted">未授权</string>
+    <!-- 关于项标题（值为 BuildConfig.VERSION_NAME） -->
+    <string name="settings_about_privacy">隐私说明</string>
+    <string name="settings_about_version">版本号</string>
+
     <!-- 高德 Key 输入弹窗 -->
     <string name="amap_key_title">高德 Key</string>
     <string name="amap_key_current">当前已配置：%1$s</string>

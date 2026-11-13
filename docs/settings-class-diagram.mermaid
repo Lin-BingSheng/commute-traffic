@@ -1,0 +1,76 @@
+classDiagram
+    class SettingsActivity {
+        +onCreate()
+        +onWorkTimeClick()
+        +onHomeTimeClick()
+        +onRemindDayClick()
+        +onAboutClick()
+        +refreshPermissionStatus()
+    }
+    class ReminderDayActivity {
+        +onCreate()
+        +onSave()
+    }
+    class AboutActivity {
+        +onCreate()
+    }
+    class SettingsDialogs {
+        +showAmapKeyDialog(ctx)
+        +showMapKeyDialog(ctx)
+        +pickTime(ctx, h, m, cb)
+    }
+    class SystemSettings {
+        +openAppNotificationSettings(ctx)
+        +openExactAlarmSettings(ctx)
+    }
+    class RemindModeUi {
+        +bind(view, ctx, onSaved)
+    }
+    class Prefs {
+        +getWorkTime/setWorkTime()
+        +getHomeTime/setHomeTime()
+        +getAmapKey/setAmapKey()
+        +getAmapAndroidKey/setAmapAndroidKey()
+        +getRemindMode/setRemindMode()
+        +getWeekdaysMask/setWeekdaysMask()
+    }
+    class ScheduleUtils {
+        +reschedule(ctx, direction)
+    }
+    class NotificationHelper {
+        +canPostNotifications(ctx) Boolean
+    }
+    class HolidayStore {
+        +load(ctx) HolidayTable
+    }
+    class HolidayClient {
+        +checkFreshness(ctx, force) Boolean
+    }
+    class RemindPolicy {
+        +shouldRemind(date, mode, mask, table) Pair~Boolean,Boolean~
+    }
+    class AlarmManager {
+        +canScheduleExactAlarms() Boolean
+    }
+    class AmapClient {
+        +resolveKey(ctx) String
+    }
+
+    SettingsActivity --> SettingsDialogs : 时间/Key 弹窗
+    SettingsActivity --> ReminderDayActivity : 下钻
+    SettingsActivity --> AboutActivity : 下钻
+    SettingsActivity --> SystemSettings : 权限跳转
+    SettingsActivity --> NotificationHelper : 通知状态
+    SettingsActivity --> AlarmManager : 精确闹钟状态
+    ReminderDayActivity --> RemindModeUi : 编辑逻辑
+    ReminderDayActivity --> Prefs : 读写模式/掩码
+    RemindModeUi --> Prefs
+    RemindModeUi --> HolidayStore
+    RemindModeUi --> RemindPolicy
+    RemindModeUi --> HolidayClient
+    SettingsDialogs --> Prefs
+    SettingsDialogs --> AmapClient
+    SettingsDialogs ..> ScheduleUtils : 时间保存后 reschedule
+    SystemSettings ..> AlarmManager
+    MainActivity --> SettingsDialogs : 主页 Key 状态条
+    MainActivity --> SystemSettings : 主页状态条跳转

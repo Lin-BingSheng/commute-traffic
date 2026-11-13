@@ -190,13 +190,16 @@ for (const [layName, wantIds] of Object.entries(layoutIdGuards)) {
     if (!plan.includes(`@+id/${id}`)) problems.push(`activity_route_plan.xml 缺少 @+id/${id}（行程单结构被退回？）`);
   }
 }
-// dialog_amap_key.xml 的 findViewById(R.id.*) 已由 allIds 覆盖；再确认 key 两个控件存在
+// dialog_amap_key.xml 的 findViewById(R.id.*) 已由 allIds 覆盖；再确认 key 两个控件存在。
+// 注意：Key 弹窗已从 MainActivity 迁出到 SettingsDialogs.kt（设置菜单系统化 redesign），
+// 故这里的「使用 R.id.tvCurrentKey / R.id.etKey」校验目标改为 SettingsDialogs.kt；
+// dialog_amap_key.xml 的 id 存在性校验保持不变。
 {
-  const main = fs.readFileSync(path.join(SRC, 'com/example/commutetraffic/MainActivity.kt'), 'utf8');
+  const main = fs.readFileSync(path.join(SRC, 'com/example/commutetraffic/util/SettingsDialogs.kt'), 'utf8');
   const dlg = fs.readFileSync(path.join(RES, 'layout/dialog_amap_key.xml'), 'utf8');
   for (const id of ['tvCurrentKey', 'etKey']) {
     if (!dlg.includes(`@+id/${id}`)) problems.push(`dialog_amap_key.xml 缺少 @+id/${id}`);
-    if (!main.includes(`R.id.${id}`)) problems.push(`MainActivity 未使用 R.id.${id}`);
+    if (!main.includes(`R.id.${id}`)) problems.push(`SettingsDialogs 未使用 R.id.${id}`);
   }
 }
 

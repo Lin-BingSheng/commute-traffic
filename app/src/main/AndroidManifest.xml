@@ -55,6 +55,23 @@
             android:name=".MapPickerActivity"
             android:exported="false" />
 
+        <!-- 设置主页：系统化的设置菜单（分组卡片 + 复用现有弹窗） -->
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false" />
+
+        <!-- 提醒日子页：提醒日模式唯一下钻，逻辑单点于 RemindModeUi -->
+        <activity
+            android:name=".ReminderDayActivity"
+            android:exported="false"
+            android:parentActivityName=".SettingsActivity" />
+
+        <!-- 关于页：隐私说明 + 版本号 -->
+        <activity
+            android:name=".AboutActivity"
+            android:exported="false"
+            android:parentActivityName=".SettingsActivity" />
+
         <!--
           高德定位 SDK 的后台定位服务。
           Maven 上发的是 **jar**（没有 AndroidManifest），不像 aar 会自动合并清单，
