@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.example.commutetraffic.util.RoutePointCodecTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-11-12T10:38:08" hostname="runnervmwuk1x" time="0.01">
+  <properties/>
+  <testcase name="decode_invalidCoord_becomesEmpty" classname="com.example.commutetraffic.util.RoutePointCodecTest" time="0.004"/>
+  <testcase name="decodeThenEncode_threeWaypointsWithCoords_roundTripsExactly" classname="com.example.commutetraffic.util.RoutePointCodecTest" time="0.002"/>
+  <testcase name="encode_dropsBlankRowsBeforeValidating" classname="com.example.commutetraffic.util.RoutePointCodecTest" time="0.0"/>
+  <testcase name="encode_lessThanTwoPoints_returnsNull" classname="com.example.commutetraffic.util.RoutePointCodecTest" time="0.0"/>
+  <testcase name="decodeThenEncode_noKeyRouteWithoutCoords_roundTripsExactly" classname="com.example.commutetraffic.util.RoutePointCodecTest" time="0.001"/>
+  <testcase name="encode_partialWaypointCoords_keepsWaypointsCoordEmpty" classname="com.example.commutetraffic.util.RoutePointCodecTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

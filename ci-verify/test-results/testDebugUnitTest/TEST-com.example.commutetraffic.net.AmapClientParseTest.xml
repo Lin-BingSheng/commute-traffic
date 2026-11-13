@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.example.commutetraffic.net.AmapClientParseTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-11-12T10:38:08" hostname="runnervmwuk1x" time="0.038">
+  <properties/>
+  <testcase name="parseAmapV5_costTmcsIsNotRead_afterConvergence" classname="com.example.commutetraffic.net.AmapClientParseTest" time="0.012"/>
+  <testcase name="parseAmapV5_sameRoadMultipleTmcs_accumulatesMeters" classname="com.example.commutetraffic.net.AmapClientParseTest" time="0.004"/>
+  <testcase name="parseAmapV5_polylineSegments_prefersTmcPolyline_thenFallsBackToStep" classname="com.example.commutetraffic.net.AmapClientParseTest" time="0.005"/>
+  <testcase name="parseAmapV5_extractsAllFields_v5Names" classname="com.example.commutetraffic.net.AmapClientParseTest" time="0.008"/>
+  <testcase name="parseAmapV5_legacyV3Names_stillParsedByFallback" classname="com.example.commutetraffic.net.AmapClientParseTest" time="0.001"/>
+  <testcase name="parseAmapV5_noPaths_returnsError" classname="com.example.commutetraffic.net.AmapClientParseTest" time="0.0"/>
+  <testcase name="parseAmapV5_realStepShape_parsed" classname="com.example.commutetraffic.net.AmapClientParseTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

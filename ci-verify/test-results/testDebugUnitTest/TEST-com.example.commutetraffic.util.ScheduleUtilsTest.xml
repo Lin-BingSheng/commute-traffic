@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.example.commutetraffic.util.ScheduleUtilsTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-11-12T10:38:08" hostname="runnervmwuk1x" time="0.022">
+  <properties/>
+  <testcase name="nextAfterFire_onTime_goesToTomorrowSameClock" classname="com.example.commutetraffic.util.ScheduleUtilsTest" time="0.002"/>
+  <testcase name="nextAfterFire_spareSlotIsMainPlusOneDay" classname="com.example.commutetraffic.util.ScheduleUtilsTest" time="0.001"/>
+  <testcase name="nextAfterFire_zeroOrNegativePlusDays_treatedAsOneDay" classname="com.example.commutetraffic.util.ScheduleUtilsTest" time="0.001"/>
+  <testcase name="nextAfterFire_alwaysStrictlyAfterNowKeepingClock" classname="com.example.commutetraffic.util.ScheduleUtilsTest" time="0.011"/>
+  <testcase name="nextAfterFire_monthEnd_rollsIntoNextMonth" classname="com.example.commutetraffic.util.ScheduleUtilsTest" time="0.001"/>
+  <testcase name="nextAfterFire_earlyFire_stillGoesToTomorrow_notToday" classname="com.example.commutetraffic.util.ScheduleUtilsTest" time="0.001"/>
+  <testcase name="nextAfterFire_firedThreeDaysLate_skipsPastNow" classname="com.example.commutetraffic.util.ScheduleUtilsTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

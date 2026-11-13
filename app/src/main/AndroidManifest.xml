@@ -46,11 +46,6 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- 仅用于真机/模拟器验证，验证完成后删除 -->
-        <activity
-            android:name=".DebugNotifyActivity"
-            android:exported="true" />
-
         <activity
             android:name=".RouteDetailActivity"
             android:exported="false" />
