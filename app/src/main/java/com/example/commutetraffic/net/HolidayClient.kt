@@ -41,57 +41,86 @@ object HolidayClient {
      * 月初幂等校验：挂在每日闹钟上顺带跑，不新增后台定时。
      *
      * 守卫（幂等核心）：
-     *  - `dayOfMonth > 5` → 直接返回（月初前几天才需要确认当年数据到位）；
-     *  - 本自然月已校验过（`last_checked_month == "YYYY-MM"`）→ 直接返回；
-     *  满足以上任一就跳过，**先写 `last_checked_month` 再去做网络/磁盘**，避免并发或异常重入时当月重复拉取。
+     *  - `dayOfMonth > 5` → 跳过联网（月初前几天才需要确认当年数据到位）；
+     *  - 本自然月已校验过（`last_checked_month == "YYYY-MM"`）→ 跳过联网；
+     *  满足以上任一就跳过联网与 `last_checked_month` 写入，但仍会在结尾读一次本地表来
+     *  判定返回值（顺带让月中首装的第一次闹钟把打包表落盘，见 QA-G）。
+     *  真正要联网时**先写 `last_checked_month` 再动网络/磁盘**，避免并发或异常重入当月重复拉取。
      *
      * [force] = true 时跳过上述守卫，无条件去拉一次：供设置页「更新」按钮用（用户手动触发，
      * 不该被「这个月已经查过」挡住）。
      *
      * 本函数绝不抛异常到调用方（它在 AlarmReceiver 的子线程里被调用，抛出来会断在广播窗口里）；
-     * 任何异常都吞掉并打日志，且**不影响**后面取路况、发通知的流程。
+     * 任何异常都吞掉并打日志、返回 false，且**不影响**后面取路况、发通知的流程。
+     *
+     * @return 是否成功：执行结束后本地表存在且覆盖到「明年年底」[targetEnd] 视为成功；
+     *   拉不到、表仍过期或解析失败视为失败。设置页「更新」按钮据此区分真成功 / 假成功（QA-H）。
+     *   AlarmReceiver 的非 force 调用点忽略返回值，从 Unit 改成 Boolean 对它完全兼容。
      */
-    fun checkFreshness(ctx: Context, force: Boolean = false) {
-        try {
+    fun checkFreshness(ctx: Context, force: Boolean = false): Boolean {
+        return try {
             val now = LocalDate.now()
             val ym = String.format("%04d-%02d", now.year, now.monthValue)
-            if (!force) {
-                if (now.dayOfMonth > 5) return
-                if (Prefs.getLastCheckedMonth(ctx) == ym) return
-            }
-            // 防重入：先把「这个月查过了」记下来（force 模式也记，避免和自动流程重复）。
-            Prefs.setLastCheckedMonth(ctx, ym)
+            val targetEnd = LocalDate.of(now.year + 1, 12, 31)
+            // 守卫（幂等核心）：dayOfMonth > 5 或本自然月已校验过 → 不联网。
+            // force=true 时跳过守卫，无条件查一次（供设置页「更新」按钮）。
+            val skip = !force && (now.dayOfMonth > 5 || Prefs.getLastCheckedMonth(ctx) == ym)
+            if (!skip) {
+                // 防重入：先把「这个月查过了」记下来（force 模式也记，避免和自动流程重复）。
+                Prefs.setLastCheckedMonth(ctx, ym)
 
-            var table = HolidayStore.load(ctx) ?: HolidayStore.seedFromBundled(ctx)
-            if (table == null) {
-                // 首次：本地既没缓存也没打包表（极罕见，比如打包漏了 raw），直接联网拉当前年 + 次年。
-                // 这里不用 let 在闭包里改 table（Kotlin 对「闭包里改 var」会很保守地拒绝智能转换），
-                // 改成普通的 if 判断，类型清晰也不会踩 smart-cast 的坑。
-                table = fetchYear(now.year)?.let { merge(null, it) }
-                val y1 = fetchYear(now.year + 1)
-                if (y1 != null) {
-                    table = if (table == null) y1 else merge(table, y1)
+                // G 修复后 load() 自带「缓存缺失 → 打包表打底并落盘」，这里不再重复
+                // `?: seedFromBundled(ctx)`，避免两处打底逻辑不一致。
+                var table: HolidayTable? = HolidayStore.load(ctx)
+                if (table == null) {
+                    // 本地既没缓存也没打包表（极罕见，比如打包漏了 raw），直接联网拉当前年 + 次年。
+                    // 这里不用 let 在闭包里改 table（Kotlin 对「闭包里改 var」会很保守地拒绝智能转换），
+                    // 改成普通的 if 判断，类型清晰也不会踩 smart-cast 的坑。
+                    table = fetchYear(now.year)?.let { merge(null, it) }
+                    val y1 = fetchYear(now.year + 1)
+                    if (y1 != null) {
+                        table = if (table == null) y1 else merge(table, y1)
+                    }
+                } else {
+                    // 已有表：若覆盖不到「明年年底」，就一路向下一年拉，直到拉不动或已覆盖够远。
+                    // 例：coveredThrough=2027-12-31、当前 2026 年 → 需要拉到 2027（Y+1）才能算「覆盖到明年年底」。
+                    // current 是非空局部变量：循环里只读它再整体替换，避免对可空 var 在循环里做智能转换
+                    // （Kotlin 会因「var 在循环体内被重赋值」而保守地拒绝 smart-cast）。
+                    // 显式声明为非空类型，避免编译器把 current 推断成可空（导致 .coveredThrough 需要 ?.）。
+                    var current: HolidayTable = table
+                    while (LocalDate.parse(current.coveredThrough).isBefore(targetEnd)) {
+                        val nextYear = LocalDate.parse(current.coveredThrough).year + 1
+                        val fetched = fetchYear(nextYear) ?: break
+                        current = merge(current, fetched)
+                    }
+                    table = current
                 }
-            } else {
-                // 已有表：若覆盖不到「明年年底」，就一路向下一年拉，直到拉不动或已覆盖够远。
-                // 例：coveredThrough=2027-12-31、当前 2026 年 → 需要拉到 2027（Y+1）才能算「覆盖到明年年底」。
-                // current 是非空局部变量：循环里只读它再整体替换，避免对可空 var 在循环里做智能转换
-                // （Kotlin 会因「var 在循环体内被重赋值」而保守地拒绝 smart-cast）。
-                // 在 else 分支里 table 已被智能转换为非空，这里显式声明为非空类型，
-                // 避免编译器把 current 推断成可空（导致 current.coveredThrough 需要 ?.）。
-                var current: HolidayTable = table
-                val targetEnd = LocalDate.of(now.year + 1, 12, 31)
-                while (LocalDate.parse(current.coveredThrough).isBefore(targetEnd)) {
-                    val nextYear = LocalDate.parse(current.coveredThrough).year + 1
-                    val fetched = fetchYear(nextYear) ?: break
-                    current = merge(current, fetched)
-                }
-                table = current
+                if (table != null) HolidayStore.save(ctx, table)
             }
-            if (table != null) HolidayStore.save(ctx, table)
+            // 单一出口：以「执行结束后的本地表」为准判定成功。断网拉不到、表仍过期或解析失败
+            // 都会让这里为 false，更新按钮据此弹失败文案（QA-H）。
+            // 顺带一提：守卫命中时也走这一次 load()，因此月中首装的第一次闹钟就会把打包表落盘（QA-G）。
+            isFreshEnough(HolidayStore.load(ctx), targetEnd)
         } catch (e: Exception) {
             // 校验失败绝不能影响本次闹钟的其余逻辑：这里吞掉异常，但必须留日志。
             Log.e(TAG, "checkFreshness failed", e)
+            false
+        }
+    }
+
+    /**
+     * 「更新是否成功」的判定口径（QA-H）：执行结束后本地表存在，且覆盖到「明年年底」
+     * [targetEnd]（与 [checkFreshness] 里驱动拉取的目标是同一个值）才算成功；
+     * 表为 null、仍过期、或 coveredThrough 不是合法 ISO 日期串（解析失败）都算失败。
+     *
+     * 抽成不依赖 Context / 网络的纯函数，便于 JVM 单测直接覆盖「断网点更新仍弹已更新」的假成功。
+     */
+    fun isFreshEnough(table: HolidayTable?, targetEnd: LocalDate): Boolean {
+        if (table == null) return false
+        return try {
+            !LocalDate.parse(table.coveredThrough).isBefore(targetEnd)
+        } catch (e: Exception) {
+            false
         }
     }
 

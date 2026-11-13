@@ -598,13 +598,19 @@ class MainActivity : AppCompatActivity() {
         lateinit var dialog: AlertDialog
 
         // 更新按钮：手动触发一次联网校验（force=true，不受"本月已校验过"阻挡）。
-        // 在子线程跑，避免卡 UI；完成后回主线程提示并重开本弹窗刷新黄字。
+        // 在子线程跑，避免卡 UI；完成后回主线程按 checkFreshness 的返回值区分真/假成功
+        // （断网四个源全失败、表仍过期时会返回 false，绝不弹「已更新」这种假成功），
+        // 再重开本弹窗刷新黄字。
         btnUpdate.setOnClickListener {
             Toast.makeText(this, R.string.remind_updating, Toast.LENGTH_SHORT).show()
             Thread {
-                HolidayClient.checkFreshness(this, force = true)
+                val ok = HolidayClient.checkFreshness(this, force = true)
                 runOnUiThread {
-                    Toast.makeText(this, R.string.remind_updated, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        this,
+                        if (ok) R.string.remind_updated else R.string.remind_update_failed,
+                        Toast.LENGTH_SHORT
+                    ).show()
                     dialog.dismiss()
                     openRemindModeDialog()
                 }

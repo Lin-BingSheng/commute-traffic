@@ -260,6 +260,8 @@
     <string name="remind_update">更新</string>
     <string name="remind_updating">正在更新放假安排…</string>
     <string name="remind_updated">已更新放假安排</string>
+    <!-- 更新失败（断网 / 表仍过期）：不能谎报「已更新」，如实告知先按现有数据提醒 -->
+    <string name="remind_update_failed">暂时无法获取最新放假安排，先按现有数据提醒</string>
     <string name="remind_custom_checked">已选 %1$d 天</string>
     <!-- 自选星期模式的 7 个勾选框标签（紧凑单字，一周一行排得下） -->
     <string name="weekday_mon">一</string>
