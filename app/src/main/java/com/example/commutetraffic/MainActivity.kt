@@ -272,11 +272,11 @@ class MainActivity : AppCompatActivity() {
         when {
             !NotificationHelper.canPostNotifications(this) -> showNotifyStatus(
                 R.string.notify_blocked
-            ) { SystemSettings.openAppNotificationSettings() }
+            ) { SystemSettings.openAppNotificationSettings(this) }
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 !exactAlarmManager().canScheduleExactAlarms() -> showNotifyStatus(
                 R.string.notify_exact_alarm_off
-            ) { SystemSettings.openExactAlarmSettings() }
+            ) { SystemSettings.openExactAlarmSettings(this) }
             else -> binding.notifyStatusBar.visibility = View.GONE
         }
     }

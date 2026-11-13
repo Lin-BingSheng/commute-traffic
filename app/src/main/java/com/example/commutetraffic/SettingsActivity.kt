@@ -13,7 +13,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.example.commutetraffic.model.DIR_HOME
 import com.example.commutetraffic.model.DIR_WORK
 import com.example.commutetraffic.model.RemindMode
-import com.example.commutetraffic.util.AmapClient
+import com.example.commutetraffic.net.AmapClient
 import com.example.commutetraffic.util.NotificationHelper
 import com.example.commutetraffic.util.Prefs
 import com.example.commutetraffic.util.ScheduleUtils
