@@ -493,7 +493,12 @@ object AmapClient {
     private fun mockDegraded(route: Route): RouteTraffic =
         MockClient.driving(route, todayStr(), currentHour()).copy(degraded = true)
 
-    private fun get(urlStr: String): JSONObject {
+    /**
+     * 通用 GET：10s 连接/读取超时、非 2xx 走 errorStream、返回解析好的 JSONObject。
+     * 这里用 `internal` 而不是 `private`：放假表拉取（[com.example.commutetraffic.net.HolidayClient]）
+     * 要复用同一套超时与断连策略，不另引依赖、不另写一遍 HttpURLConnection。
+     */
+    internal fun get(urlStr: String): JSONObject {
         val conn = URL(urlStr).openConnection() as HttpURLConnection
         conn.requestMethod = "GET"
         conn.connectTimeout = 10000

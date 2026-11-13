@@ -45,6 +45,14 @@ object Prefs {
     private const val LAST_INTENDED_AT = "last_intended_at"
     private const val LAST_WOKE_AT = "last_woke_at"
     private const val LAST_NOTIFIED_AT = "last_notified_at"
+    // 提醒日模式：枚举名字符串，默认法定工作日（"STATUTORY_WORKDAY"）。
+    private const val REMIND_MODE = "remind_mode"
+    // 自选星期模式的位掩码：第 (dayOfWeek.value-1) 位 = 1 表示那天响，默认周一到周五 = 31。
+    private const val WEEKDAYS_MASK = "weekdays_mask"
+    // 设置页「放假表过期」黄字提示是否已经给用户看过（避免每次进设置都闪一下）。
+    private const val HOLIDAY_EXPIRED_SHOWN = "holiday_expired_shown"
+    // 放假表「本自然月是否已校验过」：月初幂等守卫用，格式 "YYYY-MM"。
+    private const val LAST_CHECKED_MONTH = "last_checked_month"
 
     private fun sp(ctx: Context): SharedPreferences =
         ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
@@ -164,4 +172,36 @@ object Prefs {
         if (intendedAt <= 0L || wokeAt <= 0L || notifiedAt <= 0L) return null
         return LastFireRecord(direction, intendedAt, wokeAt, notifiedAt)
     }
+
+    // ---- 提醒日模式 ----
+
+    /**
+     * 当前提醒日模式（枚举名字符串）。默认法定工作日：新装 / 升级上来都没这个键，必须落到法定工作日，
+     * 而**不能**落到「每天」——「每天」会在放假当天也响，等于退回到「不区分节假日」。
+     */
+    fun getRemindMode(ctx: Context): String =
+        sp(ctx).getString(REMIND_MODE, "STATUTORY_WORKDAY") ?: "STATUTORY_WORKDAY"
+
+    fun setRemindMode(ctx: Context, mode: String) =
+        sp(ctx).edit().putString(REMIND_MODE, mode).apply()
+
+    /** 自选星期模式的位掩码；默认周一到周五（0b011111 = 31）。 */
+    fun getWeekdaysMask(ctx: Context): Int = sp(ctx).getInt(WEEKDAYS_MASK, 31)
+
+    fun setWeekdaysMask(ctx: Context, mask: Int) =
+        sp(ctx).edit().putInt(WEEKDAYS_MASK, mask).apply()
+
+    /** 设置页「放假表过期」黄字提示是否已展示过（展示过就不再每次重弹，减少打扰）。 */
+    fun isHolidayExpiredShown(ctx: Context): Boolean =
+        sp(ctx).getBoolean(HOLIDAY_EXPIRED_SHOWN, false)
+
+    fun setHolidayExpiredShown(ctx: Context, shown: Boolean) =
+        sp(ctx).edit().putBoolean(HOLIDAY_EXPIRED_SHOWN, shown).apply()
+
+    /** 放假表「本自然月是否已校验过」，格式 "YYYY-MM"；空串表示还没校验过。 */
+    fun getLastCheckedMonth(ctx: Context): String =
+        sp(ctx).getString(LAST_CHECKED_MONTH, "") ?: ""
+
+    fun setLastCheckedMonth(ctx: Context, ym: String) =
+        sp(ctx).edit().putString(LAST_CHECKED_MONTH, ym).apply()
 }

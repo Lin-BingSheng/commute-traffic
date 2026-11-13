@@ -14,7 +14,12 @@ import android.text.SpannableStringBuilder
 import android.text.style.RelativeSizeSpan
 import android.util.Log
 import android.view.View
+import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.TimePicker
 import android.widget.Toast
@@ -27,15 +32,20 @@ import com.example.commutetraffic.databinding.ActivityMainBinding
 import com.example.commutetraffic.databinding.ItemRouteBinding
 import com.example.commutetraffic.model.DIR_HOME
 import com.example.commutetraffic.model.DIR_WORK
+import com.example.commutetraffic.model.RemindMode
 import com.example.commutetraffic.model.Route
 import com.example.commutetraffic.net.AmapClient
+import com.example.commutetraffic.net.HolidayClient
 import com.example.commutetraffic.util.AmapSdk
+import com.example.commutetraffic.util.HolidayStore
 import com.example.commutetraffic.util.NotificationHelper
 import com.example.commutetraffic.util.Prefs
+import com.example.commutetraffic.util.RemindPolicy
 import com.example.commutetraffic.util.RouteMirror
 import com.example.commutetraffic.util.ScheduleUtils
 import com.example.commutetraffic.util.TrafficUtils
 import java.text.SimpleDateFormat
+import java.time.LocalDate
 import java.util.Date
 import java.util.Locale
 
@@ -369,7 +379,8 @@ class MainActivity : AppCompatActivity() {
             getString(R.string.settings_work_time, fmt(wh, wm)),
             getString(R.string.settings_home_time, fmt(hh, hm)),
             getString(R.string.settings_amap_key),
-            getString(R.string.settings_map_key)
+            getString(R.string.settings_map_key),
+            getString(R.string.settings_remind_mode)
         )
         AlertDialog.Builder(this)
             .setTitle(R.string.settings_title)
@@ -387,6 +398,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     2 -> openAmapKeyDialog()
                     3 -> openMapKeyDialog()
+                    4 -> openRemindModeDialog()
                 }
             }
             .setNegativeButton(R.string.settings_close, null)
@@ -488,6 +500,137 @@ class MainActivity : AppCompatActivity() {
             .setNeutralButton(R.string.map_key_clear) { _, _ ->
                 Prefs.setAmapAndroidKey(this, "")
                 Toast.makeText(this, R.string.map_key_cleared, Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
+    }
+
+    /**
+     * 提醒日模式选择：法定工作日 / 自选星期 / 每天，三选一，互斥单选、不叠加。
+     * 选「自选星期」时展开 7 个勾选框；选「法定工作日」且放假表过期时，显示黄字提示 + 更新按钮。
+     *
+     * 改模式**只持久化、不调 reschedule**：提醒日模式只决定「今天响不响」，不改闹钟的触发时刻
+     * （触发时刻由 ScheduleUtils 管，只有上班/下班时间改了才需要 reschedule）。
+     */
+    private fun openRemindModeDialog() {
+        val view = layoutInflater.inflate(R.layout.dialog_remind_mode, null)
+        val rg = view.findViewById<RadioGroup>(R.id.rgMode)
+        val rbStatutory = view.findViewById<RadioButton>(R.id.rbStatutory)
+        val rbCustom = view.findViewById<RadioButton>(R.id.rbCustom)
+        val rbEvery = view.findViewById<RadioButton>(R.id.rbEvery)
+        val weekdaysRow = view.findViewById<LinearLayout>(R.id.weekdaysRow)
+        val tvWeekdaysTitle = view.findViewById<TextView>(R.id.tvWeekdaysTitle)
+        val tvExpired = view.findViewById<TextView>(R.id.tvExpired)
+        val btnUpdate = view.findViewById<Button>(R.id.btnUpdate)
+        val cbMon = view.findViewById<CheckBox>(R.id.cbMon)
+        val cbTue = view.findViewById<CheckBox>(R.id.cbTue)
+        val cbWed = view.findViewById<CheckBox>(R.id.cbWed)
+        val cbThu = view.findViewById<CheckBox>(R.id.cbThu)
+        val cbFri = view.findViewById<CheckBox>(R.id.cbFri)
+        val cbSat = view.findViewById<CheckBox>(R.id.cbSat)
+        val cbSun = view.findViewById<CheckBox>(R.id.cbSun)
+
+        val mask = Prefs.getWeekdaysMask(this)
+
+        // 回显当前选择（存的是枚举名字符串，解析失败兜底法定工作日）
+        val currentMode = runCatching { RemindMode.valueOf(Prefs.getRemindMode(this)) }
+            .getOrDefault(RemindMode.STATUTORY_WORKDAY)
+        when (currentMode) {
+            RemindMode.STATUTORY_WORKDAY -> rbStatutory.isChecked = true
+            RemindMode.CUSTOM_WEEKDAYS -> rbCustom.isChecked = true
+            RemindMode.EVERY_DAY -> rbEvery.isChecked = true
+        }
+
+        // 位掩码 → 勾选框：位序 0..6 对应周一..周日（与 RemindPolicy 的 (dayOfWeek.value-1) 一致）
+        fun setMaskToCheckboxes(m: Int) {
+            cbMon.isChecked = (m and (1 shl 0)) != 0
+            cbTue.isChecked = (m and (1 shl 1)) != 0
+            cbWed.isChecked = (m and (1 shl 2)) != 0
+            cbThu.isChecked = (m and (1 shl 3)) != 0
+            cbFri.isChecked = (m and (1 shl 4)) != 0
+            cbSat.isChecked = (m and (1 shl 5)) != 0
+            cbSun.isChecked = (m and (1 shl 6)) != 0
+        }
+        setMaskToCheckboxes(mask)
+
+        fun selectedMode(): RemindMode = when (rg.checkedRadioButtonId) {
+            R.id.rbCustom -> RemindMode.CUSTOM_WEEKDAYS
+            R.id.rbEvery -> RemindMode.EVERY_DAY
+            else -> RemindMode.STATUTORY_WORKDAY
+        }
+
+        // 选「自选星期」才显示 7 个勾选框
+        fun refreshCustomVisibility() {
+            val show = selectedMode() == RemindMode.CUSTOM_WEEKDAYS
+            weekdaysRow.visibility = if (show) View.VISIBLE else View.GONE
+            tvWeekdaysTitle.visibility = if (show) View.VISIBLE else View.GONE
+        }
+
+        // 放假表过期黄字提示：仅法定工作日模式有意义（另两种模式不依赖表）
+        fun refreshExpiredHint() {
+            val table = HolidayStore.load(this)
+            val expired = selectedMode() == RemindMode.STATUTORY_WORKDAY &&
+                RemindPolicy.shouldRemind(LocalDate.now(), RemindMode.STATUTORY_WORKDAY, mask, table).second
+            if (expired) {
+                val missingYear = if (table != null)
+                    LocalDate.parse(table.coveredThrough).year + 1 else LocalDate.now().year
+                tvExpired.text = getString(R.string.remind_expired_hint, missingYear)
+                tvExpired.visibility = View.VISIBLE
+                btnUpdate.visibility = View.VISIBLE
+                // 记一笔「已经提示过用户放假表过期」，供其它入口判断是否还要重复提示。
+                Prefs.setHolidayExpiredShown(this, true)
+            } else {
+                tvExpired.visibility = View.GONE
+                btnUpdate.visibility = View.GONE
+            }
+        }
+
+        refreshCustomVisibility()
+        refreshExpiredHint()
+        rg.setOnCheckedChangeListener { _, _ ->
+            refreshCustomVisibility()
+            refreshExpiredHint()
+        }
+
+        // lateinit：下面的监听器在 show() 之前就绑在 view 上，但只有在用户点击时才会执行到，
+        // 那时 dialog 必然已经赋值完。用 lateinit 让编译器放行这种"先捕获、后赋值"的写法。
+        // 必须在本函数作用域内「先声明」再在监听器里引用，否则会是 Unresolved reference。
+        lateinit var dialog: AlertDialog
+
+        // 更新按钮：手动触发一次联网校验（force=true，不受"本月已校验过"阻挡）。
+        // 在子线程跑，避免卡 UI；完成后回主线程提示并重开本弹窗刷新黄字。
+        btnUpdate.setOnClickListener {
+            Toast.makeText(this, R.string.remind_updating, Toast.LENGTH_SHORT).show()
+            Thread {
+                HolidayClient.checkFreshness(this, force = true)
+                runOnUiThread {
+                    Toast.makeText(this, R.string.remind_updated, Toast.LENGTH_SHORT).show()
+                    dialog.dismiss()
+                    openRemindModeDialog()
+                }
+            }.start()
+        }
+
+        dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.remind_dialog_title)
+            .setView(view)
+            .setPositiveButton(R.string.btn_save) { _, _ ->
+                val mode = selectedMode()
+                Prefs.setRemindMode(this, mode.name)
+                if (mode == RemindMode.CUSTOM_WEEKDAYS) {
+                    var m = 0
+                    if (cbMon.isChecked) m = m or (1 shl 0)
+                    if (cbTue.isChecked) m = m or (1 shl 1)
+                    if (cbWed.isChecked) m = m or (1 shl 2)
+                    if (cbThu.isChecked) m = m or (1 shl 3)
+                    if (cbFri.isChecked) m = m or (1 shl 4)
+                    if (cbSat.isChecked) m = m or (1 shl 5)
+                    if (cbSun.isChecked) m = m or (1 shl 6)
+                    Prefs.setWeekdaysMask(this, m)
+                }
+                dialog.dismiss()
+                // 只持久化、不 reschedule：提醒日模式不改变闹钟触发时刻。
+                openSettings()
             }
             .setNegativeButton(R.string.btn_cancel, null)
             .show()

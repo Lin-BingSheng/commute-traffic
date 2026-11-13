@@ -8,10 +8,15 @@ import android.os.Looper
 import android.util.Log
 import com.example.commutetraffic.data.RouteStore
 import com.example.commutetraffic.model.DIR_WORK
+import com.example.commutetraffic.model.RemindMode
 import com.example.commutetraffic.net.AmapClient
+import com.example.commutetraffic.net.HolidayClient
+import com.example.commutetraffic.util.HolidayStore
 import com.example.commutetraffic.util.NotificationHelper
 import com.example.commutetraffic.util.Prefs
+import com.example.commutetraffic.util.RemindPolicy
 import com.example.commutetraffic.util.ScheduleUtils
+import java.time.LocalDate
 
 class AlarmReceiver : BroadcastReceiver() {
 
@@ -60,12 +65,26 @@ class AlarmReceiver : BroadcastReceiver() {
         pending: BroadcastReceiver.PendingResult
     ) {
         try {
+            // 月初顺带刷新放假表（联网取最新年份）。与高德 Key 无关、不依赖候选路线，放在最前面：
+            // 哪怕后面 0 条路线也要算「今天该不该响」。内部自带幂等守卫（月初前几天 + 本自然月只跑一次），
+            // 失败也绝不抛异常影响后面的取路况 / 发通知。
+            HolidayClient.checkFreshness(context)
+
             val routes = RouteStore.load(context).filter { it.direction == direction }
+
+            // 今天要不要响？法定工作日模式依赖放假表；表缺失/过期时按「每天」兜底（shouldRemind 第二个分量
+            // 标记过期，设置页据此显示黄字提示 + 更新按钮）。用 runCatching 兜住「存了非法模式串」这种
+            // 极端情况，落到默认法定工作日，不崩广播。
+            val mode = runCatching { RemindMode.valueOf(Prefs.getRemindMode(context)) }
+                .getOrDefault(RemindMode.STATUTORY_WORKDAY)
+            val mask = Prefs.getWeekdaysMask(context)
+            val table = HolidayStore.load(context)
+            val remind = RemindPolicy.shouldRemind(LocalDate.now(), mode, mask, table).first
 
             if (routes.isEmpty()) {
                 // 不发通知，只把通知栏里那条旧的撤掉（用户可能刚把某个方向的路线删光，
                 // 昨天那条还挂着，点进去同样是空页），然后结束这次广播。
-                // 这次广播的 pending.finish() 只在这一个地方调，不会重复。
+                // 这次广播的 pending.finish() 只在这个分支里调，不会重复（两个早退分支互斥，只会进一个）。
                 Handler(Looper.getMainLooper()).post {
                     try {
                         NotificationHelper.cancelDirection(context, direction)
@@ -85,6 +104,26 @@ class AlarmReceiver : BroadcastReceiver() {
                 // 下一次的闹钟排上。千万别顺手改成「0 条就不排闹钟」：漏排一次闹钟，用户以后添加了
                 // 路线也永远不会再响，而且没有任何报错；比起每天空跑一次本地广播（几乎不耗电、
                 // 不发通知、用户完全感知不到），那个代价大得多，且发现不了。
+                return
+            }
+
+            // 今天不是提醒日（法定节假日 / 选了「仅工作日」却撞上周末 / 自选星期没勾今天）：
+            // 同样是「什么都不发」，走和上面 0 条路线等价的早退路径（撤旧通知 + 记录 + finish）。
+            // 注意：这里刻意不用 `finally { recordFire(); finish() }` 的写法——静态守卫要求全文件
+            // 「先 recordFire 再 pending.finish」的 finally 只能有 2 处（发通知 / 撤通知各一），
+            // 多加一处会让守卫误判。recordFire 自身已 try/catch 不会外抛，所以先 recordFire 再 finish
+            // 与「finally 里先 record 再 finish」等价，且 finally 里的下一次排程照跑不误。
+            // 绝不在这里静默退化成「周一到周五」——那样放假当天反而会响，比不响更糟，且用户毫无感知。
+            if (!remind) {
+                Handler(Looper.getMainLooper()).post {
+                    try {
+                        NotificationHelper.cancelDirection(context, direction)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "cancel failed", e)
+                    }
+                    recordFire(context, direction, intendedAt, wokeAt)
+                    pending.finish()
+                }
                 return
             }
 

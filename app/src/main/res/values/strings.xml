@@ -246,4 +246,27 @@
     <string name="exact_alarm_dialog_message">为了准点推送通勤路况，需要打开「闹钟和提醒」权限。否则到点提醒可能延迟最多 1 小时，错过出门时间。\n\n请在接下来的系统设置里允许本应用使用「闹钟和提醒」。</string>
     <string name="exact_alarm_dialog_confirm">去设置</string>
     <string name="exact_alarm_dialog_later">暂不</string>
+
+    <!-- ============ 提醒日模式 ============ -->
+    <string name="settings_remind_mode">提醒日</string>
+    <string name="remind_dialog_title">提醒日</string>
+    <!-- 三种互斥单选模式：同时只生效一个，不叠加 -->
+    <string name="remind_mode_statutory">法定工作日（放假不提醒，调休补班日提醒）</string>
+    <string name="remind_mode_custom">自选星期</string>
+    <string name="remind_mode_every">每天</string>
+    <string name="remind_weekdays_title">选择要提醒的星期</string>
+    <!-- 放假表缺失/过期时的降级提示（黄字）。%1$s 是没能拿到的那个年份 -->
+    <string name="remind_expired_hint">未获取到 %1$s 年放假安排，暂按每天提醒，点此更新</string>
+    <string name="remind_update">更新</string>
+    <string name="remind_updating">正在更新放假安排…</string>
+    <string name="remind_updated">已更新放假安排</string>
+    <string name="remind_custom_checked">已选 %1$d 天</string>
+    <!-- 自选星期模式的 7 个勾选框标签（紧凑单字，一周一行排得下） -->
+    <string name="weekday_mon">一</string>
+    <string name="weekday_tue">二</string>
+    <string name="weekday_wed">三</string>
+    <string name="weekday_thu">四</string>
+    <string name="weekday_fri">五</string>
+    <string name="weekday_sat">六</string>
+    <string name="weekday_sun">日</string>
 </resources>
