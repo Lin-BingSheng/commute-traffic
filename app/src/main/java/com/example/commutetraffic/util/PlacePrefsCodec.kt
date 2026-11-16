@@ -3,6 +3,7 @@ package com.example.commutetraffic.util
 import com.example.commutetraffic.model.DIR_HOME
 import com.example.commutetraffic.model.DIR_WORK
 import com.example.commutetraffic.model.RoutePoint
+import com.example.commutetraffic.net.AmapClient
 import org.json.JSONArray
 import org.json.JSONObject
 
