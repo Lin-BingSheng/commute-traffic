@@ -34,6 +34,8 @@ import com.example.commutetraffic.model.PoiItem
 import com.example.commutetraffic.model.RoutePoint
 import com.example.commutetraffic.net.AmapClient
 import com.example.commutetraffic.util.AmapSdk
+import com.example.commutetraffic.util.PlacePrefsCodec
+import com.example.commutetraffic.util.Prefs
 import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -142,6 +144,7 @@ class RoutePlanActivity : AppCompatActivity() {
 
         setupList()
         renderAddHint()
+        renderFavPlaces()
         loadSuggestions()
 
         binding.rvPoints.post { beginEdit(focusPos) }
@@ -488,6 +491,10 @@ class RoutePlanActivity : AppCompatActivity() {
             .ifBlank { getString(R.string.map_picker_unnamed) }
         val address = data.getStringExtra(MapPickerActivity.EXTRA_ADDRESS).orEmpty().trim()
         points[pos] = RoutePoint(name, location, address)
+        // 有合法坐标的选点自动沉淀为常用地点（按 location 去重、最新在前、上限 8）；
+        // 点建议 / 我的位置不沉淀 —— 只有「地图选点确认」才是用户确认过坐标的动作。
+        Prefs.setFavPlaces(this, PlacePrefsCodec.pushFav(Prefs.getFavPlaces(this), points[pos]))
+        renderFavPlaces()
         editingPos = -1
         focusPos = pos
         hideKeyboard()
@@ -715,13 +722,51 @@ class RoutePlanActivity : AppCompatActivity() {
 
     /** 点一条建议 = 填入当前聚焦的行（没有聚焦行就填起点）。 */
     private fun fillFromSuggestion(poi: PoiItem) {
+        fillPointIntoCurrentRow(RoutePoint(poi.name, poi.location, poi.address))
+    }
+
+    /** 点一条常用地点 = 与周边建议走同一条填写路径（收键盘、刷新行、行状态显示 ✓ + 地址）。 */
+    private fun fillFromFavorite(point: RoutePoint) {
+        fillPointIntoCurrentRow(point)
+    }
+
+    /** 把地点填入正在编辑或聚焦的行；常用地点与周边建议共用，避免两套填写逻辑漂移。 */
+    private fun fillPointIntoCurrentRow(point: RoutePoint) {
         var pos = if (editingPos in points.indices) editingPos else focusPos
         if (pos !in points.indices) pos = 0
-        points[pos] = RoutePoint(poi.name, poi.location, poi.address)
+        points[pos] = point
         editingPos = -1
         focusPos = pos
         hideKeyboard()
         adapter.notifyItemChanged(pos)
+    }
+
+    // =====================================================================
+    // 常用地点
+    // =====================================================================
+
+    /** 从 Prefs 渲染常用地点；空数据时整块 GONE，不留空标题。 */
+    private fun renderFavPlaces() {
+        val places = Prefs.getFavPlaces(this)
+        binding.llFavPlaces.removeAllViews()
+        if (places.isEmpty()) {
+            binding.favRoot.visibility = View.GONE
+            return
+        }
+        for (p in places) {
+            val row = layoutInflater.inflate(R.layout.item_poi, binding.llFavPlaces, false)
+            row.findViewById<TextView>(R.id.tvPoiName).text = p.name
+            val sub = listOfNotNull(
+                p.address.takeIf { it.isNotBlank() },
+                p.location.takeIf { it.isNotBlank() }
+            ).joinToString(" · ")
+            val tvSub = row.findViewById<TextView>(R.id.tvPoiSub)
+            tvSub.text = sub
+            tvSub.visibility = if (sub.isEmpty()) View.GONE else View.VISIBLE
+            row.setOnClickListener { fillFromFavorite(p) }
+            binding.llFavPlaces.addView(row)
+        }
+        binding.favRoot.visibility = View.VISIBLE
     }
 
     // =====================================================================

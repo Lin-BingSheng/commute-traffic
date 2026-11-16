@@ -156,6 +156,18 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp" />
+
+            <!-- TextButton：一键把下班路线反向复制过来。整体可见性由代码控制
+                 （下班路线为空时为 GONE，与 mirrorFromWork 对称，没东西可复制时显示只会让人困惑）。 -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/mirrorFromHome"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:text="@string/mirror_from_home"
+                android:minWidth="0dp"
+                android:paddingHorizontal="12dp"
+                android:visibility="gone"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
         </LinearLayout>
 
         <!-- 下班 -->

@@ -194,4 +194,78 @@ class RouteMirrorTest {
         assertEquals("路线1", added[0].name)
         assertEquals("路线1", added[1].name)
     }
+
+    // ------------------------------------------------------------------
+    // 下班 -> 上班（mirrorHomeToWork 的对称用例；RouteMirror 本身方向无关）
+    // ------------------------------------------------------------------
+
+    /** 下班路线反向生成上班路线：起终点互换、途经点倒序、方向换成 DIR_WORK、名称原样保留。 */
+    @Test
+    fun mirror_homeToWork_swapsReversesAndKeepsName() {
+        val home = route(
+            id = "r_home_1", name = "下班走环线", direction = DIR_HOME,
+            originText = "公司", destText = "家",
+            originCoord = "116.20,39.20", destCoord = "116.10,39.10",
+            waypointsText = "A;B", waypointsCoord = "2,2;1,1"
+        )
+        val added = RouteMirror.mirror(listOf(home), emptyList(), DIR_WORK) { "r_work_1" }
+        assertEquals(1, added.size)
+        val out = added[0]
+        assertEquals(DIR_WORK, out.direction)
+        assertEquals("r_work_1", out.id)
+        assertEquals("下班走环线", out.name) // 不加后缀、不替换方向词
+        assertEquals("家", out.originText)
+        assertEquals("公司", out.destText)
+        assertEquals("116.10,39.10", out.originCoord)
+        assertEquals("116.20,39.20", out.destCoord)
+        assertEquals("B;A", out.waypointsText)
+        assertEquals("1,1;2,2", out.waypointsCoord)
+    }
+
+    /** 上班侧已存在的反向版本按坐标判重跳过，不覆盖用户改过的内容。 */
+    @Test
+    fun mirror_homeToWork_skipsExistingByCoord() {
+        val home = route(
+            id = "r_home_1", direction = DIR_HOME,
+            originText = "公司", destText = "家",
+            originCoord = "116.20,39.20", destCoord = "116.10,39.10"
+        )
+        val existingWork = route(
+            id = "r_work_1", direction = DIR_WORK,
+            originText = "家", destText = "公司",
+            originCoord = "116.10,39.10", destCoord = "116.20,39.20"
+        )
+        assertTrue(RouteMirror.mirror(listOf(home), listOf(existingWork), DIR_WORK) { "n" }.isEmpty())
+    }
+
+    /** 同批多条下班路线生成的 id 必须唯一；被跳过的那条不消耗序号。 */
+    @Test
+    fun mirror_homeToWork_batchIdsUniqueAndSkippedIdNotConsumed() {
+        // a: 家(116.10) → 公司(116.20)，其反向版本 = 公司(116.20) → 家(116.10)
+        val a = route(id = "r_home_a", direction = DIR_HOME)
+        // b 与 a 坐标完全相同 -> 本批判重也跳过
+        val b = route(id = "r_home_b", direction = DIR_HOME, name = "副本")
+        // 上班侧已存在 a 的反向版本（公司 → 家），判重键与 reverse(a) 一致
+        val existingWork = route(
+            id = "r_work_existing", direction = DIR_WORK,
+            originText = "公司", destText = "家",
+            originCoord = "116.20,39.20", destCoord = "116.10,39.10"
+        )
+        var seq = 0
+        val added = RouteMirror.mirror(listOf(a, b), listOf(existingWork), DIR_WORK) { "r_1_${seq++}" }
+        // a 的反向版本已被 existingWork 覆盖 -> 跳过；b 与 a 同坐标 -> 本批判重也跳过
+        assertTrue(added.isEmpty())
+        assertEquals(0, seq) // 两条都被跳过，不消耗 id
+
+        // c 坐标不同 -> 两条都生成，验证同批 id 唯一
+        val c = route(
+            id = "r_home_c", direction = DIR_HOME,
+            originCoord = "116.30,39.30", destCoord = "116.40,39.40"
+        )
+        var seq2 = 0
+        val added2 = RouteMirror.mirror(listOf(a, c), emptyList(), DIR_WORK) { "r_2_${seq2++}" }
+        assertEquals(2, added2.size)
+        assertEquals("r_2_0", added2[0].id)
+        assertEquals("r_2_1", added2[1].id)
+    }
 }

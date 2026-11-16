@@ -157,6 +157,16 @@
     <string name="mirror_done">已生成 %1$d 条下班路线，可自行调整</string>
     <string name="mirror_none">下班路线已包含全部上班路线的反向版本</string>
 
+    <!-- 上班路线区块：从下班路线反向复制（与上面三条对称，快照语义相同） -->
+    <string name="mirror_from_home">从下班路线反向复制</string>
+    <string name="mirror_done_home">已生成 %1$d 条上班路线，可自行调整</string>
+    <string name="mirror_none_home">上班路线已包含全部下班路线的反向版本</string>
+
+    <!-- 行程单页「常用地点」区块：无历史数据时整块不显示，不留空标题 -->
+    <string name="fav_title">常用地点</string>
+    <string name="fav_hint">点一下直接填入当前行（名称与坐标一起带入）</string>
+    <string name="fav_limit">常用地点最多保存 8 个，新的会替换最旧的</string>
+
     <!-- 到点提醒送不出去时的主页提示。两种情况系统都不报错、不崩溃，只是通知永远发不出来 /
          会晚很久，所以必须写清后果。
          注意：这里**不要**再写「点这里去开启」——动作交给右边那个真正的按钮（notify_fix_action）。
