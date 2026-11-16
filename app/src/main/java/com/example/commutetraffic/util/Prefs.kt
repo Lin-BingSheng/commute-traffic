@@ -3,25 +3,6 @@ package com.example.commutetraffic.util
 import android.content.Context
 import android.content.SharedPreferences
 
-/**
- * 上一次闹钟的三个时刻，用来定位「通知比设定晚」到底晚在哪一段。
- *
- * 真机反馈过「实际推送比设定晚 10 分钟」，而「晚」只可能来自两处，修法完全不同：
- *  - [wokeAt] 就明显晚于 [intendedAt] → **系统把唤醒推后了**（国产 ROM 的省电策略常见）；
- *  - [wokeAt] 准时、只有 [notifiedAt] 晚 → 闹钟没问题，是**我们的通知被系统冻住**：
- *    广播窗口只有约 10 秒，之后进程进入 cached 状态被冻结，网络请求跟着挂起，
- *    等用户拿起手机解锁那一刻才解冻发出 —— 表现就是「晚十几分钟」。
- * 分不清这两者就动手，八成白做；三个时刻一落盘，一次实测就能定性。
- *
- * 全部是绝对墙钟毫秒。任一项为 0 表示「还没记录过」（老版本升级上来就是这样）。
- */
-data class LastFireRecord(
-    val direction: Int,
-    val intendedAt: Long,
-    val wokeAt: Long,
-    val notifiedAt: Long
-)
-
 object Prefs {
     private const val NAME = "commute_prefs"
     private const val WORK_H = "work_hour"
@@ -40,11 +21,6 @@ object Prefs {
     private const val PRIVACY_AGREED = "privacy_agreed"
     // 是否已经问过一次（拒绝后不再每次启动都弹，避免骚扰；用户可从地图选点页重新同意）
     private const val PRIVACY_PROMPTED = "privacy_prompted"
-    // 上一次闹钟的三个时刻（见 LastFireRecord）。键不存在 / 值为 0 = 还没记录过。
-    private const val LAST_FIRE_DIR = "last_fire_dir"
-    private const val LAST_INTENDED_AT = "last_intended_at"
-    private const val LAST_WOKE_AT = "last_woke_at"
-    private const val LAST_NOTIFIED_AT = "last_notified_at"
     // 提醒日模式：枚举名字符串，默认法定工作日（"STATUTORY_WORKDAY"）。
     private const val REMIND_MODE = "remind_mode"
     // 自选星期模式的位掩码：第 (dayOfWeek.value-1) 位 = 1 表示那天响，默认周一到周五 = 31。
@@ -132,46 +108,6 @@ object Prefs {
 
     fun setPrivacyPrompted(ctx: Context, prompted: Boolean) =
         sp(ctx).edit().putBoolean(PRIVACY_PROMPTED, prompted).apply()
-
-    /**
-     * 记下这次闹钟的三个时刻：设定（应响）/ 闹钟真正被叫醒 / 通知真正发出。
-     *
-     * 用一次 `edit()...apply()` 写完四个键：分成四次 put 会留下中间态，主页 onResume
-     * 正好撞上时会读到「设定时刻有、通知时刻还是 0」的半截记录 —— 那行字一闪而过，
-     * 看到的人会以为真有一条时间对不上的记录。
-     *
-     * @param intendedAt 设定时刻（闹钟里带的 `EXTRA_SCHEDULED_AT`）
-     * @param wokeAt 闹钟真正被叫醒的时刻（onReceive 里取的 currentTimeMillis）
-     * @param notifiedAt 通知真正发出去的时刻（notifyDirection / cancelDirection 返回之后）
-     */
-    fun setLastFireRecord(
-        ctx: Context,
-        direction: Int,
-        intendedAt: Long,
-        wokeAt: Long,
-        notifiedAt: Long
-    ) = sp(ctx).edit()
-        .putInt(LAST_FIRE_DIR, direction)
-        .putLong(LAST_INTENDED_AT, intendedAt)
-        .putLong(LAST_WOKE_AT, wokeAt)
-        .putLong(LAST_NOTIFIED_AT, notifiedAt)
-        .apply()
-
-    /**
-     * 读上一次闹钟的三个时刻；任一项缺失（<= 0）就返回 null，主页那一行整个不显示。
-     *
-     * 老版本升级上来没有这些键，读到 0 → null，主页退回原样，不会显示
-     * 「设定 08:00 · 闹钟 08:00 · 通知 08:00」这种一眼就知道是假的三段式。
-     */
-    fun getLastFireRecord(ctx: Context): LastFireRecord? {
-        val p = sp(ctx)
-        val direction = p.getInt(LAST_FIRE_DIR, 0)
-        val intendedAt = p.getLong(LAST_INTENDED_AT, 0L)
-        val wokeAt = p.getLong(LAST_WOKE_AT, 0L)
-        val notifiedAt = p.getLong(LAST_NOTIFIED_AT, 0L)
-        if (intendedAt <= 0L || wokeAt <= 0L || notifiedAt <= 0L) return null
-        return LastFireRecord(direction, intendedAt, wokeAt, notifiedAt)
-    }
 
     // ---- 提醒日模式 ----
 

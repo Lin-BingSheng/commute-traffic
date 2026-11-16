@@ -157,8 +157,6 @@
     <string name="mirror_done">已生成 %1$d 条下班路线，可自行调整</string>
     <string name="mirror_none">下班路线已包含全部上班路线的反向版本</string>
 
-    <!-- 未配置 Key 时主页的醒目提示（运行时语义，不再提 local.properties / 重装） -->
-    <string name="no_key">⚠️ 未配置高德 Key，当前显示的是模拟数据（点「设置 → 高德 Key」填入真实 Key）</string>
     <!-- 到点提醒送不出去时的主页提示。两种情况系统都不报错、不崩溃，只是通知永远发不出来 /
          会晚很久，所以必须写清后果。
          注意：这里**不要**再写「点这里去开启」——动作交给右边那个真正的按钮（notify_fix_action）。
@@ -168,18 +166,7 @@
     <!-- 上面两条提示右侧的按钮文字，这个按钮是它们唯一的可见入口 -->
     <string name="notify_fix_action">去开启</string>
 
-    <!-- 主页「上次提醒」那一行的三个时刻（见 activity_main.xml 的 tvLastFire）。
-         依次是：设定时刻（闹钟里带的应响时刻）/ 闹钟真正被叫醒的时刻 / 通知真正发出的时刻。
-         为什么要把三个都摆出来：「真机上实际推送比设定晚 10 分钟」只可能来自两处，修法完全不同 ——
-           · 闹钟自己就晚了 → 系统把唤醒推后了（国产 ROM 的省电策略）；
-           · 闹钟准时、只有通知晚 → 我们的进程被系统冻住了，网络请求跟着挂起，
-             等用户解锁那一刻才解冻发出。
-         所以下面两个括号必须分开写、二选一，不能合成一句「晚了 N 分钟」：那等于把
-         唯一能定性的信息抹平成一个没有指向的数字。括号只在偏差 ≥ 1 分钟时出现。 -->
-    <string name="last_fire_line">上次提醒：设定 %1$s · 闹钟 %2$s · 通知 %3$s</string>
-    <string name="last_fire_woke_late">（系统晚叫醒 %1$d 分钟）</string>
-    <string name="last_fire_notify_late">（通知晚发 %1$d 分钟）</string>
-    <!-- 已配置 Key 时主页的低调提示（掩码后的 Key 由代码填入） -->
+    <!-- 已配置 Key 时的 Key 摘要（掩码后的 Key 由代码填入）；设置页「高德 Key」分组仍在用 -->
     <string name="key_status_configured">已配置高德 Key：%1$s</string>
 
     <!-- 设置入口 -->

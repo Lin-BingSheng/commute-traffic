@@ -6,7 +6,7 @@
  * 用纯文本扫描代替编译器，检查那些**只有编译器才会报错**的问题：
  *   1. R.string.* / R.color.* / R.layout.* / R.id.* / R.drawable.* 引用是否都真实存在
  *      （含布局 XML 里的 @string/*）
- *   2. viewBinding 属性（binding.tvKeyStatus 等）是否在对应布局里有同名 @+id/
+ *   2. viewBinding 属性（binding.addWork 等）是否在对应布局里有同名 @+id/
  *   3. AmapClient.evaluate / geocode 的调用点是否都传了 Context（防止漏改签名）
  *   4. Log.* 里是否可能打印出 Key 或含 Key 的 URL（密钥脱敏）
  *   5. 线路编辑页「通栏顶部面板 + 地图标记」的结构与绘制公式（防止退回浮卡 / 大灰点）
@@ -1840,73 +1840,6 @@ function rhsExpression(src, at) {
       }
     }
 
-    // 三个时刻必须真的落盘：没有这一笔，主页那行永远是空的，真机上「晚 10 分钟」还是无从定性。
-    const lfRe = /Prefs\.setLastFireRecord\s*\(/g;
-    const lfMatch = lfRe.exec(asrc);
-    if (!lfMatch) {
-      problems.push('AlarmReceiver.kt: 没有写入上次提醒的三个时刻（缺 Prefs.setLastFireRecord 调用）（「实际比设定晚 10 分钟」晚在唤醒还是晚在通知，线上就再没有证据了）');
-    } else {
-      const lfArgs = splitTopLevelArgs(callArgText(asrc, lfMatch.index + lfMatch[0].length - 1) || '');
-      if (lfArgs.length !== 5) {
-        problems.push(`AlarmReceiver.kt: Prefs.setLastFireRecord(...) 传了 ${lfArgs.length} 个实参，应为 5 个（context, direction, intendedAt, wokeAt, notifiedAt）`);
-      } else {
-        if (lfArgs[2] !== 'intendedAt' || lfArgs[3] !== 'wokeAt') {
-          problems.push(`AlarmReceiver.kt: Prefs.setLastFireRecord 的第 3/4 个实参是 ${lfArgs[2]} / ${lfArgs[3]}，应为 intendedAt / wokeAt（写错或写成同一个值，主页那行就分不清是系统晚叫醒还是通知晚发）`);
-        }
-        if (lfArgs[4] === lfArgs[3]) {
-          problems.push(`AlarmReceiver.kt: Prefs.setLastFireRecord 的「通知时刻」和「叫醒时刻」是同一个表达式 ${lfArgs[4]}（两个时刻永远相等，等于没记通知时刻，延迟永远显示 0）`);
-        }
-      }
-      // 两条分支（发通知 / 撤通知）都必须「先记三个时刻、再 finish」：
-      // 先 finish 再记，进程随时可能被回收，记录就丢了；少记一条分支，
-      // 用户把路线删光之后主页会一直挂着上一条对不上的记录。
-      const finCount = (asrc.match(/finally\s*\{[^}]*recordFire\s*\([^}]*\bpending\.finish\(\)/g) || []).length;
-      if (finCount !== 2) {
-        problems.push(`AlarmReceiver.kt: 只有 ${finCount} 个 finally 是「先 recordFire(...) 再 pending.finish()」，应为 2 个（发通知和撤通知两条分支都要记，且记录要在 finish 之前）`);
-      }
-    }
-  }
-
-  // ---- F. 主页必须真的把这三个时刻**以及延迟**显示出来 ----
-  // 记录落盘了但没人显示，等于白记：真机再出现「晚十分钟」，用户依然只能说「大概十几分钟」。
-  // 这一层是整条诊断链的唯一出口，所以查的不只是「有没有读记录」，而是「读了之后有没有
-  // 真的把那句话摆到屏幕上」—— 记录得再准，页面不报「晚 N 分钟」，一样等于没记。
-  const mainKt = ktFiles.find((p) => path.basename(p) === 'MainActivity.kt');
-  if (!mainKt) {
-    problems.push('未找到 MainActivity.kt');
-  } else {
-    const msrc = stripKotlinComments(fs.readFileSync(mainKt, 'utf8'));
-    if (!/Prefs\.getLastFireRecord\s*\(/.test(msrc)) {
-      problems.push('MainActivity.kt: 没有读 Prefs.getLastFireRecord（记下来的三个时刻没人显示，等于没记）');
-    }
-    if (!/binding\.tvLastFire/.test(msrc)) {
-      problems.push('MainActivity.kt: 没有往 tvLastFire 里写东西（主页那行「上次提醒」永远是空的）');
-    }
-
-    const rlfBody = fnBody(msrc, 'private fun refreshLastFire(');
-    if (!rlfBody) {
-      problems.push('MainActivity.kt: 未找到 refreshLastFire 函数体（三个时刻没人算，主页那行永远是空的）');
-    } else {
-      // 两种偏差必须**都**能说出来：少了任何一个分支，「系统推后唤醒」或「通知被冻住」
-      // 就有一半情形永远显示不出来，那正好是这次要定的性。
-      if (!/R\.string\.last_fire_woke_late/.test(rlfBody) || !/R\.string\.last_fire_notify_late/.test(rlfBody)) {
-        problems.push('MainActivity.kt: refreshLastFire 没有把「系统晚叫醒 / 通知晚发」两种偏差都显示出来（偏差算出来了却不说，等于没记 —— 真机「晚 10 分钟」照样无从定性）');
-      }
-      // 赋值必须真的把 suffix 拼上去：只赋 base 的话三个时刻有了、延迟却被吞掉。
-      const flat = rlfBody.replace(/\s+/g, ' ');
-      if (!/binding\.tvLastFire\.text = [^=]{0,80}?\+ suffix/.test(flat)) {
-        problems.push('MainActivity.kt: 主页没有把延迟拼到那一行上（记录写对了却不说，等于没记）');
-      }
-    }
-
-    // 光有 refreshLastFire 还不够：不挂在 onResume 上，用户从系统设置回来、
-    // 或者闹钟刚在后台响过，看到的都是进页面那一刻的旧数据。
-    const resumeBody = fnBody(msrc, 'override fun onResume(');
-    if (!resumeBody) {
-      problems.push('MainActivity.kt: 未找到 onResume 函数体');
-    } else if (!/refreshLastFire\s*\(\s*\)/.test(resumeBody)) {
-      problems.push('MainActivity.kt: onResume 没有刷新上次提醒那一行（用户从系统设置回来、或者刚收到提醒，看到的还是旧数据）');
-    }
   }
 }
 
@@ -2070,6 +2003,65 @@ function rhsExpression(src, at) {
         problems.push('node-ref/index.js: 缺少 function statusShort（镜像必须与 Kotlin 同名同义）');
       }
     }
+  }
+}
+
+// ===========================================================================
+// 主页减法回潮守卫（「上次提醒」与主页 Key 状态行彻底删除）
+// ===========================================================================
+// 产品已拍板：主页不再展示「上次提醒」三时刻（排查性质），也不再展示高德 Key 状态行
+// （红字与灰字一起撤，Key 只在设置页配置）。删除后最怕的是后续有人「顺手加回来」，
+// 且加回来之后编译能过、现有断言全绿。这里用否定守卫钉死：
+//   1. 主源 .kt 与全部 res/*.xml 里不得再出现 tvLastFire / tvKeyStatus / last_fire_* /
+//      LastFireRecord / recordFire / refreshLastFire / get/setLastFireRecord；
+//   2. strings.xml 不得再有名为 no_key 的 string，源码不得再引用 R.string.no_key
+//      （必须精确串名匹配，子串会误伤仍保留的 poi_no_key / route_edit_no_key / saved_no_key）；
+// 同时用正向守卫确认「设置页仍在用 key_status_configured」没被一起误删。
+// 扫描范围只含 ktFiles + xmls，绝不扫 static_check.js 自身与 docs —— 否则守卫里的这些
+// 字符串常量会让自己误报。
+{
+  const removedTokens = [
+    ['tvLastFire', '主页「上次提醒」行'],
+    ['tvKeyStatus', '主页高德 Key 状态行'],
+    ['last_fire_', '上次提醒三时刻的 Prefs 键'],
+    ['LastFireRecord', '上次提醒三时刻的数据类'],
+    ['recordFire', '上次提醒的落盘函数'],
+    ['refreshLastFire', '主页刷新上次提醒的函数'],
+    ['getLastFireRecord', '上次记录的读方法'],
+    ['setLastFireRecord', '上次记录的写方法'],
+  ];
+  const scanFiles = ktFiles.concat(xmls);
+  for (const f of scanFiles) {
+    const src = fs.readFileSync(f, 'utf8');
+    const rel = path.relative(ROOT, f).replace(/\\/g, '/');
+    for (const [tok, why] of removedTokens) {
+      if (src.includes(tok)) {
+        problems.push(`${rel}: 仍残留 ${tok}（${why} 已按产品决策删除，不得回潮）`);
+      }
+    }
+  }
+
+  // no_key 必须精确匹配串名与 R.string 引用；子串匹配会误伤仍保留的
+  // poi_no_key / route_edit_no_key / saved_no_key。
+  if (/<string\s+name="no_key"/.test(stringsXml)) {
+    problems.push('strings.xml: 仍残留 <string name="no_key">（主页 Key 状态行已删除；poi_no_key / route_edit_no_key / saved_no_key 保留）');
+  }
+  for (const f of ktFiles) {
+    const src = fs.readFileSync(f, 'utf8');
+    if (/R\.string\.no_key\b/.test(src)) {
+      problems.push(`${path.relative(ROOT, f).replace(/\\/g, '/')}: 仍引用 R.string.no_key（主页 Key 状态行已删除）`);
+    }
+  }
+
+  // 正向守卫：key_status_configured 必须仍在，且设置页仍在用（SettingsActivity.kt 的 Key 摘要）。
+  if (!/<string\s+name="key_status_configured"/.test(stringsXml)) {
+    problems.push('strings.xml: 缺少 key_status_configured（设置页「高德 Key」分组还要用它显示掩码 Key）');
+  }
+  const settings = ktFiles.find((p) => path.basename(p) === 'SettingsActivity.kt');
+  if (!settings) {
+    problems.push('未找到 SettingsActivity.kt（无法确认 key_status_configured 仍被设置页使用）');
+  } else if (!/R\.string\.key_status_configured\b/.test(fs.readFileSync(settings, 'utf8'))) {
+    problems.push('SettingsActivity.kt: 不再引用 R.string.key_status_configured（设置页的 Key 摘要被误删）');
   }
 }
 
