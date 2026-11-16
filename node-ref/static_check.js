@@ -2097,6 +2097,37 @@ function rhsExpression(src, at) {
   }
 }
 
+// ===========================================================================
+// 主页分组路径折叠守卫（统一格式串 + 消除写死拼接）
+// ===========================================================================
+// 同方向路线起终点文字完全一致时，公共路径只显示在分组标题下方一次，卡片不再逐条重复。
+// 路径文字必须统一走 R.string.route_path_format，不许再写死 "${originText} → ${destText}"：
+// 写死的拼接一旦在某一处漏改，折叠行与卡片行的格式就会分家。
+{
+  const mainSrc = ktFiles.find((p) => path.basename(p) === 'MainActivity.kt');
+  const s = mainSrc ? stripKotlinComments(fs.readFileSync(mainSrc, 'utf8')) : '';
+  if (/\$\{[^}]*originText[^}]*\}\s*→\s*\$\{[^}]*destText[^}]*\}/.test(s)) {
+    problems.push('MainActivity.kt: 仍有写死的 "${originText} → ${destText}" 拼接（应统一用 getString(R.string.route_path_format, …)）');
+  }
+  if (!/R\.string\.route_path_format/.test(s)) {
+    problems.push('MainActivity.kt: 未使用 R.string.route_path_format（分组路径行与卡片路径必须共用同一格式串）');
+  }
+  if (!/<string\s+name="route_path_format"/.test(stringsXml)) {
+    problems.push('strings.xml: 缺少 route_path_format');
+  }
+  // 折叠判定必须存在：≥2 条且起终点文字去重后只剩一种
+  if (!/folded\s*=/.test(s) || !/distinct\(\)\.size\s*==\s*1/.test(s)) {
+    problems.push('MainActivity.kt: 缺少分组路径折叠判定（同方向起终点文字完全一致才折叠）');
+  }
+  const mainLay = path.join(RES, 'layout/activity_main.xml');
+  if (fs.existsSync(mainLay)) {
+    const lay = fs.readFileSync(mainLay, 'utf8');
+    for (const id of ['tvWorkPath', 'tvHomePath']) {
+      if (!lay.includes(`@+id/${id}`)) problems.push(`activity_main.xml: 缺少 @+id/${id}（分组路径行容器不存在，折叠无处显示）`);
+    }
+  }
+}
+
 console.log(`扫描：${ktFiles.length} 个主源 .kt，${testKt.length} 个测试 .kt，${layouts.length} 个 layout`);
 if (problems.length === 0) console.log('✅ 静态自检通过：R.* / binding.* / AmapClient 调用签名 / SDK 原生相机路径 / 日志脱敏 全部无问题');
 else {

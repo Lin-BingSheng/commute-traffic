@@ -279,6 +279,15 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
 
+            <!-- 记住这条路线的起终点作为当前方向默认值；默认不勾选（避免误覆盖已有默认值），
+                 文案中的方向由代码随 rgDir 切换更新。 -->
+            <com.google.android.material.checkbox.MaterialCheckBox
+                android:id="@+id/cbRememberEndpoints"
+                android:text="@string/cb_remember_endpoints"
+                android:textSize="13sp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnSave"
                 style="@style/Widget.Material3.Button"

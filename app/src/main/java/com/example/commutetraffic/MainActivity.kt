@@ -84,8 +84,8 @@ class MainActivity : AppCompatActivity() {
         val routes = RouteStore.load(this)
         val workRoutes = routes.filter { it.direction == DIR_WORK }
         val homeRoutes = routes.filter { it.direction == DIR_HOME }
-        fillContainer(binding.workContainer, workRoutes)
-        fillContainer(binding.homeContainer, homeRoutes)
+        fillContainer(binding.workContainer, workRoutes, binding.tvWorkPath)
+        fillContainer(binding.homeContainer, homeRoutes, binding.tvHomePath)
         // 上班侧一条都没有时，「反向复制」没有输入，露出来只会让人困惑
         binding.mirrorFromWork.visibility = if (workRoutes.isEmpty()) View.GONE else View.VISIBLE
         // 对称：下班侧一条都没有时，「从下班路线反向复制」同样没有输入
@@ -195,8 +195,26 @@ class MainActivity : AppCompatActivity() {
         refreshLists()
     }
 
-    private fun fillContainer(container: LinearLayout, list: List<Route>) {
+    /**
+     * 填充一个方向的分组。
+     *
+     * 分组路径行折叠：路线数 ≥ 2 且所有路线的起终点**文字**完全一致时，把公共路径提到
+     * 分组标题下方显示一次，卡片里的 routePath 行隐藏（只留路线名 + 删除）；只要有一条
+     * 不一致就恢复逐条显示，避免张冠李戴。判定只用文字、不比坐标（文字相同坐标不同属异常
+     * 数据，按「一致」处理并如实显示文字）。0 或 1 条时不折叠。
+     */
+    private fun fillContainer(container: LinearLayout, list: List<Route>, pathView: TextView) {
         container.removeAllViews()
+        // 判定只看文字（originText/destText），坐标不参与；distinct().size == 1 即全部一致
+        val folded = list.size >= 2 &&
+            list.map { Pair(it.originText, it.destText) }.distinct().size == 1
+        if (folded) {
+            pathView.text = getString(R.string.route_path_format, list[0].originText, list[0].destText)
+            pathView.visibility = View.VISIBLE
+        } else {
+            pathView.visibility = View.GONE
+        }
+
         if (list.isEmpty()) {
             val tv = TextView(this).apply {
                 text = getString(R.string.empty_routes)
@@ -208,7 +226,8 @@ class MainActivity : AppCompatActivity() {
         for (r in list) {
             val ib = ItemRouteBinding.inflate(layoutInflater)
             ib.routeName.text = r.name
-            ib.routePath.text = "${r.originText} → ${r.destText}"
+            ib.routePath.text = getString(R.string.route_path_format, r.originText, r.destText)
+            ib.routePath.visibility = if (folded) View.GONE else View.VISIBLE
             ib.root.setOnClickListener { openEdit(r.direction, r.id) }
             ib.btnDelete.setOnClickListener {
                 RouteStore.remove(this, r.id)

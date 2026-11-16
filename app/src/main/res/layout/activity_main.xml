@@ -141,6 +141,16 @@
                     android:layout_height="wrap_content" />
             </LinearLayout>
 
+            <!-- 分组路径行：同方向所有路线起终点文字完全一致时显示一次（由代码控制显隐），
+                 此时每张卡片不再重复写同一串起终点。 -->
+            <TextView
+                android:id="@+id/tvWorkPath"
+                android:textSize="13sp"
+                android:textColor="#666666"
+                android:visibility="gone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
             <LinearLayout
                 android:id="@+id/workContainer"
                 android:orientation="vertical"
@@ -204,6 +214,15 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content" />
             </LinearLayout>
+
+            <!-- 分组路径行：与 tvWorkPath 对称，判定规则见 MainActivity.fillContainer -->
+            <TextView
+                android:id="@+id/tvHomePath"
+                android:textSize="13sp"
+                android:textColor="#666666"
+                android:visibility="gone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
 
             <LinearLayout
                 android:id="@+id/homeContainer"
