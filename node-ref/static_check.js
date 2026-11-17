@@ -186,8 +186,7 @@ for (const [layName, wantIds] of Object.entries(layoutIdGuards)) {
 
   const plan = fs.readFileSync(path.join(RES, 'layout/activity_route_plan.xml'), 'utf8');
   for (const id of ['rvPoints', 'btnBack', 'btnDone', 'btnAddWaypoint', 'tvAddHint',
-    'btnMyLocation', 'favRoot', 'tvFavTitle', 'tvFavHint', 'llFavPlaces',
-    'suggestRoot', 'llSuggestions']) {
+    'btnMyLocation', 'suggestRoot', 'llSuggestions']) {
     if (!plan.includes(`@+id/${id}`)) problems.push(`activity_route_plan.xml 缺少 @+id/${id}（行程单结构被退回？）`);
   }
 }

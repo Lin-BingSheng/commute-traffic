@@ -108,45 +108,6 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content" />
 
-        <!-- 常用地点：没有历史数据时整块隐藏（favRoot GONE），不留空标题。
-             固定 96dp 滚动高度，避免 8 条把上面的地点列表压到 0 行。 -->
-        <LinearLayout
-            android:id="@+id/favRoot"
-            android:orientation="vertical"
-            android:visibility="gone"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-
-            <TextView
-                android:id="@+id/tvFavTitle"
-                android:text="@string/fav_title"
-                android:textSize="13sp"
-                android:textStyle="bold"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-
-            <TextView
-                android:id="@+id/tvFavHint"
-                android:text="@string/fav_hint"
-                android:textSize="12sp"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-
-            <ScrollView
-                android:scrollbars="vertical"
-                android:layout_width="match_parent"
-                android:layout_height="96dp">
-
-                <LinearLayout
-                    android:id="@+id/llFavPlaces"
-                    android:orientation="vertical"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content" />
-            </ScrollView>
-        </LinearLayout>
-
         <!-- 周边地点建议：没有中心点（无坐标且未定位）时整块隐藏（suggestRoot GONE） -->
         <LinearLayout
             android:id="@+id/suggestRoot"

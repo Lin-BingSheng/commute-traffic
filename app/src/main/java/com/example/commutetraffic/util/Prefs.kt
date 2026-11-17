@@ -2,7 +2,6 @@ package com.example.commutetraffic.util
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.example.commutetraffic.model.RoutePoint
 
 object Prefs {
     private const val NAME = "commute_prefs"
@@ -22,8 +21,6 @@ object Prefs {
     private const val PRIVACY_AGREED = "privacy_agreed"
     // 是否已经问过一次（拒绝后不再每次启动都弹，避免骚扰；用户可从地图选点页重新同意）
     private const val PRIVACY_PROMPTED = "privacy_prompted"
-    // 常用地点：JSON 数组，按 location 去重、最新在前、上限 8（编解码见 PlacePrefsCodec）
-    private const val FAV_PLACES = "fav_places"
     // 提醒日模式：枚举名字符串，默认法定工作日（"STATUTORY_WORKDAY"）。
     private const val REMIND_MODE = "remind_mode"
     // 自选星期模式的位掩码：第 (dayOfWeek.value-1) 位 = 1 表示那天响，默认周一到周五 = 31。
@@ -104,16 +101,6 @@ object Prefs {
 
     fun setPrivacyAgreed(ctx: Context, agreed: Boolean) =
         sp(ctx).edit().putBoolean(PRIVACY_AGREED, agreed).apply()
-
-    /**
-     * 常用地点：坏 JSON / 空串一律返回空列表，不让一条坏记录把行程单页打不开。
-     */
-    fun getFavPlaces(ctx: Context): List<RoutePoint> =
-        PlacePrefsCodec.decodeFav(sp(ctx).getString(FAV_PLACES, "") ?: "")
-
-    /** 保存常用地点（调用方已按 location 去重、限 8）。 */
-    fun setFavPlaces(ctx: Context, places: List<RoutePoint>) =
-        sp(ctx).edit().putString(FAV_PLACES, PlacePrefsCodec.encodeFav(places)).apply()
 
     /** 是否已经弹过一次隐私对话框：用户拒绝后不再每次启动都打扰（可在选点页重新同意）。 */
     fun isPrivacyPrompted(ctx: Context): Boolean =
