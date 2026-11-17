@@ -159,9 +159,6 @@
     <string name="fav_hint">点一下直接填入当前行（名称与坐标一起带入）</string>
     <string name="fav_limit">常用地点最多保存 8 个，新的会替换最旧的</string>
 
-    <!-- 路线编辑页：记住当前方向默认起终点（%1$s = 上班 / 下班） -->
-    <string name="cb_remember_endpoints">记住这条路线的起终点，作为「%1$s」默认值</string>
-    <string name="default_endpoints_saved">已设为「%1$s」默认起终点</string>
     <!-- 主页卡片与分组路径行的统一格式串，替换写死的 "${originText} → ${destText}" -->
     <string name="route_path_format">%1$s → %2$s</string>
 

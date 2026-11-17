@@ -34,9 +34,6 @@ import com.example.commutetraffic.model.RoutePoint
 import com.example.commutetraffic.model.RouteTraffic
 import com.example.commutetraffic.net.AmapClient
 import com.example.commutetraffic.util.AmapSdk
-import com.example.commutetraffic.util.DefaultEndpoints
-import com.example.commutetraffic.util.PlacePrefsCodec
-import com.example.commutetraffic.util.Prefs
 import com.example.commutetraffic.util.RoutePointCodec
 import com.example.commutetraffic.util.TrafficUtils
 import java.util.concurrent.atomic.AtomicBoolean
@@ -154,15 +151,6 @@ class RouteEditActivity : AppCompatActivity() {
             } else {
                 points.add(RoutePoint("", ""))
                 points.add(RoutePoint("", ""))
-                // 新建路线：按打开时的方向预填默认起终点；当前方向没设但相反方向设了，
-                // 则用相反方向反序反推（deriveOpposite 只产生内存对象，不写回 Prefs）。
-                // 两个方向都没设时行为与现状一致（两个空点）。
-                val defaults = Prefs.getDefaultEndpoints(this)
-                val def = defaults[direction] ?: PlacePrefsCodec.deriveOpposite(defaults, direction)
-                if (def != null) {
-                    points[0] = def.origin.copy()
-                    points[1] = def.dest.copy()
-                }
             }
         }
         // 旋转重建：未保存的编辑内容优先于存储里的旧数据与复制带入的点。
@@ -173,12 +161,6 @@ class RouteEditActivity : AppCompatActivity() {
         }
 
         binding.rgDir.check(if (direction == DIR_WORK) R.id.rbWork else R.id.rbHome)
-        updateRememberLabel()
-        // 勾选框文案随方向切换更新；但预填只在打开时算一次，切方向不重预填（避免覆盖已编辑内容）
-        binding.rgDir.setOnCheckedChangeListener { _, _ -> updateRememberLabel() }
-        // 默认不勾选（即便已有默认值也不预勾，避免误覆盖）
-        binding.cbRememberEndpoints.isChecked =
-            savedInstanceState?.getBoolean(EXTRA_REMEMBER_ENDPOINTS, false) ?: false
 
         binding.btnBack.setOnClickListener { finish() }
         binding.rowOrigin.setOnClickListener { openPlan(0, insertBeforeDest = false) }
@@ -301,17 +283,7 @@ class RouteEditActivity : AppCompatActivity() {
         // 旋转后地图状态（中心 / 缩放）才不会丢。
         mapView?.onSaveInstanceState(outState)
         outState.putSerializable(EXTRA_POINTS, ArrayList(points))
-        outState.putBoolean(EXTRA_REMEMBER_ENDPOINTS, binding.cbRememberEndpoints.isChecked)
     }
-
-    /** 勾选框文案随当前方向变化：「记住这条路线的起终点，作为「上班/下班」默认值」。 */
-    private fun updateRememberLabel() {
-        val label = dirLabel(if (binding.rgDir.checkedRadioButtonId == R.id.rbWork) DIR_WORK else DIR_HOME)
-        binding.cbRememberEndpoints.text = getString(R.string.cb_remember_endpoints, label)
-    }
-
-    private fun dirLabel(dir: Int): String =
-        getString(if (dir == DIR_WORK) R.string.dir_work else R.string.dir_home)
 
     // =====================================================================
     // 行程单卡片
@@ -861,22 +833,13 @@ class RouteEditActivity : AppCompatActivity() {
         }
 
         if (editingId != null) RouteStore.update(this, route) else RouteStore.add(this, route)
-        // 勾选「记住」且保存成功后才写默认值：地址取自 clean 首尾的 RoutePoint（picker 回填时有值），
-        // 不能从 Route 取（Route 没有 address 字段），否则行程单里「✓ + 地址」状态会丢。
-        if (binding.cbRememberEndpoints.isChecked) {
-            val defaults = Prefs.getDefaultEndpoints(this).toMutableMap()
-            defaults[dir] = DefaultEndpoints(clean.first().copy(), clean.last().copy())
-            Prefs.setDefaultEndpoints(this, defaults)
-            toast(getString(R.string.default_endpoints_saved, dirLabel(dir)))
-        } else {
-            toast(
-                if (!requireCoord && (route.originCoord.isBlank() || route.destCoord.isBlank())) {
-                    getString(R.string.saved_no_key)
-                } else {
-                    getString(R.string.saved_ok)
-                }
-            )
-        }
+        toast(
+            if (!requireCoord && (route.originCoord.isBlank() || route.destCoord.isBlank())) {
+                getString(R.string.saved_no_key)
+            } else {
+                getString(R.string.saved_ok)
+            }
+        )
         finish()
     }
 
@@ -892,7 +855,6 @@ class RouteEditActivity : AppCompatActivity() {
         // 复制为新路线：与 EXTRA_POINTS（行程单页回传协议）刻意分开，避免两套协议串味
         private const val EXTRA_COPY_POINTS = "copy_points"
         private const val EXTRA_COPY_NAME = "copy_name"
-        private const val EXTRA_REMEMBER_ENDPOINTS = "remember_endpoints"
         private const val PREVIEW_ID = "preview"
 
         /** 改动防抖：与 POI 搜索同一档 */

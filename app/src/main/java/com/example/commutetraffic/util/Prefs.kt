@@ -24,8 +24,6 @@ object Prefs {
     private const val PRIVACY_PROMPTED = "privacy_prompted"
     // 常用地点：JSON 数组，按 location 去重、最新在前、上限 8（编解码见 PlacePrefsCodec）
     private const val FAV_PLACES = "fav_places"
-    // 默认起终点：{"work":{origin,dest},"home":{origin,dest}|null}（编解码见 PlacePrefsCodec）
-    private const val DEFAULT_ENDPOINTS = "default_endpoints"
     // 提醒日模式：枚举名字符串，默认法定工作日（"STATUTORY_WORKDAY"）。
     private const val REMIND_MODE = "remind_mode"
     // 自选星期模式的位掩码：第 (dayOfWeek.value-1) 位 = 1 表示那天响，默认周一到周五 = 31。
@@ -116,15 +114,6 @@ object Prefs {
     /** 保存常用地点（调用方已按 location 去重、限 8）。 */
     fun setFavPlaces(ctx: Context, places: List<RoutePoint>) =
         sp(ctx).edit().putString(FAV_PLACES, PlacePrefsCodec.encodeFav(places)).apply()
-
-    /**
-     * 默认起终点（按方向）。只在编辑页勾选框 + 保存成功后写入；键不存在 / 坏 JSON 一律当「未设置」。
-     */
-    fun getDefaultEndpoints(ctx: Context): Map<Int, DefaultEndpoints> =
-        PlacePrefsCodec.decodeDefaults(sp(ctx).getString(DEFAULT_ENDPOINTS, "") ?: "")
-
-    fun setDefaultEndpoints(ctx: Context, defaults: Map<Int, DefaultEndpoints>) =
-        sp(ctx).edit().putString(DEFAULT_ENDPOINTS, PlacePrefsCodec.encodeDefaults(defaults)).apply()
 
     /** 是否已经弹过一次隐私对话框：用户拒绝后不再每次启动都打扰（可在选点页重新同意）。 */
     fun isPrivacyPrompted(ctx: Context): Boolean =
