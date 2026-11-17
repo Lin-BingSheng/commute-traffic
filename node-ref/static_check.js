@@ -2168,6 +2168,44 @@ function rhsExpression(src, at) {
   }
 }
 
+// ===========================================================================
+// 路线名 8 字上限守卫（录入侧硬限制 + hint 文案一致）
+// ===========================================================================
+// 名称会进通知 title 与多路线行；多路线行一行约 19.5 字、固定部分占约 13 字，
+// 留给名字约 6 字，8 字是极限，超长会把拥堵里程挤出行外。
+// 三处必须一致：integers.xml 的执行上限、布局的 maxLength 引用、hint 的说明数字。
+{
+  const integersPath = path.join(RES, 'values/integers.xml');
+  let maxValue = null;
+  if (!fs.existsSync(integersPath)) {
+    problems.push('缺少 values/integers.xml（路线名上限 route_name_max 的定义文件）');
+  } else {
+    const im = fs.readFileSync(integersPath, 'utf8').match(/<integer\s+name="route_name_max"\s*>\s*(\d+)\s*<\/integer>/);
+    if (!im) problems.push('integers.xml: 缺少 <integer name="route_name_max">');
+    else maxValue = im[1];
+  }
+  const editLayPath = path.join(RES, 'layout/activity_route_edit.xml');
+  if (fs.existsSync(editLayPath)) {
+    const etNameTag = elementTag(fs.readFileSync(editLayPath, 'utf8'), 'etName');
+    if (!etNameTag) {
+      problems.push('activity_route_edit.xml: 找不到 etName');
+    } else if (!etNameTag.includes('android:maxLength="@integer/route_name_max"')) {
+      problems.push('activity_route_edit.xml: etName 缺少 android:maxLength="@integer/route_name_max"（路线名会无上限）');
+    }
+  }
+  const hintMatch = stringsXml.match(/<string\s+name="hint_name"\s*>([^<]*)<\/string>/);
+  if (!hintMatch) {
+    problems.push('strings.xml: 缺少 hint_name');
+  } else if (maxValue != null) {
+    const num = hintMatch[1].match(/(\d+)\s*个字/);
+    if (!num) {
+      problems.push('strings.xml: hint_name 未写明「N 个字」的路线名上限');
+    } else if (num[1] !== maxValue) {
+      problems.push(`strings.xml: hint_name 写的上限 ${num[1]} 与 integers.xml route_name_max=${maxValue} 不一致`);
+    }
+  }
+}
+
 console.log(`扫描：${ktFiles.length} 个主源 .kt，${testKt.length} 个测试 .kt，${layouts.length} 个 layout`);
 if (problems.length === 0) console.log('✅ 静态自检通过：R.* / binding.* / AmapClient 调用签名 / SDK 原生相机路径 / 日志脱敏 全部无问题');
 else {

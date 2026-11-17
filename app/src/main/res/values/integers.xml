@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 路线名上限（字符数）。通知多路线行一行约 19.5 字，固定部分占约 13 字，
+         留给名字约 6 字，8 字是极限；再长会把拥堵里程挤出行外。
+         实际使用中路线名是路名（海翔大道 4 字、同集路 3 字、凤南 2 字）。 -->
+    <integer name="route_name_max">8</integer>
+</resources>

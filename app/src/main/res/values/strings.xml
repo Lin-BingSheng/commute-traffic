@@ -9,7 +9,7 @@
     <string name="title_work_count">上班路线 · %1$d 条</string>
     <string name="title_home_count">下班路线 · %1$d 条</string>
 
-    <string name="hint_name">路线名称（如：走环线）</string>
+    <string name="hint_name">路线名称（最多 8 个字，如：走环线）</string>
     <!-- 地址录入改为「POI 搜索 + 下拉选择」：提示语必须让用户明白要选、而不是随手打完就存 -->
     <string name="hint_origin">起点：输入关键词，从下拉列表里选一个地点</string>
     <string name="hint_dest">终点：输入关键词，从下拉列表里选一个地点</string>

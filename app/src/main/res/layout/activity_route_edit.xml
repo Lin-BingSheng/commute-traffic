@@ -291,6 +291,7 @@
                 android:id="@+id/etName"
                 android:hint="@string/hint_name"
                 android:inputType="text"
+                android:maxLength="@integer/route_name_max"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
 

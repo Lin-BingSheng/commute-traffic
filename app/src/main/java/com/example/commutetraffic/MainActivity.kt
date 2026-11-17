@@ -190,9 +190,21 @@ class MainActivity : AppCompatActivity() {
         intent.putExtra("direction", src.direction)
         // RoutePoint 可序列化（serialVersionUID=1L），解码出完整的有序点序列带给编辑页
         intent.putExtra("copy_points", ArrayList(RoutePointCodec.decode(src)))
-        // 幂等后缀：对已经带后缀的副本再复制也不会出现「副本 副本」
-        intent.putExtra("copy_name", src.name.removeSuffix(" 副本") + " 副本")
+        // 副本名连同「 副本」后缀一起塞进 8 字上限（否则后缀会被 maxLength 截掉、两条同名）
+        intent.putExtra("copy_name", copyNameOf(src.name))
         startActivity(intent)
+    }
+
+    /**
+     * 生成副本名：原名 + 「 副本」后缀，整体不超过 [R.integer.route_name_max]。
+     *
+     * 后缀占 3 个字符（空格 + 副本两个字），原名超过余量就先截短 ——
+     * 宁可副本名少一个字，也不能让后缀被 maxLength 吃掉、两条路线名字变得一模一样。
+     */
+    private fun copyNameOf(srcName: String): String {
+        val suffix = " 副本"
+        val room = getResources().getInteger(R.integer.route_name_max) - suffix.length
+        return srcName.removeSuffix(suffix).take(room.coerceAtLeast(1)) + suffix
     }
 
     /**
