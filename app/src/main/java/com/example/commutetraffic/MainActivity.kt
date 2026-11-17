@@ -13,7 +13,6 @@ import android.text.style.RelativeSizeSpan
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -27,7 +26,6 @@ import com.example.commutetraffic.model.Route
 import com.example.commutetraffic.util.AmapSdk
 import com.example.commutetraffic.util.NotificationHelper
 import com.example.commutetraffic.util.Prefs
-import com.example.commutetraffic.util.RouteMirror
 import com.example.commutetraffic.util.RoutePointCodec
 import com.example.commutetraffic.util.ScheduleUtils
 import com.example.commutetraffic.util.SystemSettings
@@ -46,8 +44,6 @@ class MainActivity : AppCompatActivity() {
         }
         binding.addWork.setOnClickListener { openEdit(DIR_WORK) }
         binding.addHome.setOnClickListener { openEdit(DIR_HOME) }
-        binding.mirrorFromWork.setOnClickListener { mirrorWorkToHome() }
-        binding.mirrorFromHome.setOnClickListener { mirrorHomeToWork() }
         binding.lookWork.setOnClickListener { RouteDetailActivity.start(this, DIR_WORK) }
         binding.lookHome.setOnClickListener { RouteDetailActivity.start(this, DIR_HOME) }
 
@@ -87,10 +83,6 @@ class MainActivity : AppCompatActivity() {
         val homeRoutes = routes.filter { it.direction == DIR_HOME }
         fillContainer(binding.workContainer, workRoutes, binding.tvWorkPath)
         fillContainer(binding.homeContainer, homeRoutes, binding.tvHomePath)
-        // 上班侧一条都没有时，「反向复制」没有输入，露出来只会让人困惑
-        binding.mirrorFromWork.visibility = if (workRoutes.isEmpty()) View.GONE else View.VISIBLE
-        // 对称：下班侧一条都没有时，「从下班路线反向复制」同样没有输入
-        binding.mirrorFromHome.visibility = if (homeRoutes.isEmpty()) View.GONE else View.VISIBLE
 
         // 入口按钮的显隐与标题里的数量在这里集中决定，避免两处各说各话
         // （标题说「3 条」但按钮藏着，或按钮露着但没得看）。
@@ -140,60 +132,6 @@ class MainActivity : AppCompatActivity() {
             )
         }
         tv.text = styled
-    }
-
-    /**
-     * 从上班路线一键生成下班路线（快照复制，点一次生成一次）。
-     *
-     * 已被下班侧覆盖的会跳过：判重键是坐标（无坐标时退回文字），见 RouteMirror.mirror。
-     * 写入用一次 save 而不是循环 add —— add 每次都要重新 load + save 全量列表，
-     * 批量时既慢又多写好几遍 SharedPreferences。
-     */
-    private fun mirrorWorkToHome() {
-        val routes = RouteStore.load(this)
-        val workRoutes = routes.filter { it.direction == DIR_WORK }
-        val homeRoutes = routes.filter { it.direction == DIR_HOME }
-
-        // RouteStore.nextId() = "r_" + 毫秒，同批调用会撞出同一个 id（之后 update/remove 会命中错条目）。
-        // 这里用「时间戳 + 批内序号」，既保持可读的 r_ 前缀，又保证同批唯一。
-        val stamp = System.currentTimeMillis()
-        var seq = 0
-        val added = RouteMirror.mirror(workRoutes, homeRoutes, DIR_HOME) { "r_${stamp}_${seq++}" }
-
-        if (added.isEmpty()) {
-            Toast.makeText(this, R.string.mirror_none, Toast.LENGTH_SHORT).show()
-            return
-        }
-        // 一次性写入：routes 是 load 出来的新列表，refreshLists 之前不会再被复用
-        RouteStore.save(this, routes + added)
-        Toast.makeText(this, getString(R.string.mirror_done, added.size), Toast.LENGTH_SHORT).show()
-        refreshLists()
-    }
-
-    /**
-     * 从下班路线一键生成上班路线（快照复制，点一次生成一次）。
-     *
-     * 与 [mirrorWorkToHome] 完全对称：源/目标方向互换、判重集合互换。`RouteMirror.mirror`
-     * 本身方向无关，这里只传 DIR_WORK；判重仍走坐标（无坐标回退文字），已存在的反向版本跳过，
-     * 不覆盖用户在上班侧做过的调整。只复制点序列，路况由高德按反方向重新计算。
-     */
-    private fun mirrorHomeToWork() {
-        val routes = RouteStore.load(this)
-        val homeRoutes = routes.filter { it.direction == DIR_HOME }
-        val workRoutes = routes.filter { it.direction == DIR_WORK }
-
-        // 与 mirrorWorkToHome 同款「时间戳 + 批内序号」，保证同批 id 唯一
-        val stamp = System.currentTimeMillis()
-        var seq = 0
-        val added = RouteMirror.mirror(homeRoutes, workRoutes, DIR_WORK) { "r_${stamp}_${seq++}" }
-
-        if (added.isEmpty()) {
-            Toast.makeText(this, R.string.mirror_none_home, Toast.LENGTH_SHORT).show()
-            return
-        }
-        RouteStore.save(this, routes + added)
-        Toast.makeText(this, getString(R.string.mirror_done_home, added.size), Toast.LENGTH_SHORT).show()
-        refreshLists()
     }
 
     /**

@@ -154,16 +154,6 @@
 
     <string name="empty_routes">还没有候选路线，点下方按钮添加</string>
 
-    <!-- 下班路线区块：从上班路线反向复制（快照，点一次生成一次，已存在的跳过） -->
-    <string name="mirror_from_work">从上班路线反向复制</string>
-    <string name="mirror_done">已生成 %1$d 条下班路线，可自行调整</string>
-    <string name="mirror_none">下班路线已包含全部上班路线的反向版本</string>
-
-    <!-- 上班路线区块：从下班路线反向复制（与上面三条对称，快照语义相同） -->
-    <string name="mirror_from_home">从下班路线反向复制</string>
-    <string name="mirror_done_home">已生成 %1$d 条上班路线，可自行调整</string>
-    <string name="mirror_none_home">上班路线已包含全部下班路线的反向版本</string>
-
     <!-- 行程单页「常用地点」区块：无历史数据时整块不显示，不留空标题 -->
     <string name="fav_title">常用地点</string>
     <string name="fav_hint">点一下直接填入当前行（名称与坐标一起带入）</string>

@@ -2112,37 +2112,6 @@ function rhsExpression(src, at) {
 }
 
 // ===========================================================================
-// 反向复制对称守卫（上班 ← 下班 与 上班 → 下班 必须成对存在）
-// ===========================================================================
-// 之前只有「从上班路线反向复制」生成下班路线。产品要求对称：上班区块也必须有
-// 「从下班路线反向复制」按钮 + 实现。这类「少做一半」编译能过、其余断言全绿，
-// 所以用守卫把按钮、接线、实现三者钉在一起。RouteMirror.mirror 本身方向无关，
-// 对称只体现在 MainActivity 的调用方向，不需要镜像函数。
-{
-  const mainLay = path.join(RES, 'layout/activity_main.xml');
-  if (fs.existsSync(mainLay)) {
-    const lay = fs.readFileSync(mainLay, 'utf8');
-    if (!lay.includes('@+id/mirrorFromHome')) {
-      problems.push('activity_main.xml: 缺少 @+id/mirrorFromHome（上班区块缺「从下班路线反向复制」按钮，与 mirrorFromWork 不对称）');
-    }
-  }
-  const mainSrc = ktFiles.find((p) => path.basename(p) === 'MainActivity.kt');
-  if (mainSrc) {
-    const s = fs.readFileSync(mainSrc, 'utf8');
-    if (!/binding\.mirrorFromHome/.test(s)) {
-      problems.push('MainActivity.kt: 没有引用 binding.mirrorFromHome（按钮存在但没接线）');
-    }
-    if (!/private\s+fun\s+mirrorHomeToWork\s*\(/.test(s)) {
-      problems.push('MainActivity.kt: 缺少 mirrorHomeToWork()（上班←下班反向复制的实现不存在）');
-    }
-    // 两个方向的按钮显隐都必须按「源方向是否为空」控制，缺一个就会出现「没数据却露按钮」
-    if (!/mirrorFromHome\.visibility\s*=/.test(s)) {
-      problems.push('MainActivity.kt: 没有控制 mirrorFromHome 的显隐（下班路线为 0 条时应 GONE）');
-    }
-  }
-}
-
-// ===========================================================================
 // 主页分组路径折叠守卫（统一格式串 + 消除写死拼接）
 // ===========================================================================
 // 同方向路线起终点文字完全一致时，公共路径只显示在分组标题下方一次，卡片不再逐条重复。
