@@ -73,5 +73,20 @@ object RouteStore {
         save(ctx, load(ctx).filter { it.id != id })
     }
 
+    /**
+     * 把一条路线插回指定位置（撤销删除用）。
+     *
+     * 参数 [index] 是它被删除前在**全量列表**里的下标：主页是按方向过滤后渲染的，
+     * 只有用全量下标插回，同方向内的相对顺序才跟删之前一模一样（追加到末尾会让
+     * 用户看到顺序变了，以为又出了新问题）。下标越界夹到 [0, size]；
+     * 同 id 已存在时直接返回 —— 连点两次撤销不会插出两条。
+     */
+    fun insertAt(ctx: Context, route: Route, index: Int) {
+        val list = load(ctx)
+        if (list.any { it.id == route.id }) return
+        list.add(index.coerceIn(0, list.size), route)
+        save(ctx, list)
+    }
+
     fun nextId(): String = "r_" + System.currentTimeMillis().toString()
 }

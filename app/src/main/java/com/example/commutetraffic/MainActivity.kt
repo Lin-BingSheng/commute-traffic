@@ -29,6 +29,7 @@ import com.example.commutetraffic.util.Prefs
 import com.example.commutetraffic.util.RoutePointCodec
 import com.example.commutetraffic.util.ScheduleUtils
 import com.example.commutetraffic.util.SystemSettings
+import com.google.android.material.snackbar.Snackbar
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
@@ -170,10 +171,7 @@ class MainActivity : AppCompatActivity() {
             ib.root.setOnClickListener { openEdit(r.direction, r.id) }
             // 复制是独立子 View，不与整行的 openEdit 点击冲突（二者互不消费事件）
             ib.btnCopy.setOnClickListener { copyRoute(r) }
-            ib.btnDelete.setOnClickListener {
-                RouteStore.remove(this, r.id)
-                refreshLists()
-            }
+            ib.btnDelete.setOnClickListener { deleteRoute(r) }
             container.addView(ib.root)
         }
     }
@@ -201,6 +199,31 @@ class MainActivity : AppCompatActivity() {
         // 幂等后缀：对已经带后缀的副本再复制也不会出现「副本 副本」
         intent.putExtra("copy_name", src.name.removeSuffix(" 副本") + " 副本")
         startActivity(intent)
+    }
+
+    /**
+     * 删除一条路线，并给一次可撤销的机会。
+     *
+     * 不做二次确认弹框，原因：删除虽是低频操作，但「清理旧路线」时是连续动作，
+     * 弹框会变成一路点确定，人很快练成闭眼点确定，届时它一个都挡不住；
+     * 而且挡不住「想点复制、手滑点到删除、弹框弹出后手指又落一次确定」这种连击。
+     * 删完立刻在底部给一次撤销，正常删除只点一次，删错了点一次挽回。
+     *
+     * 只保最近一次：连删两条时新提示会顶掉旧提示，第一条救不回来 —— 这是有意的取舍，
+     * 不要为了「都救得回来」改成队列。
+     */
+    private fun deleteRoute(r: Route) {
+        // 记下删除前的全量下标：主页按方向过滤渲染，只有全量下标插回才能保住同方向内的顺序
+        val index = RouteStore.load(this).indexOfFirst { it.id == r.id }
+        if (index < 0) return
+        RouteStore.remove(this, r.id)
+        refreshLists()
+        Snackbar.make(binding.root, getString(R.string.route_deleted, r.name), SNACKBAR_DURATION_MS)
+            .setAction(R.string.undo) {
+                RouteStore.insertAt(this, r, index)
+                refreshLists()
+            }
+            .show()
     }
 
     private fun requestNotifyPermission() {
@@ -347,5 +370,8 @@ class MainActivity : AppCompatActivity() {
          * 0.8sp 的差，肉眼基本看不出，就白做了。
          */
         private const val COUNT_EMPHASIS_SCALE = 1.15f
+
+        /** 删除后「撤销」提示的停留时长（ms）：太短来不及点，太长会一直盖住底部「添加」按钮。 */
+        private const val SNACKBAR_DURATION_MS = 6000
     }
 }

@@ -154,6 +154,10 @@
 
     <string name="empty_routes">还没有候选路线，点下方按钮添加</string>
 
+    <!-- 删除路线后的可撤销提示：不做二次确认弹框，删完在底部给一次撤销 -->
+    <string name="route_deleted">已删除「%1$s」</string>
+    <string name="undo">撤销</string>
+
     <!-- 主页卡片与分组路径行的统一格式串，替换写死的 "${originText} → ${destText}" -->
     <string name="route_path_format">%1$s → %2$s</string>
 
