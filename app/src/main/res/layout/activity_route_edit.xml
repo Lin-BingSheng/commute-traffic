@@ -68,7 +68,7 @@
 
                 <LinearLayout
                     android:orientation="horizontal"
-                    android:gravity="top"
+                    android:gravity="center_vertical"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content">
 
@@ -82,14 +82,30 @@
                         android:layout_width="48dp"
                         android:layout_height="48dp" />
 
-                    <LinearLayout
-                        android:id="@+id/cardRoot"
-                        android:orientation="vertical"
-                        android:paddingStart="4dp"
-                        android:paddingEnd="4dp"
+                    <!-- 页标题：只表示状态（新增 / 编辑「名称」），不跟随方向单选 —— 方向在底部 rgDir，
+                         新增时用户可能先填地点再定方向，标题写死「上班」会跟实际操作打架。 -->
+                    <TextView
+                        android:id="@+id/tvTitle"
+                        android:text="@string/route_edit_title_new"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        android:textColor="?attr/colorOnSurface"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:gravity="center_vertical"
                         android:layout_weight="1"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content">
+                        android:layout_height="48dp" />
+                </LinearLayout>
+
+                <!-- 行程单三行：独占整行，不再为返回按钮让出 48dp 缩进（长地名可多用 48dp 宽度） -->
+                <LinearLayout
+                    android:id="@+id/cardRoot"
+                    android:orientation="vertical"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
 
                         <!-- 起点（点这一行进行程单编辑页）；右侧 ↑↓ 交换首尾 -->
                         <LinearLayout
@@ -219,7 +235,6 @@
                                 android:layout_height="wrap_content" />
                         </LinearLayout>
                     </LinearLayout>
-                </LinearLayout>
 
                 <!-- 面板底边：把面板与地图切成两块（通栏，无 margin） -->
                 <View
@@ -282,7 +297,7 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnSave"
                 style="@style/Widget.Material3.Button"
-                android:text="@string/btn_save"
+                android:text="@string/btn_add_confirm"
                 android:layout_marginTop="4dp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />

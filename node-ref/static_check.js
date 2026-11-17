@@ -2143,6 +2143,31 @@ function rhsExpression(src, at) {
   }
 }
 
+// ===========================================================================
+// 编辑页标题守卫（新增 / 编辑两态，标题文案必须走 strings.xml）
+// ===========================================================================
+// 标题只表示状态，不跟随方向单选。文案写死在代码里不会进 strings.xml，翻译的人看不到，
+// 换语言时这一页会突兀地留一句中文，且没有任何编译/运行期提示。
+{
+  const f = ktFiles.find((p) => path.basename(p) === 'RouteEditActivity.kt');
+  if (!f) {
+    problems.push('未找到 RouteEditActivity.kt');
+  } else {
+    const src = stripKotlinComments(fs.readFileSync(f, 'utf8'));
+    // ① 去注释后的代码里不许出现这两个标题字面量：文案只能活在 strings.xml
+    for (const lit of ['"新增路线', '"编辑「']) {
+      if (src.includes(lit)) {
+        problems.push(`RouteEditActivity.kt: 标题仍有硬编码字面量 ${lit}…（文案必须走 strings.xml 的 route_edit_title_new / route_edit_title_edit）`);
+      }
+    }
+    // ② 正面要求两态标题都来自 strings.xml（写成空串或别的东西绕不过去）
+    if (!/R\.string\.route_edit_title_new/.test(src) ||
+        !/R\.string\.route_edit_title_edit/.test(src)) {
+      problems.push('RouteEditActivity.kt: 未同时引用 R.string.route_edit_title_new 与 route_edit_title_edit（新增 / 编辑两态标题）');
+    }
+  }
+}
+
 console.log(`扫描：${ktFiles.length} 个主源 .kt，${testKt.length} 个测试 .kt，${layouts.length} 个 layout`);
 if (problems.length === 0) console.log('✅ 静态自检通过：R.* / binding.* / AmapClient 调用签名 / SDK 原生相机路径 / 日志脱敏 全部无问题');
 else {

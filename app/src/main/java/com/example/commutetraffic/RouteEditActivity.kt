@@ -160,6 +160,15 @@ class RouteEditActivity : AppCompatActivity() {
             points.addAll(it)
         }
 
+        // 编辑页只有两种状态：新增 / 编辑。标题只表示状态，不跟随方向单选。
+        val isEdit = existing != null
+        binding.tvTitle.text = if (isEdit) {
+            getString(R.string.route_edit_title_edit, existing!!.name)
+        } else {
+            getString(R.string.route_edit_title_new)
+        }
+        if (isEdit) binding.btnSave.setText(R.string.btn_save_edit)
+
         binding.rgDir.check(if (direction == DIR_WORK) R.id.rbWork else R.id.rbHome)
 
         binding.btnBack.setOnClickListener { finish() }
@@ -832,14 +841,11 @@ class RouteEditActivity : AppCompatActivity() {
             return
         }
 
-        if (editingId != null) RouteStore.update(this, route) else RouteStore.add(this, route)
-        toast(
-            if (!requireCoord && (route.originCoord.isBlank() || route.destCoord.isBlank())) {
-                getString(R.string.saved_no_key)
-            } else {
-                getString(R.string.saved_ok)
-            }
-        )
+        val isEdit = editingId != null
+        if (isEdit) RouteStore.update(this, route) else RouteStore.add(this, route)
+        val head = getString(if (isEdit) R.string.saved_updated else R.string.saved_added, name)
+        val noKey = !requireCoord && (route.originCoord.isBlank() || route.destCoord.isBlank())
+        toast(if (noKey) "$head\n${getString(R.string.saved_no_key_hint)}" else head)
         finish()
     }
 

@@ -33,8 +33,6 @@
     <string name="err_need_pick">%1$s：请从下拉列表中选择一个地点</string>
     <string name="err_wp_pending">途经点输入框里还有没选定的文字，请从下拉列表选中它</string>
     <string name="err_wp_no_coord">途经点「%1$s」没有坐标，请删除后重新选择</string>
-    <string name="saved_ok">已保存</string>
-    <string name="saved_no_key">已保存（未配 Key 时用模拟数据，坐标留空；配好 Key 后请重新编辑并选地点）</string>
 
     <!-- 途经点已添加列表：空态与有条目时各只留一行说明，不再和「未选定」那行叠在一起 -->
     <string name="wp_none">还没有途经点：输入关键词后从下拉选中即可添加</string>
@@ -85,6 +83,14 @@
 
     <!-- ============ 地图式路线编辑（RouteEditActivity 重写） ============ -->
     <string name="route_edit_back">返回</string>
+    <!-- 编辑页只有两种状态：新增 / 编辑。标题只表示状态，不跟随方向单选。 -->
+    <string name="route_edit_title_new">新增路线</string>
+    <string name="route_edit_title_edit">编辑「%1$s」</string>
+    <string name="btn_add_confirm">添加路线</string>
+    <string name="btn_save_edit">保存修改</string>
+    <string name="saved_added">已添加「%1$s」</string>
+    <string name="saved_updated">已更新「%1$s」</string>
+    <string name="saved_no_key_hint">未配 Key：用模拟数据，坐标留空；配好 Key 后请重新进来选地点</string>
     <!-- 没有地图 Key / 未同意隐私时，地图区域只显示这段说明；下方仍可编辑与保存 -->
     <string name="route_edit_map_unavailable">未配置地图 Key 或未同意隐私政策，无法显示地图。仍可编辑并保存路线（地点可用行程单里的搜索选择）。</string>
     <string name="route_edit_summary_idle">选好起点和终点后自动规划路线</string>
