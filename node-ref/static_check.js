@@ -2067,6 +2067,51 @@ function rhsExpression(src, at) {
 }
 
 // ===========================================================================
+// 复制为新路线守卫（通用复制按钮，不分方向：复制 -> 编辑页 -> 另存）
+// ===========================================================================
+// 复制绝不传 route_id（否则编辑页 editingId 非 null → save() 走 update 覆盖源路线），
+// 靠 copy_points / copy_name 把点序列与名称带进编辑页。这类「误带 route_id」的回归
+// 编译能过、其余断言全绿，但会静默覆盖用户数据，所以用守卫把按钮/接线/函数体钉死。
+{
+  const mainSrc = ktFiles.find((p) => path.basename(p) === 'MainActivity.kt');
+  const mainRaw = mainSrc ? fs.readFileSync(mainSrc, 'utf8') : '';
+  const s = stripKotlinComments(mainRaw);
+  const copyBody = fnBody(s, 'private fun copyRoute');
+  if (copyBody == null) {
+    problems.push('MainActivity.kt: 缺少 copyRoute()（复制为新路线的实现不存在）');
+  } else {
+    if (/putExtra\(\s*"route_id"/.test(copyBody)) {
+      problems.push('MainActivity.kt: copyRoute() 不得 putExtra("route_id")（会覆盖源路线，必须另存为新路线）');
+    }
+    if (!/copy_points/.test(copyBody) || !/copy_name/.test(copyBody)) {
+      problems.push('MainActivity.kt: copyRoute() 必须同时带 copy_points 与 copy_name');
+    }
+  }
+  // 条目按钮来自 ItemRouteBinding（ib.btnCopy），不是 Activity 的 binding.btnCopy
+  if (!/\bbtnCopy\s*\.\s*setOnClickListener/.test(s)) {
+    problems.push('MainActivity.kt: btnCopy 未接线（复制按钮存在但没绑点击）');
+  }
+  const itemSrc = path.join(RES, 'layout/item_route.xml');
+  if (!fs.existsSync(itemSrc) || !fs.readFileSync(itemSrc, 'utf8').includes('@+id/btnCopy')) {
+    problems.push('item_route.xml: 缺少 @+id/btnCopy（候选路线行没有复制按钮）');
+  }
+  if (!/<string\s+name="btn_copy"/.test(stringsXml)) {
+    problems.push('strings.xml: 缺少 btn_copy');
+  }
+  const editSrc = ktFiles.find((p) => path.basename(p) === 'RouteEditActivity.kt');
+  const e = editSrc ? stripKotlinComments(fs.readFileSync(editSrc, 'utf8')) : '';
+  if (!/EXTRA_COPY_POINTS\s*=\s*"copy_points"/.test(e)) {
+    problems.push('RouteEditActivity.kt: 缺少 EXTRA_COPY_POINTS = "copy_points"（勿复用 EXTRA_POINTS，那是行程单回传协议）');
+  }
+  if (!/EXTRA_COPY_NAME\s*=\s*"copy_name"/.test(e)) {
+    problems.push('RouteEditActivity.kt: 缺少 EXTRA_COPY_NAME = "copy_name"');
+  }
+  if (!/getSerializableExtra\(\s*EXTRA_COPY_POINTS\s*\)/.test(e)) {
+    problems.push('RouteEditActivity.kt: copyPointsFromIntent 未读取 EXTRA_COPY_POINTS');
+  }
+}
+
+// ===========================================================================
 // 反向复制对称守卫（上班 ← 下班 与 上班 → 下班 必须成对存在）
 // ===========================================================================
 // 之前只有「从上班路线反向复制」生成下班路线。产品要求对称：上班区块也必须有

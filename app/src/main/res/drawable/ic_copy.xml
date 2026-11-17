@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  复制为新路线（两张叠放的方块）。Material 标准 24dp content_copy 路径。
+  tint 用 colorOnSurfaceVariant（灰）：与同行的删除按钮同一档视觉权重，
+  都是「路线名之后」的次要行内操作，每行都有一份，不该抢走整行主点击的注意力。
+  触控区由 IconButton 保证 48dp（视觉 24dp），与删除按钮各自是独立子 View，
+  不与整行的 openEdit 点击冲突。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:tint="?attr/colorOnSurfaceVariant">
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M16,1H4c-1.1,0 -2,0.9 -2,2v14h2V3h12V1zM19,5H8c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h11c1.1,0 2,-0.9 2,-2V7c0,-1.1 -0.9,-2 -2,-2zM19,21H8V7h11v14z" />
+</vector>

@@ -28,6 +28,7 @@ import com.example.commutetraffic.util.AmapSdk
 import com.example.commutetraffic.util.NotificationHelper
 import com.example.commutetraffic.util.Prefs
 import com.example.commutetraffic.util.RouteMirror
+import com.example.commutetraffic.util.RoutePointCodec
 import com.example.commutetraffic.util.ScheduleUtils
 import com.example.commutetraffic.util.SystemSettings
 
@@ -229,6 +230,8 @@ class MainActivity : AppCompatActivity() {
             ib.routePath.text = getString(R.string.route_path_format, r.originText, r.destText)
             ib.routePath.visibility = if (folded) View.GONE else View.VISIBLE
             ib.root.setOnClickListener { openEdit(r.direction, r.id) }
+            // 复制是独立子 View，不与整行的 openEdit 点击冲突（二者互不消费事件）
+            ib.btnCopy.setOnClickListener { copyRoute(r) }
             ib.btnDelete.setOnClickListener {
                 RouteStore.remove(this, r.id)
                 refreshLists()
@@ -241,6 +244,24 @@ class MainActivity : AppCompatActivity() {
         val intent = Intent(this, RouteEditActivity::class.java)
         intent.putExtra("direction", direction)
         id?.let { intent.putExtra("route_id", it) }
+        startActivity(intent)
+    }
+
+    /**
+     * 复制一条路线为新路线：带源路线的点序列（起终点 + 途经点的文字与坐标）和名称进编辑页，
+     * 由用户在编辑页确认后另存。复制按钮不分方向 —— 想复制成上班还是下班，方向在编辑页里改。
+     *
+     * 铁律：绝不 putExtra("route_id")。一旦带上，编辑页的 editingId 就不是 null，
+     * save() 会走 update 分支覆盖源路线 —— 用户以为「复制」，其实把原路线改了。
+     * 不带 route_id 时 editingId = null → save() 走 add 分支 → 天然新建，save() 零改动。
+     */
+    private fun copyRoute(src: Route) {
+        val intent = Intent(this, RouteEditActivity::class.java)
+        intent.putExtra("direction", src.direction)
+        // RoutePoint 可序列化（serialVersionUID=1L），解码出完整的有序点序列带给编辑页
+        intent.putExtra("copy_points", ArrayList(RoutePointCodec.decode(src)))
+        // 幂等后缀：对已经带后缀的副本再复制也不会出现「副本 副本」
+        intent.putExtra("copy_name", src.name.removeSuffix(" 副本") + " 副本")
         startActivity(intent)
     }
 

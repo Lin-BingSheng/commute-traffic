@@ -143,19 +143,30 @@ class RouteEditActivity : AppCompatActivity() {
             direction = existing.direction
             binding.etName.setText(existing.name)
         } else {
-            points.add(RoutePoint("", ""))
-            points.add(RoutePoint("", ""))
-            // 新建路线：按打开时的方向预填默认起终点；当前方向没设但相反方向设了，
-            // 则用相反方向反序反推（deriveOpposite 只产生内存对象，不写回 Prefs）。
-            // 两个方向都没设时行为与现状一致（两个空点）。
-            val defaults = Prefs.getDefaultEndpoints(this)
-            val def = defaults[direction] ?: PlacePrefsCodec.deriveOpposite(defaults, direction)
-            if (def != null) {
-                points[0] = def.origin.copy()
-                points[1] = def.dest.copy()
+            // 复制为新路线优先：把源路线的点序列带进编辑页，用户确认后另存。
+            // MainActivity 不带 route_id，editingId 为 null → save() 走 add 分支 → 天然新建。
+            val copyPoints = copyPointsFromIntent(intent)
+            if (copyPoints != null) {
+                points.clear()
+                points.addAll(copyPoints)
+                val copyName = intent.getStringExtra(EXTRA_COPY_NAME)
+                if (!copyName.isNullOrBlank()) binding.etName.setText(copyName)
+            } else {
+                points.add(RoutePoint("", ""))
+                points.add(RoutePoint("", ""))
+                // 新建路线：按打开时的方向预填默认起终点；当前方向没设但相反方向设了，
+                // 则用相反方向反序反推（deriveOpposite 只产生内存对象，不写回 Prefs）。
+                // 两个方向都没设时行为与现状一致（两个空点）。
+                val defaults = Prefs.getDefaultEndpoints(this)
+                val def = defaults[direction] ?: PlacePrefsCodec.deriveOpposite(defaults, direction)
+                if (def != null) {
+                    points[0] = def.origin.copy()
+                    points[1] = def.dest.copy()
+                }
             }
         }
-        // 旋转重建：未保存的编辑内容优先于存储里的旧数据
+        // 旋转重建：未保存的编辑内容优先于存储里的旧数据与复制带入的点。
+        // 必须放在复制读取之后 —— 旋转后 savedInstanceState 里的未保存编辑优先级最高。
         pointsFromBundle(savedInstanceState)?.let {
             points.clear()
             points.addAll(it)
@@ -359,6 +370,14 @@ class RouteEditActivity : AppCompatActivity() {
     private fun pointsFromIntent(data: Intent?): List<RoutePoint>? {
         if (data == null) return null
         val raw = data.getSerializableExtra(RoutePlanActivity.EXTRA_POINTS) as? ArrayList<*> ?: return null
+        return raw.filterIsInstance<RoutePoint>().takeIf { it.size >= 2 }
+    }
+
+    /** 复制为新路线：读源路线点序列，范式与 [pointsFromIntent] 完全一致（独立 key，不复用行程单协议）。 */
+    @Suppress("DEPRECATION")
+    private fun copyPointsFromIntent(data: Intent?): List<RoutePoint>? {
+        if (data == null) return null
+        val raw = data.getSerializableExtra(EXTRA_COPY_POINTS) as? ArrayList<*> ?: return null
         return raw.filterIsInstance<RoutePoint>().takeIf { it.size >= 2 }
     }
 
@@ -870,6 +889,9 @@ class RouteEditActivity : AppCompatActivity() {
         const val MAX_WAYPOINTS = 5
 
         private const val EXTRA_POINTS = "points"
+        // 复制为新路线：与 EXTRA_POINTS（行程单页回传协议）刻意分开，避免两套协议串味
+        private const val EXTRA_COPY_POINTS = "copy_points"
+        private const val EXTRA_COPY_NAME = "copy_name"
         private const val EXTRA_REMEMBER_ENDPOINTS = "remember_endpoints"
         private const val PREVIEW_ID = "preview"
 

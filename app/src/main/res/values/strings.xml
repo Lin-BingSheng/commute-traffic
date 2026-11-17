@@ -80,6 +80,8 @@
     <string name="btn_save">保存</string>
     <string name="btn_cancel">取消</string>
     <string name="btn_delete">删除</string>
+    <!-- 候选路线行的「复制」：把这条路线带进编辑页另存为新路线，不区分方向 -->
+    <string name="btn_copy">复制为新路线</string>
 
     <!-- ============ 地图式路线编辑（RouteEditActivity 重写） ============ -->
     <string name="route_edit_back">返回</string>

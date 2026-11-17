@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  候选路线一行：路线名 / 起终点 + 右侧删除。
-  删除是破坏性操作，且每行都有一个 —— 用 IconButton + 灰色垃圾桶（24dp）而不是填充按钮：
-  填充按钮在这里会和「添加候选路线」抢同一个视觉权重，也更容易误点。
+  候选路线一行：路线名 / 起终点 + 右侧复制、删除。
+  两个行内操作都是「次要操作」，且每行都各有一个 —— 用 IconButton + 灰色图标（24dp）
+  而不是填充按钮：填充按钮在这里会和「添加候选路线」抢同一个视觉权重，也更容易误点。
   触控区仍是 IconButton 的 48dp（视觉 24dp），行高由两行文字决定，图标只做垂直居中。
+  复制/删除各自是独立子 View 并各自绑定监听，不与整行的 openEdit 点击冲突。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -34,6 +35,17 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
     </LinearLayout>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnCopy"
+        style="@style/Widget.Material3.Button.IconButton"
+        android:contentDescription="@string/btn_copy"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical"
+        app:icon="@drawable/ic_copy"
+        app:iconGravity="textStart"
+        app:iconTint="?attr/colorOnSurfaceVariant" />
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btnDelete"
