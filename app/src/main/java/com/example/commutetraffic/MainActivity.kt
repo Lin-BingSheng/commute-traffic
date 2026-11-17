@@ -82,8 +82,8 @@ class MainActivity : AppCompatActivity() {
         val routes = RouteStore.load(this)
         val workRoutes = routes.filter { it.direction == DIR_WORK }
         val homeRoutes = routes.filter { it.direction == DIR_HOME }
-        fillContainer(binding.workContainer, workRoutes, binding.tvWorkPath)
-        fillContainer(binding.homeContainer, homeRoutes, binding.tvHomePath)
+        fillContainer(binding.workContainer, workRoutes)
+        fillContainer(binding.homeContainer, homeRoutes)
 
         // 入口按钮的显隐与标题里的数量在这里集中决定，避免两处各说各话
         // （标题说「3 条」但按钮藏着，或按钮露着但没得看）。
@@ -138,22 +138,16 @@ class MainActivity : AppCompatActivity() {
     /**
      * 填充一个方向的分组。
      *
-     * 分组路径行折叠：路线数 ≥ 2 且所有路线的起终点**文字**完全一致时，把公共路径提到
-     * 分组标题下方显示一次，卡片里的 routePath 行隐藏（只留路线名 + 删除）；只要有一条
-     * 不一致就恢复逐条显示，避免张冠李戴。判定只用文字、不比坐标（文字相同坐标不同属异常
-     * 数据，按「一致」处理并如实显示文字）。0 或 1 条时不折叠。
+     * 起终点按需显示：只有同方向里几条路线的起终点**文字**真的不一样时才逐条显示。
+     * 全部一致时它是一列全都相同的值，而分组标题「上班 / 下班」已经说清了这两头是哪儿，
+     * 再写一遍只是多占一行；1 条时同理不显示（顺带修掉「2 条删到 1 条时卡片突然长出一行
+     * 起终点、页面跳一下」）。判定只用文字、不比坐标（文字相同坐标不同属异常数据，
+     * 按「一致」处理并如实显示文字）。
      */
-    private fun fillContainer(container: LinearLayout, list: List<Route>, pathView: TextView) {
+    private fun fillContainer(container: LinearLayout, list: List<Route>) {
         container.removeAllViews()
-        // 判定只看文字（originText/destText），坐标不参与；distinct().size == 1 即全部一致
-        val folded = list.size >= 2 &&
-            list.map { Pair(it.originText, it.destText) }.distinct().size == 1
-        if (folded) {
-            pathView.text = getString(R.string.route_path_format, list[0].originText, list[0].destText)
-            pathView.visibility = View.VISIBLE
-        } else {
-            pathView.visibility = View.GONE
-        }
+        // 起终点只有在「同方向里几条路线真的不一样」时才带信息：去重后种类 > 1 才显示
+        val showPath = list.map { Pair(it.originText, it.destText) }.distinct().size > 1
 
         if (list.isEmpty()) {
             val tv = TextView(this).apply {
@@ -167,7 +161,7 @@ class MainActivity : AppCompatActivity() {
             val ib = ItemRouteBinding.inflate(layoutInflater)
             ib.routeName.text = r.name
             ib.routePath.text = getString(R.string.route_path_format, r.originText, r.destText)
-            ib.routePath.visibility = if (folded) View.GONE else View.VISIBLE
+            ib.routePath.visibility = if (showPath) View.VISIBLE else View.GONE
             ib.root.setOnClickListener { openEdit(r.direction, r.id) }
             // 复制是独立子 View，不与整行的 openEdit 点击冲突（二者互不消费事件）
             ib.btnCopy.setOnClickListener { copyRoute(r) }

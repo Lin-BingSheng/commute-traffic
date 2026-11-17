@@ -158,7 +158,7 @@
     <string name="route_deleted">已删除「%1$s」</string>
     <string name="undo">撤销</string>
 
-    <!-- 主页卡片与分组路径行的统一格式串，替换写死的 "${originText} → ${destText}" -->
+    <!-- 主页卡片起终点行的统一格式串（仅同方向路线不一致时显示），替换写死的 "${originText} → ${destText}" -->
     <string name="route_path_format">%1$s → %2$s</string>
 
     <!-- 到点提醒送不出去时的主页提示。两种情况系统都不报错、不崩溃，只是通知永远发不出来 /

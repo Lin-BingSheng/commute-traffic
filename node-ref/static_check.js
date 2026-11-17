@@ -2111,11 +2111,12 @@ function rhsExpression(src, at) {
 }
 
 // ===========================================================================
-// 主页分组路径折叠守卫（统一格式串 + 消除写死拼接）
+// 主页起终点按需显示守卫（不常驻；同方向路线真不一样时才逐条显示）
 // ===========================================================================
-// 同方向路线起终点文字完全一致时，公共路径只显示在分组标题下方一次，卡片不再逐条重复。
-// 路径文字必须统一走 R.string.route_path_format，不许再写死 "${originText} → ${destText}"：
-// 写死的拼接一旦在某一处漏改，折叠行与卡片行的格式就会分家。
+// 起终点只有「同方向里几条路线真的不一样」时才带信息：全部一致时它是一列全都相同的值，
+// 分组标题「上班 / 下班」已经说清两头是哪儿，再写一遍只是多占一行；1 条时同理。
+// 路径文字必须统一走 R.string.route_path_format，不许写死 "${originText} → ${destText}"：
+// 写死的拼接一旦在某处漏改，各卡片之间的格式就会分家。
 {
   const mainSrc = ktFiles.find((p) => path.basename(p) === 'MainActivity.kt');
   const s = mainSrc ? stripKotlinComments(fs.readFileSync(mainSrc, 'utf8')) : '';
@@ -2123,20 +2124,21 @@ function rhsExpression(src, at) {
     problems.push('MainActivity.kt: 仍有写死的 "${originText} → ${destText}" 拼接（应统一用 getString(R.string.route_path_format, …)）');
   }
   if (!/R\.string\.route_path_format/.test(s)) {
-    problems.push('MainActivity.kt: 未使用 R.string.route_path_format（分组路径行与卡片路径必须共用同一格式串）');
+    problems.push('MainActivity.kt: 未使用 R.string.route_path_format（卡片路径必须用统一格式串）');
   }
   if (!/<string\s+name="route_path_format"/.test(stringsXml)) {
     problems.push('strings.xml: 缺少 route_path_format');
   }
-  // 折叠判定必须存在：≥2 条且起终点文字去重后只剩一种
-  if (!/folded\s*=/.test(s) || !/distinct\(\)\.size\s*==\s*1/.test(s)) {
-    problems.push('MainActivity.kt: 缺少分组路径折叠判定（同方向起终点文字完全一致才折叠）');
+  // 起终点按需显示：去重后种类 > 1 才逐条显示（不再是「全部一致时折叠成一行」）
+  if (!/distinct\(\)\.size\s*>\s*1/.test(s)) {
+    problems.push('MainActivity.kt: 缺少「起终点不一致才显示」判定（distinct().size > 1）');
   }
+  // 分组级路径行已删除：layout 里不得再出现 tvWorkPath / tvHomePath（防回潮）
   const mainLay = path.join(RES, 'layout/activity_main.xml');
   if (fs.existsSync(mainLay)) {
     const lay = fs.readFileSync(mainLay, 'utf8');
     for (const id of ['tvWorkPath', 'tvHomePath']) {
-      if (!lay.includes(`@+id/${id}`)) problems.push(`activity_main.xml: 缺少 @+id/${id}（分组路径行容器不存在，折叠无处显示）`);
+      if (lay.includes(`@+id/${id}`)) problems.push(`activity_main.xml: 仍存在 @+id/${id}（分组级路径行已删除，起终点不再常驻显示，不得回潮）`);
     }
   }
 }
