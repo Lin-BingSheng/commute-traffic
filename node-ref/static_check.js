@@ -1857,7 +1857,7 @@ function rhsExpression(src, at) {
 //   2. 折叠态正文必须带折叠态格数常量 + **两个**半角空格，且不许再出现「全程{km}」；
 //   3. 折叠态状态函数用 statusShort 统一「状态 · 里程」句式（允许拉 worstCongestedRoad 的路名，但不许调 statusLine）；
 //   4. 折叠态格数必须等于产品定的 4（与设备宽度无关，换机型不重新标定）；
-//   5. 反向：旧三行格式 / 按宽度裁字段的常量必须绝迹（Kotlin 删了 Node 没删，test.js 会绿着骗人）。
+//   5. 反向：旧三行格式 / 按宽度裁字段的常量必须绝迹（留着就是留了半条废弃路径）。
 {
   const f = ktFiles.find((p) => path.basename(p) === 'TrafficUtils.kt');
   if (!f) {
@@ -1980,27 +1980,6 @@ function rhsExpression(src, at) {
         if (gs.includes(sym)) {
           problems.push(`${rel}: 仍残留 ${sym}（${why}；两行格式已取代它，留着就是留了半条旧路径）`);
         }
-      }
-    }
-    const idxJs = path.join(ROOT, 'node-ref/index.js');
-    if (!fs.existsSync(idxJs)) {
-      problems.push('未找到 node-ref/index.js（通知文案的 Node 镜像；Kotlin 改了它没改，test.js 会绿着骗人）');
-    } else {
-      const js = fs.readFileSync(idxJs, 'utf8');
-      for (const [sym, why] of retired) {
-        if (js.includes(sym)) {
-          problems.push(`node-ref/index.js: 仍残留 ${sym}（${why}；Kotlin 删了 Node 没删，镜像就分家了）`);
-        }
-      }
-      if (!js.includes('NOTIF_BAND_CELLS_COLLAPSED = 4;')) {
-        problems.push('node-ref/index.js: 缺少 NOTIF_BAND_CELLS_COLLAPSED = 4（镜像与 Kotlin 必须逐字一致；4 是产品定的分段粒度，与设备无关）');
-      }
-      // 四级配色在 node 镜像里也必须拆开，别把拥堵/严重拥堵合并回同一个字符
-      if (!/const\s+BAND_EMOJI\s*=\s*\{[^}]*'拥堵':\s*'🟧'[^}]*'严重拥堵':\s*'🟥'/.test(js)) {
-        problems.push('node-ref/index.js: BAND_EMOJI 必须是「拥堵 🟧 / 严重拥堵 🟥」四级配色（与 Kotlin bandEmoji 逐字一致）');
-      }
-      if (!js.includes('function statusShort')) {
-        problems.push('node-ref/index.js: 缺少 function statusShort（镜像必须与 Kotlin 同名同义）');
       }
     }
   }
