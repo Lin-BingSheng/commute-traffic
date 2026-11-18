@@ -40,16 +40,6 @@
     <string name="wp_list_summary">已添加 %1$d 个途经点 · 拖动左侧把手可调整顺序</string>
     <string name="wp_duplicate">「%1$s」已经在途经点里了</string>
 
-    <!-- 静态地图确认（按需加载，避免搜索时额外占用 QPS） -->
-    <string name="map_title">静态地图确认（最近选定的地点）</string>
-    <string name="map_hint_none">选定起点/终点后，可点下面的按钮加载地图确认位置</string>
-    <string name="map_hint_ready">点「看地图」加载「%1$s」周边的静态地图</string>
-    <string name="map_btn">看地图</string>
-    <string name="map_loading">地图加载中…</string>
-    <string name="map_fail">地图加载失败（网络或 Key 配额问题），不影响已选坐标</string>
-    <string name="map_ok">上图标记点即「%1$s」；位置不对请重新搜索选择</string>
-    <string name="map_busy">正在处理别的请求，稍等一下再点</string>
-
     <!-- ============ 地图选点（MapPickerActivity） ============ -->
     <string name="map_picker_title">选点</string>
     <string name="map_picker_back">返回</string>

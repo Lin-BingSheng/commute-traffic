@@ -10,9 +10,7 @@ import org.junit.Test
 /**
  * AmapClient 的 POI 相关纯函数单测（JVM + 真实 org.json，不发任何网络请求）。
  *
- * 覆盖 `parsePoiSearch` / `poiSubtitle` / `cleanAmapText` / `isLonLat` / `staticMapUrl`，
- * 与 `node-ref/test.js` 的 POI 断言、`node-ref/sample/amap_poi_zhongguancun.json` 的 fixture
- * 保持同一套输入输出（两侧逐字镜像，见 node-ref/contract.md §12）。
+ * 覆盖 `parsePoiSearch` / `poiSubtitle` / `cleanAmapText` / `isLonLat`。
  *
  * fixture 说明：按高德 `v3/place/text` 官方字段构造（id/name/type/address/location/cityname/adname），
  * 其中「空值字段返回 `[]`」是高德的实际行为（`"address":"[]"`），也是 [AmapClient.cleanAmapText]
@@ -178,19 +176,4 @@ class AmapClientPoiTest {
         assertFalse("负经纬度（本产品只在中国境内使用）", AmapClient.isLonLat("-116.3,39.9"))
     }
 
-    @Test
-    fun staticMapUrl_buildsExpectedUrl_andRejectsBadInput() {
-        val url = AmapClient.staticMapUrl("116.321669,39.985266", "fake_key_for_test")
-        assertTrue("应含 key：$url", url.contains("key=fake_key_for_test"))
-        assertTrue("应含 location：$url", url.contains("location=116.321669%2C39.985266"))
-        assertTrue("zoom 固定 16：$url", url.contains("zoom=16"))
-        assertTrue("size 为 400*300：$url", url.contains("size=400*300"))
-        assertTrue("markers 原样不编码：$url", url.contains("markers=mid,,A:116.321669,39.985266"))
-        assertTrue("必须是 staticmap 接口：$url", url.startsWith("https://restapi.amap.com/v3/staticmap?"))
-
-        // Key 为空 / 坐标非法 -> 空串（调用方据此跳过加载，不会拼出坏 URL）
-        assertEquals("", AmapClient.staticMapUrl("116.32,39.98", ""))
-        assertEquals("", AmapClient.staticMapUrl("[]", "k"))
-        assertEquals("", AmapClient.staticMapUrl("", "k"))
-    }
 }

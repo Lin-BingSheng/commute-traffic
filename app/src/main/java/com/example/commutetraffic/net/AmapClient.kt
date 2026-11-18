@@ -41,12 +41,6 @@ object AmapClient {
     private const val AROUND_PAGE_SIZE = 8
     /** 逆地理编码：选中 POI 后反查完整地址，仅用于确认显示。 */
     private const val REGEO_URL = "https://restapi.amap.com/v3/geocode/regeo"
-    /** 静态地图：返回图片字节（非 JSON）。 */
-    private const val STATIC_MAP_URL = "https://restapi.amap.com/v3/staticmap"
-    private const val STATIC_MAP_ZOOM = 16
-    private const val STATIC_MAP_W = 400
-    private const val STATIC_MAP_H = 300
-
     /**
      * 解析本次调用实际使用的 Key，优先级（硬性约定）：
      *   1. 用户在 App 内填写并持久化在 SharedPreferences 里的 Key（`Prefs.getAmapKey`）；
@@ -88,7 +82,7 @@ object AmapClient {
         geocode(address, city, resolveKey(ctx))
 
     // =====================================================================
-    // 地点搜索 / 逆地理 / 静态地图（地址录入链路）
+    // 地点搜索 / 逆地理（地址录入链路）
     // =====================================================================
 
     /**
@@ -136,7 +130,7 @@ object AmapClient {
      * （`pois[]` 里同样是 name / location / address / cityname / adname / type）。
      *
      * 参数统一用 `"lon,lat"` 一个字符串、而不是拆成 `(lat, lng)` 两个 Double：
-     * 项目里所有坐标都是 `"lon,lat"`（[isLonLat]、[staticMapUrl]、Route.originCoord 全是这个格式），
+     * 项目里所有坐标都是 `"lon,lat"`（[isLonLat]、Route.originCoord 全是这个格式），
      * 单独开一个 (纬度, 经度) 的重载，是最容易把顺序传反的地方（高德所有接口都是「经度在前」）。
      *
      * 失败（Key 空 / 坐标非法 / status != 1 / 异常）一律返回空列表 —— 选点页据此只显示中心点一行，
@@ -266,39 +260,6 @@ object AmapClient {
     /** "lon,lat" -> 完整地址；Key 由 [resolveKey] 解析。 */
     fun reverseGeocode(ctx: Context, location: String): String? =
         reverseGeocode(location, resolveKey(ctx))
-
-    /**
-     * 纯函数：静态地图 URL（**只拼串、不发请求**）。Key 为空或坐标非法返回空串。
-     *
-     * 实测该接口返回 `image/png`（约 30KB），**不是 JSON**，故不能复用 [get]；
-     * 由 [staticMap] 走字节流下载，UI 层用 `BitmapFactory.decodeByteArray` 显示
-     * （项目没有图片加载依赖，也不为此引入 Glide/Coil）。
-     *
-     * `markers` 段（`mid,,A:lon,lat`）故意不做 URL 编码：其中的 `,` `:` 本就在查询串合法，
-     * 实测原样拼装即可返回带 A 标记点的图。
-     */
-    fun staticMapUrl(location: String, key: String): String {
-        if (key.isBlank() || !isLonLat(location)) return ""
-        return "$STATIC_MAP_URL?key=$key&location=${enc(location)}" +
-            "&zoom=$STATIC_MAP_ZOOM&size=${STATIC_MAP_W}*${STATIC_MAP_H}" +
-            "&markers=mid,,A:$location"
-    }
-
-    /** 下载静态地图 PNG 字节；失败（HTTP 非 2xx / 异常 / Key 空）返回 null。 */
-    fun staticMap(location: String, key: String): ByteArray? {
-        val url = staticMapUrl(location, key)
-        if (url.isEmpty()) return null
-        return try {
-            bytes(url)
-        } catch (e: Exception) {
-            Log.e(TAG, "staticMap ex", e)
-            null
-        }
-    }
-
-    /** 下载静态地图 PNG 字节；Key 由 [resolveKey] 解析。 */
-    fun staticMap(ctx: Context, location: String): ByteArray? =
-        staticMap(location, resolveKey(ctx))
 
     /**
      * 单条路线评估（纯 Key 驱动，JVM 可测）。
@@ -508,25 +469,6 @@ object AmapClient {
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream.bufferedReader().use { it.readText() }
             return JSONObject(text)
-        } finally {
-            conn.disconnect()
-        }
-    }
-
-    /** 取二进制响应（静态地图用）。与 [get] 同一套超时 / 断连策略。 */
-    private fun bytes(urlStr: String): ByteArray? {
-        val conn = URL(urlStr).openConnection() as HttpURLConnection
-        conn.requestMethod = "GET"
-        conn.connectTimeout = 10000
-        conn.readTimeout = 10000
-        try {
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                // 只打状态码，绝不打 URL（URL 里含 Key）
-                Log.w(TAG, "bytes http code=" + code)
-                return null
-            }
-            return conn.inputStream.use { it.readBytes() }
         } finally {
             conn.disconnect()
         }

@@ -220,8 +220,8 @@ for (const f of ktFiles) {
       problems.push(`${rel}: AmapClient.geocode 首参应为 Context，实际 ${JSON.stringify(args.trim())}`);
     }
   }
-  // POI / 逆地理 / 静态地图：UI 层只能调「带 Context」的重载，禁止让 UI 直接持有 Key
-  for (const name of ['searchPoi', 'reverseGeocode', 'staticMap']) {
+  // POI / 逆地理：UI 层只能调「带 Context」的重载，禁止让 UI 直接持有 Key
+  for (const name of ['searchPoi', 'reverseGeocode']) {
     const re = new RegExp(`AmapClient\\.${name}\\(([^)]*)\\)`, 'g');
     for (const m of src.matchAll(re)) {
       if (!CONTEXT_FIRST.test(m[1])) {
