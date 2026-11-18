@@ -13,11 +13,31 @@ node node-ref/qa/run_all.js
 1. `node-ref/static_check.js` —— 当前实现的静态自检（资源引用、绑定名、相机路径、通知文案约束等）；
 2. `node-ref/qa/static_check_negative_test.js` —— 静态守卫的负向测试：在 `qa-artifacts/.negtest-work` 建最小仓库副本，逐例注入一种回归写法，断言守卫报错且文案命中，跑完还原并删除副本。
 
+## 本机模拟器验收（`emu_smoke.js`）
+
+`node-ref/qa/emu_smoke.js` 把模拟器验收里**机械、可重复、结果可比对**的动作脚本化。它只负责「操作 + 取证 + 确定性断言」，不做视觉判断；截图留给人工 / AI 看。
+
+```
+node node-ref/qa/emu_smoke.js doctor                  # 环境自检（adb/包/run-as/dump/tap/通知）
+node node-ref/qa/emu_smoke.js snap <tag>              # 抓一套快照：routes + prefs + UI dump + 截图 + 通知
+node node-ref/qa/emu_smoke.js baseline save <tag>     # 存数据基线（routes + prefs）
+node node-ref/qa/emu_smoke.js baseline load <tag>     # 恢复数据基线（force-stop 后写回）
+node node-ref/qa/emu_smoke.js diff <tagA> <tagB>      # 比对两次快照的路线与 prefs，列出变化项
+node node-ref/qa/emu_smoke.js notif <tag>             # 只抓本包通知文本
+node node-ref/qa/emu_smoke.js tap id|text <value>     # 按 resource-id 或文字点真实控件
+```
+
+- 设备默认 `127.0.0.1:7555`（MuMu），环境变量 `EMU_SERIAL` 可覆盖；adb 命令直接 spawn，不经 shell，规避 Git Bash 把 `/sdcard/` 改写成 Windows 路径。
+- **可脚本化**：安装/启动、数据读写与比对、UI dump 文案断言、通知文本解析、截图归档、点击流程。
+- **仍需人工 / AI**：布局是否顺眼、色带可读性、折行观感、地图标记遮挡、厂商 ROM 差异。脚本产出的截图和 dump 就是给这一步看的。
+- 典型流程：`baseline save before` → 手动/ tap 操作 → `snap after` → `diff before after` → 需要回滚时 `baseline load before`。
+
 ## 产物落点
 
 所有 QA 产物只写仓库内 `qa-artifacts/`，不写仓库外：
 
-- `qa-artifacts/reports/` —— 每次运行生成的报告（`run-all-*.txt`、`negative-test-*.txt`）；
+- `qa-artifacts/reports/` —— 每次运行生成的报告（`run-all-*.txt`、`negative-test-*.txt`、`doctor-*.txt`、`snap-*.txt`、`diff-*.txt`）；
+- `qa-artifacts/emu-smoke/` —— 模拟器验收产物：`snapshots/<tag>/`（数据 + UI dump + 通知）、`shots/<tag>.png`（截图）、`baselines/<tag>/`（数据基线）、`reports/`；
 - `qa-artifacts/unit-*` —— 各迭代的单元测试报告快照；
 - `qa-artifacts/device-work/` —— 模拟器 / 真机验证时的临时数据与探针脚本；
 - `qa-artifacts/ui-shots/` —— 各迭代的 UI 截图、UI dump（`ui*.xml`）、logcat 与设备数据快照，按 `route` / `copy` / `fav` / `undo` / `device*` 分组；
