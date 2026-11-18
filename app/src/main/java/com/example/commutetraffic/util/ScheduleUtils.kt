@@ -56,8 +56,7 @@ object ScheduleUtils {
             // FLAG_UPDATE_CURRENT 会把这个 extra 一起刷新，不会留着上一次的旧值。
             putExtra(EXTRA_SCHEDULED_AT, triggerAt)
         }
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-            (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         return PendingIntent.getBroadcast(ctx, reqCode, intent, flags)
     }
 

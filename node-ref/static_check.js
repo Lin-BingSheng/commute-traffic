@@ -1791,32 +1791,6 @@ function rhsExpression(src, at) {
       if (!/getLongExtra\s*\(\s*ScheduleUtils\.EXTRA_SCHEDULED_AT\s*,/.test(recvBody)) {
         problems.push('AlarmReceiver.kt: onReceive 没有 getLongExtra(ScheduleUtils.EXTRA_SCHEDULED_AT, …)（读不到应响时刻，响完只能从"现在"重算 → 提前触发会一天响两次）');
       }
-      // 第二个时刻：闹钟真正被叫醒的时刻。少了它，「实际晚了 10 分钟」到底晚在唤醒
-      // 还是晚在通知，线上就永远没有证据（两者修法完全不同）。
-      if (!/System\.currentTimeMillis\s*\(\s*\)/.test(recvBody)) {
-        problems.push('AlarmReceiver.kt: onReceive 没有取 System.currentTimeMillis() 当「被叫醒的时刻」（少了这一项，就分不清 10 分钟是系统推后了唤醒、还是通知被系统冻住，只能靠用户描述猜）');
-      }
-      // 两个时刻都必须真的传进 handleAlarm —— 按实参位置看，别用正则搜名字：
-      // 搜名字的话「取到了但只传了一个」照样全绿。
-      const haRe = /handleAlarm\s*\(/g;
-      const haMatch = haRe.exec(recvBody);
-      const haArgs = haMatch
-        ? splitTopLevelArgs(callArgText(recvBody, haMatch.index + haMatch[0].length - 1) || '')
-        : [];
-      if (haArgs.length !== 5) {
-        problems.push(`AlarmReceiver.kt: onReceive 里的 handleAlarm(...) 传了 ${haArgs.length} 个实参，应为 5 个（context, direction, intendedAt, wokeAt, pending）（少一个，某个时刻就传不进后续处理）`);
-      } else {
-        if (haArgs[2] !== 'intendedAt') {
-          problems.push(`AlarmReceiver.kt: onReceive 传给 handleAlarm 的第 3 个实参是 ${haArgs[2]}，应为 intendedAt（设定时刻）（传错位置会让「应响时刻」和「被叫醒时刻」整体错位）`);
-        }
-        if (haArgs[3] !== 'wokeAt') {
-          problems.push(`AlarmReceiver.kt: onReceive 传给 handleAlarm 的第 4 个实参是 ${haArgs[3]}，应为 wokeAt（真正的叫醒时刻）（拿 intendedAt 顶替它，主页那行就永远显示「闹钟刚好准时」，把「系统推后唤醒」这种情形彻底藏起来）`);
-        }
-      }
-    }
-
-    if (!/private\s+fun\s+handleAlarm\s*\([\s\S]{0,280}?intendedAt\s*:\s*Long\s*,\s*wokeAt\s*:\s*Long/.test(asrc)) {
-      problems.push('AlarmReceiver.kt: handleAlarm 的形参必须是 (context, direction, intendedAt: Long, wokeAt: Long, pending)（两个时刻缺一个，或者顺序反了，后面记下来的三个时刻就全是错的）');
     }
 
     // ★ 本轮最容易犯、后果最严重的一条：finally 里续排必须用 intendedAt，不许用 wokeAt。

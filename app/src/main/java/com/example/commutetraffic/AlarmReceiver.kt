@@ -24,13 +24,9 @@ class AlarmReceiver : BroadcastReceiver() {
         val direction = intent.getIntExtra("direction", DIR_WORK)
         // 这次本该响的时刻，排闹钟时随 PendingIntent 带过来的（见 ScheduleUtils.EXTRA_SCHEDULED_AT）。
         // 老版本排下的闹钟没有这个 extra，读到 0L，后面会自动退回「从现在就往后算」。
-        // 不能拿下面那个 wokeAt 顶替它：某些 ROM 会提前触发，拿"被叫醒的时刻"当基准
+        // 不能拿"被叫醒的时刻"顶替它：某些 ROM 会提前触发，拿它当基准
         // 就会把下一次排成"20 秒后再响一次"。
         val intendedAt = intent.getLongExtra(ScheduleUtils.EXTRA_SCHEDULED_AT, 0L)
-        // 闹钟**真正**被叫醒的时刻。诊断落盘已按产品决策整体删除，这里保留为 handleAlarm
-        // 的入参（未使用参数，仅此而已）；闹钟续排只认 intendedAt，绝不能拿 wokeAt 去排下一次。
-        val wokeAt = System.currentTimeMillis()
-
         // 必须 goAsync()：本次广播要发网络请求、耗时数秒。
         // 若直接 return，系统认为广播已处理完，App 在后台又没有活跃组件，会立刻进入
         // cached 状态被 frozen（Android 12+ 的 cached app freezer）。此时子线程的网络
@@ -42,7 +38,7 @@ class AlarmReceiver : BroadcastReceiver() {
         // 具体处理放在 handleAlarm 里：那边要用「提前 return」退出 0 条路线这条分支，
         // 放在普通函数里最稳 —— 这里的 runnable 是 SAM 转换的 lambda，往里写带标签的
         // return 能不能编译过，本机没 Gradle 验不了，不值得拿线上闹钟赌。
-        Thread { handleAlarm(context, direction, intendedAt, wokeAt, pending) }.start()
+        Thread { handleAlarm(context, direction, intendedAt, pending) }.start()
     }
 
     /**
@@ -60,7 +56,6 @@ class AlarmReceiver : BroadcastReceiver() {
         context: Context,
         direction: Int,
         intendedAt: Long,
-        wokeAt: Long,
         pending: BroadcastReceiver.PendingResult
     ) {
         try {

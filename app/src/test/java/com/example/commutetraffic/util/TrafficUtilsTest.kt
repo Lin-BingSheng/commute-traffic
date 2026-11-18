@@ -14,7 +14,7 @@ import org.junit.Test
 /**
  * TrafficUtils 纯函数单元测试（JVM，无需真机）。
  * 只测不触达 android 资源的方法（normalizeStatus/emoji/label/pickRecommended/formatMeters/
- * shortName/worstCongestedRoad/statusLine/buildNotificationContent），以及纯函数 sortByDuration / bandCells / bandEmoji。
+ * worstCongestedRoad/statusLine/buildNotificationContent），以及纯函数 sortByDuration / bandCells / bandEmoji。
  * bandColorRes 返回 R.color.*，本机无资源环境，不在单测里断言具体颜色。
  * `widget/BandView` 的 onDraw 是纯 UI 绘制，需要 Robolectric/真机才能验证，不在 JVM 单测范围内。
  */
@@ -98,16 +98,6 @@ class TrafficUtilsTest {
         assertEquals("3.2公里", TrafficUtils.formatMeters(3200))
         assertEquals("22公里", TrafficUtils.formatMeters(22000))
         assertEquals("800米", TrafficUtils.formatMeters(800))
-    }
-
-    @Test
-    fun shortName_boundaries() {
-        val s11 = "一二三四五六七八九十壹"      // 11 字
-        val s12 = "一二三四五六七八九十壹贰"    // 12 字
-        val s13 = "一二三四五六七八九十壹贰叁"  // 13 字
-        assertEquals("11 字不应截断", s11, TrafficUtils.shortName(s11))
-        assertEquals("12 字不应截断", s12, TrafficUtils.shortName(s12))
-        assertEquals("13 字应截为前 11 字 + …", s13.take(11) + "…", TrafficUtils.shortName(s13))
     }
 
     // ------------------------------------------------------------------

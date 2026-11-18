@@ -119,8 +119,6 @@ object RemindModeUi {
                 h.tvExpired.text = activity.getString(R.string.remind_expired_hint, missingYear)
                 h.tvExpired.visibility = View.VISIBLE
                 h.btnUpdate.visibility = View.VISIBLE
-                // 记一笔「已经提示过用户放假表过期」，供其它入口判断是否还要重复提示。
-                Prefs.setHolidayExpiredShown(activity, true)
             } else {
                 h.tvExpired.visibility = View.GONE
                 h.btnUpdate.visibility = View.GONE

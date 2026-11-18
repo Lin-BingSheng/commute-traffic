@@ -33,17 +33,6 @@ object TrafficUtils {
     const val NOTIF_BAND_CELLS_COLLAPSED = 4
 
     /**
-     * **已停用**：详情页改用 `widget/BandView` 直接按原始 tmc 分段绘制（一条路 100~200 段，
-     * 每段宽度 = 控件宽度 × 该段距离 / 总距离），不再把路压成固定 20 格。
-     *
-     * 常量保留**只为 node 镜像**（`node-ref/index.js: DETAIL_BAND_CELLS`、`test.js` 的 20 格用例、
-     * `verify_iter2.js` 的三边常量核对）继续成立；**不要再拿它做 UI**。
-     * 通知栏不读它 —— 通知栏用 [NOTIF_BAND_CELLS]（14 格）。
-     */
-    @Deprecated("详情页已改用 BandView 按原始 tmc 分段绘制；常量仅保留给 node 镜像与回归用例")
-    const val DETAIL_BAND_CELLS = 20
-
-    /**
      * 通知展开态最多显示几条路线。
      * 每条路线最多 2 行（说明行 + 色带行），3 条 = 6 行（+ title 1 行 = 7 行，落在展开态预算内；
      * 旧的三行格式是 10 行，第三条的色带必被系统截掉）。
@@ -270,18 +259,6 @@ object TrafficUtils {
         val frac = km10 % 10
         return if (frac == 0) "${whole}公里" else "$whole.${frac}公里"
     }
-
-    /**
-     * 路线名截断：超过 12 字 -> 取前 11 字 + "…"，否则原样返回。
-     * 仅做纯字符数截断，**严禁**任何「去方向词 / 缩写」式的启发式改写
-     * （用户可能把路线命名成「京通快速」「避开国贸的走法」，擅自裁剪会吃掉认路的关键词）。
-     *
-     * **通知标题已不再调用本函数**（2026-10 起路线名放在 title 最前面，全名展示，被系统截断的也是它
-     * 后半的「N分」，不影响识别是哪条路线）。保留为公共纯函数：契约与 node-ref 仍以它为准。
-     * 纯函数，与 node-ref/index.js: shortName 逐字对应。
-     */
-    fun shortName(name: String): String =
-        if (name.length > 12) name.take(11) + "…" else name
 
     /**
      * 最堵的那一段路：按 [CongestedRoad.meters] 取最大；列表为空返回 null（即「无拥堵」）。

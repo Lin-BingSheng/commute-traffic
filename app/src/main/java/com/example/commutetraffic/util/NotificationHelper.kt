@@ -5,7 +5,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.example.commutetraffic.R
@@ -37,25 +36,21 @@ object NotificationHelper {
     fun canPostNotifications(ctx: Context): Boolean {
         val mgr = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (!mgr.areNotificationsEnabled()) return false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val ch = mgr.getNotificationChannel(CHANNEL_ID)
-            if (ch != null && ch.importance == NotificationManager.IMPORTANCE_NONE) return false
-        }
+        val ch = mgr.getNotificationChannel(CHANNEL_ID)
+        if (ch != null && ch.importance == NotificationManager.IMPORTANCE_NONE) return false
         return true
     }
 
     fun ensureChannel(ctx: Context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val mgr = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (mgr.getNotificationChannel(CHANNEL_ID) == null) {
-                val ch = NotificationChannel(
-                    CHANNEL_ID,
-                    ctx.getString(R.string.notif_channel_name),
-                    NotificationManager.IMPORTANCE_HIGH
-                )
-                ch.description = ctx.getString(R.string.notif_channel_desc)
-                mgr.createNotificationChannel(ch)
-            }
+        val mgr = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (mgr.getNotificationChannel(CHANNEL_ID) == null) {
+            val ch = NotificationChannel(
+                CHANNEL_ID,
+                ctx.getString(R.string.notif_channel_name),
+                NotificationManager.IMPORTANCE_HIGH
+            )
+            ch.description = ctx.getString(R.string.notif_channel_desc)
+            mgr.createNotificationChannel(ch)
         }
     }
 
@@ -88,8 +83,7 @@ object NotificationHelper {
         }
         val pi = PendingIntent.getActivity(
             ctx, direction, intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or
-                (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val builder = NotificationCompat.Builder(ctx, CHANNEL_ID)
