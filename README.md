@@ -51,7 +51,7 @@ BuildConfig.AMAP_WEB_KEY（编译期兜底：local.properties / CI Secret 注入
 
 ### 本机 QA
 
-本机无 Android SDK、不跑 Gradle，统一运行 `node node-ref/qa/run_all.js`（退出码 0 = 通过）：先做当前实现的静态自检，再跑 28 个负向注入用例验证守卫确实能拦住回归写法，报告写入仓库内 `qa-artifacts/reports/`。JVM 单测与编译由 GitHub Actions CI 执行 `gradle testDebugUnitTest` + `assembleDebug`。详见 `node-ref/qa/README.md`。
+本机无 Android SDK、不跑 Gradle，统一运行 `node node-ref/qa/run_all.js`（退出码 0 = 通过）：先做当前实现的静态自检，再跑 28 个负向注入用例验证守卫确实能拦住回归写法，报告写入仓库内 `qa-artifacts/reports/`。同一条 QA 命令也在 GitHub Actions CI 执行，CI 另外跑 `gradle testDebugUnitTest` + `assembleDebug`，并把报告作为 `qa-reports` artifact 上传。详见 `node-ref/qa/README.md`。
 
 ---
 

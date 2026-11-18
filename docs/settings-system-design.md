@@ -10,7 +10,7 @@
 | 项 | 结论 |
 |---|---|
 | 仓库 / 包名 | `com.example.commutetraffic`（Kotlin + XML） |
-| 构建约束 | 本机无 Gradle/Android SDK；编译与单测由 GitHub Actions CI 跑 Gradle 任务，`node-ref/static_check.js` 是本地守卫、不进 CI |
+| 构建约束 | 本机无 Gradle/Android SDK；编译与单测由 GitHub Actions CI 跑 Gradle 任务，`node-ref/qa/run_all.js`（静态自检 + 守卫负测）本机与 CI 都执行 |
 | minSdk / targetSdk / compileSdk | 26 / 34 / 34（`app/build.gradle.kts`） |
 | 提醒日三模式 | `model/HolidayTable.kt`（`enum RemindMode{EVERY_DAY,CUSTOM_WEEKDAYS,STATUTORY_WORKDAY}`）、`util/RemindPolicy.kt`（`shouldRemind` 纯函数）、`util/Prefs.kt`（键 `REMIND_MODE`/`WEEKDAYS_MASK` 等）、`res/layout/dialog_remind_mode.xml`，编辑逻辑单点于 `util/RemindModeUi.kt`，页面入口为 `ReminderDayActivity` |
 | 当前设置形态 | 独立 `SettingsActivity` 四分组（提醒设置 / 高德 Key / 通知与权限 / 关于）；时间 / Key 弹窗在 `util/SettingsDialogs.kt`，权限跳转在 `util/SystemSettings.kt`；入口为 `activity_main.xml` 的 `btnSettings` |
@@ -145,7 +145,7 @@
 - **不受影响**：MainActivity 仍保留 `lookWork.visibility`/`lookHome.visibility`（第 1066–1071）；`btnSettings` 仍被引用；viewBinding 映射不变。
 - 其它守卫（`ScheduleUtils.scheduleSlot` 形参位置注释、RouteEdit / RoutePlan 结构守卫）保持现状。
 
-**CI**：本机无 SDK，编译与单测由 GitHub Actions 跑 Gradle 任务；`node node-ref/qa/run_all.js`（退出码 0）是本地 QA 入口（静态自检 + 守卫负测），不进 CI。
+**CI**：本机无 SDK，编译与单测由 GitHub Actions 跑 Gradle 任务；`node node-ref/qa/run_all.js`（退出码 0）是静态自检 + 守卫负测入口，本机与 CI 都执行。CI 额外把 `qa-artifacts/reports/` 作为 `qa-reports` artifact 上传。
 
 ---
 
