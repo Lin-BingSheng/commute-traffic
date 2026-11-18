@@ -205,6 +205,20 @@
     <string name="map_key_cleared">已清空地图 Key，地图选点将不可用</string>
     <string name="map_key_unchanged">未填写新 Key，配置未改动</string>
 
+    <!-- ============ 申请 Key 引导（设置页入口 + 弹窗） ============ -->
+    <string name="settings_key_guide">如何申请 Key（新手引导）</string>
+    <string name="key_guide_title">三步拿到 Key</string>
+    <!-- %1$s 是本应用的包名，运行时填入；两把 Key 服务平台不同，必须说清 -->
+    <string name="key_guide_steps">第 1 步：注册并实名\n在 lbs.amap.com 注册开发者账号，完成个人实名认证。\n\n第 2 步：创建应用\n进入「控制台 → 应用管理 → 我的应用 → 创建新应用」，应用名随意填。\n\n第 3 步：添加两把 Key\n在刚建的应用下点「添加 Key」，做两次：\n① 服务平台选「Web服务」——用于搜索地点、算路线（本 App 的路径规划）。\n② 服务平台选「Android平台」——用于显示地图；Package name 填本 App 的包名（%1$s），SHA1 填你签名证书的 SHA1。\n\n两把 Key 分别复制回本 App「设置 → 高德 Key / 地图 Key」粘贴保存即可，不用改代码、不用重装。\n\n个人认证免费额度足够日常通勤。不知道 SHA1 怎么取，在 Android Studio 终端运行：\nkeytool -v -list -keystore 你的keystore文件路径</string>
+    <string name="key_guide_copy_pkg">复制包名</string>
+    <string name="key_guide_copied">包名已复制</string>
+    <string name="key_guide_copy_sha1">复制签名 SHA1</string>
+    <string name="key_guide_sha1_copied">签名 SHA1 已复制</string>
+    <string name="key_guide_sha1_unavailable">读取签名失败</string>
+    <!-- %1$s 包名，%2$s 当前 APK 签名证书的 SHA1；发给别人申请高德「Android平台」Key 时用 -->
+    <string name="key_guide_sign_info">发给别人时，把这两项一起给他：\n包名：%1$s\n签名 SHA1：%2$s</string>
+    <string name="key_guide_done">知道了</string>
+
     <!-- 首次启动的地图隐私同意（拒绝不影响其他功能） -->
     <string name="privacy_title">地图与定位的隐私说明</string>
     <string name="privacy_message">地图选点功能使用高德地图 / 定位服务，需要你同意高德的隐私政策后，才能显示地图、获取当前位置。\n\n不同意也不影响其他功能：地点搜索、路线规划、到点提醒都照常可用，只是不能使用地图选点（仍可从搜索结果里选地点）。</string>

@@ -105,6 +105,11 @@ class SettingsActivity : AppCompatActivity() {
         }
         mapKeySummary = mapKey.findViewById(R.id.tvItemSummary)
 
+        // 申请 Key 引导：只讲步骤与复制包名/SHA1，不代申请
+        addItem(container, R.string.settings_key_guide, showArrow = true) {
+            SettingsDialogs.showKeyGuideDialog(this)
+        }
+
         hideLastDivider(container)
     }
 

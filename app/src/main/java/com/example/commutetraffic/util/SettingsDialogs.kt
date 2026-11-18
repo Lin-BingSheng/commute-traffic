@@ -1,5 +1,10 @@
 package com.example.commutetraffic.util
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.view.View
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.TimePicker
@@ -8,6 +13,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.example.commutetraffic.R
 import com.example.commutetraffic.net.AmapClient
+import java.security.MessageDigest
 
 /**
  * 设置相关的弹窗与选择器，从 MainActivity 迁出，供主页 Key 状态条与设置页共用。
@@ -117,6 +123,54 @@ object SettingsDialogs {
             }
             .setNegativeButton(R.string.btn_cancel, null)
             .show()
+    }
+
+    /**
+     * 「如何申请 Key」引导弹窗：三步拿 Key、一键复制包名和当前 APK 的签名 SHA1。
+     * 只讲步骤，不代申请——高德 Key 必须在用户自己的账号下实名申请并填写。
+     */
+    fun showKeyGuideDialog(activity: AppCompatActivity) {
+        val view = activity.layoutInflater.inflate(R.layout.dialog_key_guide, null)
+        val tvSteps = view.findViewById<TextView>(R.id.tvKeyGuideSteps)
+        tvSteps.text = activity.getString(R.string.key_guide_steps, activity.packageName)
+
+        val sha1 = signatureSha1(activity)
+        view.findViewById<TextView>(R.id.tvSignInfo).text =
+            activity.getString(R.string.key_guide_sign_info, activity.packageName, sha1)
+
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle(R.string.key_guide_title)
+            .setView(view)
+            .setPositiveButton(R.string.key_guide_done, null)
+            .create()
+
+        val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        view.findViewById<View>(R.id.btnCopyPackage).setOnClickListener {
+            cm.setPrimaryClip(ClipData.newPlainText("package", activity.packageName))
+            Toast.makeText(activity, R.string.key_guide_copied, Toast.LENGTH_SHORT).show()
+        }
+        view.findViewById<View>(R.id.btnCopySha1).setOnClickListener {
+            cm.setPrimaryClip(ClipData.newPlainText("sha1", sha1))
+            Toast.makeText(activity, R.string.key_guide_sha1_copied, Toast.LENGTH_SHORT).show()
+        }
+
+        dialog.show()
+    }
+
+    /**
+     * 读取当前 APK 签名证书的 SHA1，格式与 keytool 输出一致（冒号分隔大写十六进制）。
+     * 读的是这个 APK 自己的签名，调试版/发布版各自显示各自的值，不用手抄。
+     */
+    @Suppress("DEPRECATION")
+    private fun signatureSha1(activity: AppCompatActivity): String = try {
+        val sig = activity.packageManager
+            .getPackageInfo(activity.packageName, PackageManager.GET_SIGNATURES)
+            .signatures?.firstOrNull()
+        if (sig == null) activity.getString(R.string.key_guide_sha1_unavailable)
+        else MessageDigest.getInstance("SHA-1").digest(sig.toByteArray())
+            .joinToString(":") { "%02X".format(it.toInt() and 0xFF) }
+    } catch (e: Exception) {
+        activity.getString(R.string.key_guide_sha1_unavailable)
     }
 
     /** 时间选择器；[cb] 在用户确认后回调选中的小时/分钟。 */
