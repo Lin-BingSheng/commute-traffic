@@ -1,8 +1,8 @@
 # 到点通知 · 文案与信息层级规格
 
-> 状态：**已定稿，实现中** —— 这条文案链的**唯一真相源**，逐字以本文为准（`docs/notification-redesign.md` 只讲设计理由，冲突时以本文为准）。
+> 状态：**已定稿** —— 这条文案链的**唯一真相源**，逐字以本文为准（`docs/notification-redesign.md` 只讲设计理由，冲突时以本文为准）。
 > 生效范围：`TrafficUtils.buildNotificationContent(...)` 的返回字符串 + `NotificationHelper` 的槽位挂载。
-> 本文定义/覆盖的函数：`buildNotificationContent`、`statusShort`、`slowMeters`、`notifSingleLine`、`notifRowLine`；这四处的里程都由同一个 `m` 决定（见 §3.0）。`bandCells`、`bandEmoji`、`bandLine`、`formatMeters`、`worstCongestedRoad`、`label` 保持不变；**`statusLine()` 一个字都不改**，只供详情页 `RouteDetailActivity` 使用。
+> 本文定义/覆盖的函数：`buildNotificationContent`、`statusShort`、`slowMeters`、`notifSingleLine`、`notifRowLine`；`statusShort`（含 `notifSingleLine`）与 `notifRowLine` 的里程由同一个 `m` 决定（见 §3.0）。`bandCells`、`bandEmoji`、`bandLine`、`formatMeters`、`worstCongestedRoad`、`label` 保持不变；**`statusLine()` 一个字都不改**，只供详情页 `RouteDetailActivity` 使用。
 > 对应真机反馈：锁屏没有色带 / 全程公里数没用 / 通知栏重复路线名与耗时 / 两处都没有「上班还是下班」/ 锁屏只能看到整体路况，看不出是哪一段路堵。
 
 ---
@@ -376,7 +376,7 @@ bigText      拥堵 · 5.1公里⏎
 
 1. **只有 title 在折叠态和展开态都会显示。** 放 `contentText` 只有锁屏能看到，下拉展开后 `contentText` 被 `bigText` 顶掉，方向又没了。
 2. **放在最前面，省略时永远轮不到它。** 系统从尾部省略；方向是不变的 2 个字，放最前面等于钉死在第一格。
-3. **方向是唯一不能丢的字段。** 把系统字号调大时，锁屏标题会被系统截成 `⚠️ 上班 环岛干道… · 16分钟` —— 路线名的尾巴和耗时没了，**「上班」一个字没动**。这只是大字号下看到的现象，不是「多少字一定放得下」的规则；通知链不做截断，交给系统从尾部省略；名称长度由录入侧的 8 字上限保证（@integer/route_name_max）。
+3. **方向是唯一不能丢的字段。** 把系统字号调大时，锁屏标题会被系统截成 `上班 环岛干道…` —— 路线名的尾巴和耗时没了，**「上班」一个字没动**。这只是大字号下看到的现象，不是「多少字一定放得下」的规则；通知链不做截断，交给系统从尾部省略；名称长度由录入侧的 8 字上限保证（@integer/route_name_max）。耗时格式是 `X分`，不是「分钟」；`⚠️` 仅降级时加；系统时间标签由 ROM 叠加，不在文案内。
    > 系统时间标签的长度由 ROM 决定、会变（`2分钟` / `2分钟前` / `昨天`），标题和它同一行；标签变长时先被挤掉的是名字尾部和耗时，方向在最前面不受影响。
    > 去掉 title 状态 emoji 的收益也在这里：那是第三个重复的颜色信号，而且方向前面多一个图形，「第一个字段」就不干净了。
 
@@ -439,10 +439,10 @@ bigText      拥堵 · 5.1公里⏎
 
 - `NOTIF_BAND_CELLS_COLLAPSED = 4`、`NOTIF_BAND_CELLS = 14`；四级配色见 §4。格数由产品定，与设备宽度无关。
 - **`statusShort(rt)` 按 §3.0 的 `m` 定义重写**：`label(worstStatus) + (m > 0 ? " · " + {路名} + formatMeters(m) : "")`。它是锁屏前半句与展开态单路线行的**唯一**来源。
-- **新增 `slowMeters(segments)`**（§3.0）：纯函数，只把 `status == "缓行"` 的段里程加起来；不改数据模型、不改解析层。
-- **新增 `m` 的取法**（§3.0）：`congestedMeters > 0 ? congestedMeters : (worstStatus == 缓行 ? slowMeters(segments) : 0)`。`statusShort` 与 `notifRowLine` 共用。
-- **`notifSingleLine(rt)` 改为**：`worstStatus` 为顺畅 → `全程没有堵点`；否则 → `statusShort(rt)`。**不再调用 `statusLine()`**。
-- **`notifRowLine(rt)` 改为**（§3.0）：`"{名} {n}分 " + label(worstStatus) + (m > 0 ? " " + formatMeters(m) : "")`。不再带「堵」字、不再带路名。
+- **`slowMeters(segments)`**（§3.0）：纯函数，只把 `status == "缓行"` 的段里程加起来；不改数据模型、不改解析层。
+- **`m` 的取法**（§3.0）：`congestedMeters > 0 ? congestedMeters : (worstStatus == 缓行 ? slowMeters(segments) : 0)`。`statusShort` 与 `notifRowLine` 共用。
+- **`notifSingleLine(rt)`**：`worstStatus` 为顺畅 → `全程没有堵点`；否则 → `statusShort(rt)`。不调用 `statusLine()`。
+- **`notifRowLine(rt)`**（§3.0）：`"{名} {n}分 " + label(worstStatus) + (m > 0 ? " " + formatMeters(m) : "")`。不带「堵」字、不带路名。
 - **`statusLine()` 不改**，只供详情页；通知链不再有调用者。
 - `bandLine(rt, cells)` 不变：折叠态传 4、展开态传 14。
 - **title 不拼 `emoji(...)`**：`"${方向} ${名} ${n}分"`。失败分支的 `⚪` 是字面量，不是 `emoji()` 调用。
