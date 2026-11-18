@@ -19,6 +19,8 @@ app/src/main/res/values/secrets.xml
 /ci-artifacts/
 # 从 CI 产物里拷出来暂存的 APK（同一个用途，别只堵一半的门）
 /ci-apk/
+# 早期 CI 验证目录（已过时：verify.sh 依赖已删的 DebugNotifyActivity），不再入库
+/ci-verify/
 
 # QA 产物：各迭代测试报告快照、设备验证数据、运行报告，体积大且是一次性留档，不入库
 # 可运行的 QA 脚本放在 node-ref/qa/（会被提交），产物一律落在 qa-artifacts/
