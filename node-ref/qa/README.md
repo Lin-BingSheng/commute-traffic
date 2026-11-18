@@ -20,6 +20,7 @@ node node-ref/qa/run_all.js
 - `qa-artifacts/reports/` —— 每次运行生成的报告（`run-all-*.txt`、`negative-test-*.txt`）；
 - `qa-artifacts/unit-*` —— 各迭代的单元测试报告快照；
 - `qa-artifacts/device-work/` —— 模拟器 / 真机验证时的临时数据与探针脚本；
+- `qa-artifacts/ui-shots/` —— 各迭代的 UI 截图、UI dump（`ui*.xml`）、logcat 与设备数据快照，按 `route` / `copy` / `fav` / `undo` / `device*` 分组；
 - `qa-artifacts/real-device-backup-20261117/` —— 真机安装前后的 preferences / routes 备份；
 - `qa-artifacts/ci-final/` —— CI 下载的 APK 与测试报告；
 - `qa-artifacts/qa4-tmp-a-group/`、`qa-artifacts/qa-eng-source-scripts/` —— 早期 QA 脚本原件，仅作留档，不参与运行。
