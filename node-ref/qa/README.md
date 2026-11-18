@@ -25,7 +25,23 @@ node node-ref/qa/emu_smoke.js baseline load <tag>     # 恢复数据基线（for
 node node-ref/qa/emu_smoke.js diff <tagA> <tagB>      # 比对两次快照的路线与 prefs，列出变化项
 node node-ref/qa/emu_smoke.js notif <tag>             # 只抓本包通知文本
 node node-ref/qa/emu_smoke.js tap id|text <value>     # 按 resource-id 或文字点真实控件
+node node-ref/qa/emu_smoke.js assert text|absent|contains <value>  # 确定性文案断言
+node node-ref/qa/emu_smoke.js count <resource-id>    # 统计某控件数量（如 btnDelete）
+node node-ref/qa/emu_smoke.js data <tag>             # 只抓数据，快（限时窗口内取证用）
+node node-ref/qa/emu_smoke.js input <text>           # 往焦点输入 ASCII 文字
 ```
+
+### 端到端流程（`flow_routes.js`）
+
+把原子命令串成一条完整验收，一条命令跑完「复制 → 保存 → 删除 → 撤销 → 数据比对」：
+
+```
+node node-ref/qa/flow_routes.js
+```
+
+- 每步都是确定性断言（页面标题、按钮文案、路线数、数据 diff），不做视觉判断；截图和 UI dump 逐步落地供人工 / AI 回看。
+- 开始前存基线、`finally` 恢复基线，不污染用户数据。
+- **实测经验**：Snackbar 撤销只有 6 秒。删除后先做「断言 + 点撤销」快动作，完整截图（`snap`）放到撤销之后；删除态只用轻量 `data` 取证，否则截图耗时会把撤销窗口耗掉。
 
 - 设备默认 `127.0.0.1:7555`（MuMu），环境变量 `EMU_SERIAL` 可覆盖；adb 命令直接 spawn，不经 shell，规避 Git Bash 把 `/sdcard/` 改写成 Windows 路径。
 - **可脚本化**：安装/启动、数据读写与比对、UI dump 文案断言、通知文本解析、截图归档、点击流程。

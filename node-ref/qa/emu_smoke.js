@@ -240,6 +240,22 @@ function diff(a, b) {
   console.log(`\n报告：${path.relative(REPO, f)}`);
 }
 
+// ---------------- data：只快速抓数据（不截图/dump，用于限时窗口内取证） ----------------
+function dataSnap(tag) {
+  need(/^[\w-]+$/.test(tag), 'tag 只能包含字母数字下划线连字符');
+  connect();
+  const dir = path.join(SNAP, tag);
+  fs.mkdirSync(dir, { recursive: true });
+  const d = readData();
+  fs.writeFileSync(path.join(dir, 'commute_prefs.xml'), d.prefs, 'utf8');
+  fs.writeFileSync(path.join(dir, 'routes.xml'), d.routes, 'utf8');
+  fs.writeFileSync(path.join(dir, 'routes-summary.json'),
+    JSON.stringify(routeSummary(d.routes), null, 2), 'utf8');
+  const n = routeSummary(d.routes).count;
+  console.log(`数据快照 ${tag}：路线数=${n}`);
+  process.exit(0);
+}
+
 // ---------------- notif：只抓通知 ----------------
 function notif(tag) {
   need(/^[\w-]+$/.test(tag), 'tag 只能包含字母数字下划线连字符');
@@ -252,15 +268,13 @@ function notif(tag) {
   console.log(`本包通知记录 ${mine.length} 条：\n${mine.join('\n') || '(无)'}\n已存：${path.relative(REPO, f)}`);
 }
 
-// ---------------- tap：按 id 或文字点击 ----------------
-function tap(kind, value) {
-  connect();
+// ---------------- UI dump：解析成节点数组，tap/assert/count 共用 ----------------
+function uiDump() {
   const d = path.join(ART, '_tap-window.xml');
   shell('uiautomator dump /sdcard/_emu_smoke_tap.xml');
   adb(['pull', '/sdcard/_emu_smoke_tap.xml', d]);
   adb(['shell', 'rm -f /sdcard/_emu_smoke_tap.xml']);
   const xml = fs.readFileSync(d, 'utf8');
-  // 解析 node 的 resource-id / text / bounds
   const nodes = [];
   const re = /<node[^>]*\/>/g; let m;
   while ((m = re.exec(xml)) !== null) {
@@ -270,14 +284,55 @@ function tap(kind, value) {
     if (b) nodes.push({ id: attr('resource-id'), text: attr('text'), desc: attr('content-desc'),
       x: (Number(b[1]) + Number(b[3])) / 2, y: (Number(b[2]) + Number(b[4])) / 2 });
   }
-  let hit;
-  if (kind === 'id') hit = nodes.find(n => n.id === value || n.id.endsWith('/' + value));
-  else if (kind === 'text') hit = nodes.find(n => n.text === value || n.desc === value);
-  else { console.error('用法：tap id|text <value>'); process.exit(2); }
-  need(!!hit, `未找到可点击节点：${kind}=${value}（已扫描 ${nodes.length} 个节点）`);
+  return { xml, nodes };
+}
+
+// ---------------- tap：按 id 或文字点击 ----------------
+function tap(kind, value, nth = 0) {
+  connect();
+  const { nodes } = uiDump();
+  let hits;
+  if (kind === 'id') hits = nodes.filter(n => n.id === value || n.id.endsWith('/' + value));
+  else if (kind === 'text') hits = nodes.filter(n => n.text === value || n.desc === value);
+  else { console.error('用法：tap id|text <value> [第n个]'); process.exit(2); }
+  const hit = hits[nth];
+  need(!!hit, `未找到第 ${nth + 1} 个可点击节点：${kind}=${value}（匹配 ${hits.length} 个）`);
   const r = shell(`input tap ${Math.round(hit.x)} ${Math.round(hit.y)}`);
   need(r.ok, `input tap 失败：${r.out}`);
-  console.log(`✅ 点击 ${kind}=${value} @ (${Math.round(hit.x)},${Math.round(hit.y)})`);
+  console.log(`✅ 点击 ${kind}=${value}[${nth}] @ (${Math.round(hit.x)},${Math.round(hit.y)})`);
+}
+
+// ---------------- assert：确定性文案断言（不做视觉判断） ----------------
+// assert text <value>    当前页含该文字/描述
+// assert absent <value>  当前页不含该文字/描述（如首页不显示路径）
+// assert contains <s>    dump 原文含该子串
+function assertCmd(mode, value) {
+  connect();
+  const { xml, nodes } = uiDump();
+  let ok;
+  if (mode === 'text') ok = nodes.some(n => n.text === value || n.desc === value);
+  else if (mode === 'absent') ok = !nodes.some(n => n.text === value || n.desc === value);
+  else if (mode === 'contains') ok = xml.includes(value);
+  else { console.error('用法：assert text|absent|contains <value>'); process.exit(2); }
+  console.log(`${ok ? '✅' : '❌'} 断言 ${mode}=${value}`);
+  process.exit(ok ? 0 : 1);
+}
+
+// ---------------- count：统计某 resource-id 结尾的节点数 ----------------
+function count(id) {
+  connect();
+  const { nodes } = uiDump();
+  const n = nodes.filter(x => x.id === id || x.id.endsWith('/' + id)).length;
+  console.log(`${id} = ${n}`);
+  process.exit(0);
+}
+
+// ---------------- input：往当前焦点输入文字（ASCII，用于长度/输入类断言） ----------------
+function inputText(text) {
+  connect();
+  const r = shell(`input text ${text}`);
+  need(r.ok, `input text 失败：${r.out}`);
+  console.log(`✅ 已输入：${text}`);
 }
 
 // ---------------- 入口 ----------------
@@ -286,21 +341,29 @@ const [cmd, ...args] = process.argv.slice(2);
   switch (cmd) {
     case 'doctor': return doctor();
     case 'snap': return snap(args[0]);
+    case 'data': return dataSnap(args[0]);
     case 'baseline': return baseline(args[0], args[1]);
     case 'diff': return diff(args[0], args[1]);
     case 'notif': return notif(args[0]);
-    case 'tap': return tap(args[0], args[1]);
+    case 'tap': return tap(args[0], args[1], Number(args[2] || 0));
+    case 'assert': return assertCmd(args[0], args.slice(1).join(' '));
+    case 'count': return count(args[0]);
+    case 'input': return inputText(args.join(' '));
     default:
       console.log(`本机模拟器验收脚本
 
 用法：
   node node-ref/qa/emu_smoke.js doctor
   node node-ref/qa/emu_smoke.js snap <tag>
+  node node-ref/qa/emu_smoke.js data <tag>              # 只抓数据，快（限时窗口内取证用）
   node node-ref/qa/emu_smoke.js baseline save <tag>
   node node-ref/qa/emu_smoke.js baseline load <tag>
   node node-ref/qa/emu_smoke.js diff <tagA> <tagB>
   node node-ref/qa/emu_smoke.js notif <tag>
-  node node-ref/qa/emu_smoke.js tap id|text <value>
+  node node-ref/qa/emu_smoke.js tap id|text <value> [第n个]
+  node node-ref/qa/emu_smoke.js assert text|absent|contains <value>
+  node node-ref/qa/emu_smoke.js count <resource-id>
+  node node-ref/qa/emu_smoke.js input <text>
 
 设备：${SERIAL}（环境变量 EMU_SERIAL 可覆盖）
 产物：qa-artifacts/emu-smoke/`);
