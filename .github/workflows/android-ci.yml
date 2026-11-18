@@ -89,6 +89,11 @@ jobs:
               | grep -E "SHA1:|SHA-1:|MD5:|Owner:|Valid" || true
           fi
 
+      # 仓库内 QA：静态守卫 + 负向测试。纯 Node 内置模块，runner 自带 Node，无需额外环境。
+      # 产物写入 qa-artifacts/reports/，由下面独立的 artifact 步骤上传。
+      - name: 运行仓库内 QA（static_check + 负向测试）
+        run: node node-ref/qa/run_all.js
+
       - name: 运行 JVM 单元测试（testDebugUnitTest）
         run: gradle testDebugUnitTest --no-daemon --stacktrace
 
@@ -104,3 +109,12 @@ jobs:
             app/build/reports/
             app/build/test-results/
             app/build/outputs/apk/debug/
+
+      # QA 脚本自己的报告，和 Gradle 报告分开存，方便只下载其中一类。
+      - name: 上传 QA 报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-reports
+          path: qa-artifacts/reports/
+          if-no-files-found: warn
