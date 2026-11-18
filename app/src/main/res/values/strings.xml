@@ -10,40 +10,24 @@
     <string name="title_home_count">下班路线 · %1$d 条</string>
 
     <string name="hint_name">路线名称（最多 8 个字，如：走环线）</string>
-    <!-- 地址录入改为「POI 搜索 + 下拉选择」：提示语必须让用户明白要选、而不是随手打完就存 -->
-    <string name="hint_origin">起点：输入关键词，从下拉列表里选一个地点</string>
-    <string name="hint_dest">终点：输入关键词，从下拉列表里选一个地点</string>
-    <string name="hint_waypoints">途经点（可选，可加多个）</string>
 
     <!-- 地址录入（POI 搜索）状态文案 -->
     <string name="poi_field_origin">起点</string>
     <string name="poi_field_dest">终点</string>
-    <string name="poi_field_waypoint">途经点</string>
-    <string name="poi_status_idle">未选定：输入关键词后从下拉列表选一个地点</string>
     <string name="poi_status_searching">搜索中…</string>
     <string name="poi_status_no_result">没搜到匹配地点，换个关键词或稍后重试</string>
     <string name="poi_status_pick_hint">共 %1$d 个候选，点一行选定</string>
-    <string name="poi_status_picked">✓ 已选定：%1$s</string>
-    <string name="poi_status_picked_addr">✓ 已选定：%1$s · %2$s</string>
-    <string name="poi_status_legacy">✓ 沿用这条路线已保存的坐标（地点不对就重新搜索选定）</string>
     <string name="poi_no_key">未配置高德 Key，无法搜索地点（设置 → 高德 Key）</string>
 
     <!-- 保存前的坐标校验（根本修复点：不允许「存进去但没坐标」） -->
     <string name="err_required">名称、起点、终点都要填</string>
     <string name="err_need_pick">%1$s：请从下拉列表中选择一个地点</string>
-    <string name="err_wp_pending">途经点输入框里还有没选定的文字，请从下拉列表选中它</string>
     <string name="err_wp_no_coord">途经点「%1$s」没有坐标，请删除后重新选择</string>
 
-    <!-- 途经点已添加列表：空态与有条目时各只留一行说明，不再和「未选定」那行叠在一起 -->
-    <string name="wp_none">还没有途经点：输入关键词后从下拉选中即可添加</string>
-    <string name="wp_added">已添加 %1$d 个途经点</string>
-    <string name="wp_list_summary">已添加 %1$d 个途经点 · 拖动左侧把手可调整顺序</string>
-    <string name="wp_duplicate">「%1$s」已经在途经点里了</string>
 
     <!-- ============ 地图选点（MapPickerActivity） ============ -->
     <string name="map_picker_title">选点</string>
     <string name="map_picker_back">返回</string>
-    <string name="map_picker_pick_desc">用地图选点</string>
     <string name="map_picker_confirm">确认选点</string>
     <string name="map_picker_locate">定位到当前位置</string>
     <string name="map_picker_center_marker">中心标记（指向地图中心）</string>
@@ -115,7 +99,6 @@
     <string name="route_plan_need_coord">未选坐标，点地点名重新选择</string>
     <string name="route_plan_legacy_coord">已保存的位置</string>
     <string name="route_plan_my_location">我的位置</string>
-    <string name="route_plan_locating">正在获取当前位置…</string>
     <string name="route_plan_locate_denied">未授权定位，无法添加当前位置</string>
     <string name="route_plan_locate_fail">定位失败，请稍后重试</string>
     <string name="route_plan_need_privacy">请先在「地图选点」页同意隐私政策，才能使用定位</string>
@@ -171,12 +154,9 @@
 
     <!-- 设置入口 -->
     <string name="settings_title">设置</string>
-    <string name="settings_work_time">设置上班时间（当前 %1$s）</string>
-    <string name="settings_home_time">设置下班时间（当前 %1$s）</string>
     <string name="settings_amap_key">高德 Key</string>
     <!-- 与上面那个「高德 Key」是两把不同的 Key（服务平台不同），文案里必须说清，否则用户一定填错 -->
     <string name="settings_map_key">地图 Key（Android 平台）</string>
-    <string name="settings_close">关闭</string>
 
     <!-- ============ 设置菜单（系统化 redesign） ============ -->
     <!-- 四张分组卡片标题 -->
@@ -234,18 +214,12 @@
     <string name="notif_channel_name">通勤路况</string>
     <string name="notif_channel_desc">到点推送各候选路线的实时拥堵情况</string>
 
-    <string name="recommend_prefix">推荐走</string>
 
     <!-- 详情页顶部提示位（推荐结论条已取消，这里只放降级 / 加载中 / 空态） -->
     <string name="detail_loading">加载中…</string>
     <string name="detail_no_routes">这个方向还没有候选路线，先去主页添加</string>
     <!-- 连续色带的无障碍描述（读屏用户看不到颜色分布，至少要知道左右端含义） -->
     <string name="detail_band_desc">路况色带：左端为出发地，右端为目的地</string>
-    <string name="status_smooth">顺畅</string>
-    <string name="status_slow">缓行</string>
-    <string name="status_jam">拥堵</string>
-    <string name="status_heavy">严重拥堵</string>
-    <string name="status_unknown">未知</string>
 
     <!-- 非真实路况提示：同时覆盖两种原因（未配 Key 走 mock / 真实调用失败回退 mock），故不写具体原因 -->
     <string name="degraded_hint">⚠️ 当前为模拟数据，非真实路况</string>
@@ -270,7 +244,6 @@
     <string name="remind_updated">已更新放假安排</string>
     <!-- 更新失败（断网 / 表仍过期）：不能谎报「已更新」，如实告知先按现有数据提醒 -->
     <string name="remind_update_failed">暂时无法获取最新放假安排，先按现有数据提醒</string>
-    <string name="remind_custom_checked">已选 %1$d 天</string>
     <!-- 自选星期模式的 7 个勾选框标签（紧凑单字，一周一行排得下） -->
     <string name="weekday_mon">一</string>
     <string name="weekday_tue">二</string>

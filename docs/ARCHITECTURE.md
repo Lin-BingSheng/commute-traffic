@@ -1,6 +1,6 @@
 # 通勤路况（commute-traffic）架构设计文档
 
-> 覆盖：数据源（真实 / 模拟）切换与降级标识、核心纯逻辑的 Kotlin/Node 双实现与验证边界、
+> 覆盖：数据源（真实 / 模拟）切换与降级标识、核心纯逻辑的实现与验证边界、
 > 模块与文件职责、跨文件共享约定。
 > 面向落地，供工程师（寇豆码）实现，架构师（高见远）输出。
 
@@ -12,8 +12,8 @@
 | 数据源 | App 内「设置 → 高德 Key」填写的 Key 优先；未填写时用 `BuildConfig.AMAP_WEB_KEY`（编译期注入）兜底；两者都为空走 mock 并置 `degraded`。不提供「强制模拟」开关（P1-1） |
 | mock 插入位置 | 在 `AmapClient` 数据源层插分支；`evaluate(ctx, routes)` / `AlarmReceiver` / `RouteDetailActivity` / `NotificationHelper` **全部复用**，不感知数据来源 |
 | 数据模型 | 复用既有 `Route` / `TrafficSegment` / `RouteTraffic`；非真实路况用 `RouteTraffic.degraded` 标识 |
-| 本环境限制 | 无 Android SDK/模拟器，仅有 Node 18/22 与 Python 3.13；故把"纯逻辑"抽成可独立验证模块，并用 **Node 参考实现** 镜像同算法同契约供 QA 验证 |
-| 验证边界 | **可在本环境验证**：纯逻辑 + Node 参考实现；**仅能在 Android Studio + 真机验证**：AlarmManager 闹钟、通知展示、UI Activity、地理编码网络调用 |
+| 本环境限制 | 无 Android SDK/模拟器，仅有 Node 18/22；本机不跑 Gradle，编译与单测由 GitHub Actions CI 完成，本机只跑 `node-ref/static_check.js` 静态自检 |
+| 验证边界 | **可在本环境验证**：`node-ref/static_check.js` 静态自检；**仅能在 CI / Android Studio + 真机验证**：JVM 单测、AlarmManager 闹钟、通知展示、UI Activity、网络调用 |
 
 ---
 
@@ -38,7 +38,6 @@
 
   fun evaluate(ctx, routes) = routes.map { driving(it, resolveKey(ctx)) }
   ```
-- **Node 参考实现存放路径**：仓库根的 `node-ref/` 目录（与 `app/` 并列，不进安卓构建）。文件：`node-ref/index.js`（纯函数 + CLI 入口）、`node-ref/contract.md`（IO 契约 + 常量 + 哈希规范，Kotlin 与 Node 共守）、`node-ref/test.js`（QA 自测）、`node-ref/sample/amap_v5_sample.json`（构造样例）、`node-ref/sample/amap_v5_real.json`（真实响应，不含 Key）、`node-ref/static_check.js`（无 Gradle 时的编译期符号自检）、`node-ref/package.json`（零依赖声明）、`node-ref/README.md`。
 
 ### 1.2 框架 / 库选型
 
@@ -46,21 +45,20 @@
 |---|---|---|
 | Android 网络 | `HttpURLConnection`（`AmapClient.get`） | 不引入 OkHttp 等新依赖 |
 | Android UI | ViewBinding + Material | 布局与主题沿用既有风格 |
-| 纯逻辑（安卓侧） | 纯 Kotlin object 函数，零 Android 依赖 | `MockClient` / `TrafficUtils.buildNotificationContent` 不含 `android.*` 导入，便于 1:1 镜像 |
-| Node 参考 | **零第三方依赖**，仅用 Node 内置 `crypto`(FNV 哈希用纯 JS 实现)、`fs`、`assert` | 本环境 `npm i` 免装包，直接 `node` 运行 |
+| 纯逻辑（安卓侧） | 纯 Kotlin object 函数，零 Android 依赖 | `MockClient` / `TrafficUtils.buildNotificationContent` 不含 `android.*` 导入，由 JVM 单测覆盖 |
 
-### 1.3 纯逻辑核心（可在本环境验证的 4 个函数）
+### 1.3 纯逻辑核心（由 JVM 单测覆盖）
 
-| 纯函数 | 安卓位置 | Node 镜像 | 说明 |
-|---|---|---|---|
-| `MockClient.driving(route, date, hour)` | `net/MockClient.kt` | `node-ref/index.js: mockDriving` | 确定性 mock：距离×速度×时段系数 → RouteTraffic |
-| `AmapClient.parseAmapV5(json, route)` | `net/AmapClient.kt`（纯解析，无 Android 依赖） | `node-ref/index.js: parseAmapV5` | 高德 v5 JSON → RouteTraffic；tmcs 只读 `step.tmcs` |
-| `TrafficUtils.pickRecommended(list)` | `util/TrafficUtils.kt` | `node-ref/index.js: pickRecommended` | 最快那条：耗时优先、其次更顺畅（排序后第一条即隐式推荐） |
-| `TrafficUtils.buildNotificationContent(dir, list, timeLabel)` | `util/TrafficUtils.kt`（纯文案） | `node-ref/index.js: buildNotificationContent` | 生成通知四槽位文案（title/subText/contentText/bigText）；`subText` 已停用恒空串 |
-| `TrafficUtils.statusLine(rt)` | `util/TrafficUtils.kt`（纯文案） | `node-ref/index.js: statusLine` | 状态行 `{状态词} · 堵{km} · 最堵{路名}`：**App 详情页折叠态与通知展开态「只有 1 条路线」那行共用**；通知折叠态正文不拼路名，走 `statusShort`，展开态多路线行走 `notifRowLine`（也不拼路名）（见 §8.10） |
-| `TrafficUtils.maskKey(key)` | `util/TrafficUtils.kt`（纯文本） | `node-ref/index.js: maskKey` | Key 掩码：前 4 + 固定 4 个 `*` + 后 4；长度 ≤ 8 全掩码 |
+| 纯函数 | 文件 | 说明 |
+|---|---|---|
+| `MockClient.driving(route, date, hour)` | `net/MockClient.kt` | 确定性 mock：距离×速度×时段系数 → RouteTraffic |
+| `AmapClient.parseAmapV5(json, route)` | `net/AmapClient.kt`（纯解析，无 Android 依赖） | 高德 v5 JSON → RouteTraffic；tmcs 只读 `step.tmcs` |
+| `TrafficUtils.pickRecommended(list)` | `util/TrafficUtils.kt` | 最快那条：耗时优先、其次更顺畅（排序后第一条即隐式推荐） |
+| `TrafficUtils.buildNotificationContent(dir, list, timeLabel)` | `util/TrafficUtils.kt`（纯文案） | 生成通知四槽位文案（title/subText/contentText/bigText）；`subText` 已停用恒空串 |
+| `TrafficUtils.statusLine(rt)` | `util/TrafficUtils.kt`（纯文案） | 状态行 `{状态词} · 堵{km} · 最堵{路名}`：**App 详情页折叠态与通知展开态「只有 1 条路线」那行共用**；通知折叠态正文不拼路名，走 `statusShort`，展开态多路线行走 `notifRowLine`（也不拼路名）（见 §8.10） |
+| `TrafficUtils.maskKey(key)` | `util/TrafficUtils.kt`（纯文本） | Key 掩码：前 4 + 固定 4 个 `*` + 后 4；长度 ≤ 8 全掩码 |
 
-> 关键：上述纯函数在安卓与 Node 中**算法与输出契约完全一致**（见 `node-ref/contract.md`），因此 Node 跑通即代表安卓纯逻辑正确，安卓专属部分（闹钟/通知/UI）才需真机验证。
+> 上述纯函数由 JVM 单测（`MockClientTest` / `AmapClientParseTest` / `TrafficUtilsTest`）覆盖，CI 执行 `gradle testDebugUnitTest`；安卓专属部分（闹钟/通知/UI）需真机验证。
 
 ---
 
@@ -70,9 +68,9 @@
 | 路径 | 职责 |
 |---|---|---|
 | `app/src/main/java/com/example/commutetraffic/model/Models.kt` | `RouteTraffic` 含 `degraded`（非真实路况标识）与派生 `congestedMeters`（拥堵里程）；不设共享速度常量 |
-| `app/src/main/java/com/example/commutetraffic/net/AmapClient.kt` | `resolveKey(ctx)` 解析 Key（App 内 → `BuildConfig` → 空）；`driving(route, key)` / `geocode(address, city, key)` / `searchPoi(keywords, city, key)` / `reverseGeocode(location, key)` / `staticMap(location, key)` 纯 Key 驱动，`evaluate(ctx, routes)` / `geocode(ctx, address, city)` / `searchPoi(ctx, keywords, city)` / `reverseGeocode(ctx, location)` / `staticMap(ctx, location)` 带 Context；纯解析函数 `parsePoiSearch` / `poiSubtitle` / `cleanAmapText` / `isLonLat`（地址录入链路，见 contract §12）；mock 分支与真实失败回退统一置 `degraded=true`；纯解析函数 `parseAmapV5`（`road_name`/`tmc_distance` 取值，回退 `road`/`distance`）；私有 `tmcsOf` 只读 `step.tmcs`（单层） |
+| `app/src/main/java/com/example/commutetraffic/net/AmapClient.kt` | `resolveKey(ctx)` 解析 Key（App 内 → `BuildConfig` → 空）；`driving(route, key)` / `geocode(address, city, key)` / `searchPoi(keywords, city, key)` / `reverseGeocode(location, key)` 纯 Key 驱动，`evaluate(ctx, routes)` / `geocode(ctx, address, city)` / `searchPoi(ctx, keywords, city)` / `reverseGeocode(ctx, location)` 带 Context；纯解析函数 `parsePoiSearch` / `poiSubtitle` / `cleanAmapText` / `isLonLat`（地址录入链路）；mock 分支与真实失败回退统一置 `degraded=true`；纯解析函数 `parseAmapV5`（`road_name`/`tmc_distance` 取值，回退 `road`/`distance`）；私有 `tmcsOf` 只读 `step.tmcs`（单层） |
 | `app/src/main/java/com/example/commutetraffic/net/MockClient.kt` | 确定性 mock 生成，返回 `RouteTraffic`，`degraded=false` |
-| `app/src/main/java/com/example/commutetraffic/util/TrafficUtils.kt` | 纯函数 `buildNotificationContent(direction, results, timeLabel): NotificationContent`（四槽位）、`statusLine(rt)`（详情页折叠态与通知展开态单条路线行共用的状态行）、`statusShort(rt)`（折叠态正文主体，不拼路名）、`formatMeters`、`shortName`、`maskKey`（Key 掩码）、`pickRecommended`；`bandCells`（**仅通知栏色带**，折叠 4 格 / 展开 14 格，产品定的分段粒度、与设备无关）、`bandEmoji`（高德四级配色 🟩 畅通 / 🟨 缓行 / 🟧 拥堵 / 🟥 严重拥堵 / ⬜ 未知）、`bandColorRes`、`displayWidth`（**只服务详情页路段清单**，通知链不调用、不量色带） |
+| `app/src/main/java/com/example/commutetraffic/util/TrafficUtils.kt` | 纯函数 `buildNotificationContent(direction, results, timeLabel): NotificationContent`（四槽位）、`statusLine(rt)`（详情页折叠态与通知展开态单条路线行共用的状态行）、`statusShort(rt)`（折叠态正文主体，不拼路名）、`formatMeters`、`maskKey`（Key 掩码）、`pickRecommended`；`bandCells`（**仅通知栏色带**，折叠 4 格 / 展开 14 格，产品定的分段粒度、与设备无关）、`bandEmoji`（高德四级配色 🟩 畅通 / 🟨 缓行 / 🟧 拥堵 / 🟥 严重拥堵 / ⬜ 未知）、`bandColorRes`、`displayWidth`（**只服务详情页路段清单**，通知链不调用、不量色带） |
 | `app/src/main/java/com/example/commutetraffic/widget/BandView.kt` | 连续路况色带（自定义 `View`）：`setSegments(List<TrafficSegment>)` 后按 `distance / total` 等比例 `drawRect`，段数不受格数限制（通知栏是量化色带：折叠 4 格、展开 14 格）；颜色走 `TrafficUtils.colorRes`，两端 2dp 圆角；不做「最小 1px」补偿 |
 | `app/src/main/java/com/example/commutetraffic/util/NotificationHelper.kt` | 改用 `buildNotificationContent` 取四槽位文案；`degraded=true` 时标题前缀 `⚠️` + 展开态末行追加降级提示 |
 | `app/src/main/java/com/example/commutetraffic/RouteDetailActivity.kt` | 紧凑列表（无卡片底色，条目间 1px 分隔线）：折叠态 = 名称+耗时 / `statusLine`（含最堵路名）/ 连续色带；点条目展开摘要 + 全部拥堵路段（起点→终点顺序）；顶部提示位只放降级/加载/空态，**无推荐标识** |
@@ -80,17 +78,10 @@
 
 > `ScheduleUtils.kt` / `BootReceiver.kt` / `RouteStore.kt` 只做真机验证（见 §6）。`MainActivity` 承载「设置」入口（上班时间 / 下班时间 / 高德 Key）与主页 Key 状态条；`Prefs` 持久化时间与 Key；`AlarmReceiver` / `RouteDetailActivity` 调用 `evaluate(context, routes)`；`RouteEditActivity` 无 Key 时坐标留空仍可保存（P0-6）。
 
-### Node 参考实现（`node-ref/`）
+### 本机静态自检（`node-ref/static_check.js`）
 | 路径 | 职责 |
-|---|---|---|
-| `node-ref/package.json` | 零依赖声明 + `scripts`（`test`、`run`） |
-| `node-ref/contract.md` | IO 契约 + 全部常量 + FNV-1a32 哈希规范（Kotlin/Node 共守单一真相源） |
-| `node-ref/index.js` | 纯函数（`mockDriving` / `parseAmapV5` / `pickRecommended` / `buildNotificationContent` / `maskKey`）+ 文案工具（`formatMeters` / `shortName`）+ FNV-1a32 + CLI 入口 |
-| `node-ref/test.js` | QA 自测：三态可区分、20–60 分、稳定可复现、推荐有效、tmcs 单层、真实响应交叉验证、`maskKey` |
-| `node-ref/sample/amap_v5_sample.json` | 高德 v5 驾车路径规划构造样例（`tmcs` 挂在 step 下） |
-| `node-ref/sample/amap_v5_real.json` | 高德 v5 真实响应（望京→天安门，19595 米 / 4833 秒 / 18 step / 196 tmc，不含 Key） |
-| `node-ref/static_check.js` | 无 Gradle 时的编译期符号自检（`R.*` / `binding.*` / 调用签名 / 日志脱敏） |
-| `node-ref/README.md` | 本环境运行说明 |
+|---|---|
+| `node-ref/static_check.js` | 本机唯一仍在用的静态守卫：`R.*` / `binding.*` / 调用签名 / 日志脱敏 / 通知文案常量与 retired 符号等文本级自检；零第三方依赖，仅用 Node 内置 `fs` / `path`；编译与单测由 GitHub Actions CI 完成 |
 
 ### 文档
 | 路径 | 职责 |
@@ -149,8 +140,6 @@ classDiagram
         +String poiSubtitle(PoiItem poi)
         +String reverseGeocode(Context ctx, String location)
         +String reverseGeocode(String location, String key)
-        +String staticMapUrl(String location, String key)
-        +byte[] staticMap(Context ctx, String location)
         +String cleanAmapText(String raw)
         +boolean isLonLat(String value)
     }
@@ -219,28 +208,17 @@ sequenceDiagram
 
 ## 5. 可在本环境验证 vs 仅 Android Studio 验证
 
-### 5.1 可在本环境验证（纯逻辑 + Node 参考实现）
-- **输入/输出契约**（详见 `node-ref/contract.md`）：
-  - **真实路径**：给定 `node-ref/sample/amap_v5_sample.json`（构造样例）或 `node-ref/sample/amap_v5_real.json`（真实响应：望京→天安门，18 step / 196 tmc）→ 输出 `RouteTraffic` 各字段（`durationSec` / `distanceMeters` / `segments` / `congestedRoads` / `worstStatus` / `congestedMeters` / `durationMin`）+ 通知文案字符串。
-  - **mock 路径**：给定 `route(id,name,direction,...)` + `date("YYYY-MM-DD")` + `hour(0-23)` → 输出同一结构 `RouteTraffic`；`MockClient.driving` 本身返回 `degraded=false`，`AmapClient` 在未配 Key 或真实失败回退时把它置为 `true`。
-- **本环境运行方式**（Node 18/22）：
-  ```
-  cd node-ref
-  node index.js sample/amap_v5_real.json          # 真实响应解析演示（196 个 tmc 分段）
-  node index.js sample/amap_v5_sample.json        # 构造样例解析演示
-  node index.js --mock --id r1 --name 走环线 --dir 0 --date 2025-05-12 --hour 8   # mock 演示
-  node test.js                                    # QA 断言：三态可区分/20-60分/稳定可复现/tmcs 单层/真实响应交叉验证
-  node static_check.js                            # 编译期符号静态自检（R.* / binding.* / 日志脱敏）
-  ```
-- **验收断言**（对应 PRD P0-1/P0-3）：同方向多候选至少出现两种状态且彼此可区分；`durationMin` 非空且在 20–60；相同 `(id,date,hour)` 多次结果一致；`pickRecommended` 能选出一条。
+### 5.1 可在本环境验证（静态自检）
+- **静态自检**：`node node-ref/static_check.js`，退出码 0 即通过。检查 `R.*` / `binding.*` / `AmapClient` 调用签名 / 原生相机路径 / 日志脱敏 / 通知文案常量与 retired 符号等文本级约定；不依赖 Android SDK、不跑 Gradle。
+- **JVM 单测与编译**：由 GitHub Actions CI 执行 `gradle testDebugUnitTest` + `assembleDebug`，本机不跑。
 
 ### 5.2 仅能在用户 Android Studio + 真机验证（不在本环境验证）
 - `ScheduleUtils` 的 `AlarmManager` 精准闹钟（`setExactAndAllowWhileIdle`）、开机/更新重排；
 - `AlarmReceiver` 到点拉取并触发通知；
 - `NotificationHelper` 实际通知栏 `BigTextStyle` 展示与点击深链；
 - `MainActivity` / `RouteDetailActivity` / `RouteEditActivity` 的 UI 与交互；
-- `AmapClient.geocode` / `searchPoi` / `reverseGeocode` / `staticMap` 的真实网络调用（需真实 Key + 真机网络）；
-- `RouteEditActivity` 的 POI 下拉交互（防抖、单飞、竞态丢弃）与静态地图解码显示 —— 本机无 SDK，只能静态自检 + 真机人工验证。
+- `AmapClient.geocode` / `searchPoi` / `reverseGeocode` 的真实网络调用（需真实 Key + 真机网络）；
+- `RouteEditActivity` 的 POI 下拉交互（防抖、单飞、竞态丢弃）—— 本机无 SDK，只能静态自检 + 真机人工验证。
 
 ---
 
@@ -248,22 +226,22 @@ sequenceDiagram
 
 | 模块 | 关键文件 | 职责 | 验证方式 |
 |---|---|---|---|
-| 数据模型 | `model/Models.kt` | `Route` / `TrafficSegment` / `RouteTraffic`（含 `degraded`，派生 `worstStatus` / `congestedMeters` / `durationMin`） | JVM 单测 + Node 镜像 |
-| 数据源 | `net/MockClient.kt`、`net/AmapClient.kt` | 确定性 mock；Key 解析（App 内 → `BuildConfig` 兜底）；真实 v5 调用与 mock 兜底；`parseAmapV5` 纯解析 | JVM 单测（`MockClientTest` / `AmapClientDrivingTest` / `AmapClientParseTest`）+ `node test.js`（含真实响应样例） |
-| 纯逻辑工具 | `util/TrafficUtils.kt` | 状态归一 / emoji / label / 推荐 / 通知四槽位文案 / `formatMeters` / `shortName` / `maskKey` | JVM 单测（`TrafficUtilsTest`）+ `node test.js` / `qa_ext_check.js` / `verify_iter2.js` |
+| 数据模型 | `model/Models.kt` | `Route` / `TrafficSegment` / `RouteTraffic`（含 `degraded`，派生 `worstStatus` / `congestedMeters` / `durationMin`） | JVM 单测 |
+| 数据源 | `net/MockClient.kt`、`net/AmapClient.kt` | 确定性 mock；Key 解析（App 内 → `BuildConfig` 兜底）；真实 v5 调用与 mock 兜底；`parseAmapV5` 纯解析 | JVM 单测（`MockClientTest` / `AmapClientDrivingTest` / `AmapClientParseTest`） |
+| 纯逻辑工具 | `util/TrafficUtils.kt` | 状态归一 / emoji / label / 推荐 / 通知四槽位文案 / `formatMeters` / `maskKey` | JVM 单测（`TrafficUtilsTest`） |
 | 本地存储 | `data/RouteStore.kt`、`util/Prefs.kt` | 路线列表 JSON 存取；上班/下班时间、精准闹钟状态、高德 Key | 真机（JVM 单测不具备 `Context`） |
 | 调度 | `util/ScheduleUtils.kt`、`AlarmReceiver.kt`、`BootReceiver.kt`、`ExactAlarmPermissionReceiver.kt` | 精准闹钟排程、到点拉取、开机与更新重排 | 真机 |
 | 展示与推送 | `MainActivity.kt`、`RouteEditActivity.kt`、`RouteDetailActivity.kt`、`util/NotificationHelper.kt`、`res/` | 主页列表与 Key 状态条、「设置」弹窗（时间 / 高德 Key）、路线录入、详情对比、通知四槽位与降级提示 | 真机 |
-| 契约与参考实现 | `node-ref/` | `contract.md`（Kotlin 与 Node 共守的单一真相源）、纯逻辑镜像与自测、编译期符号静态自检 | `node test.js` / `verify_iter2.js` / `qa_ext_check.js` / `static_check.js` |
+| 本机静态自检 | `node-ref/static_check.js` | `R.*` / `binding.*` / 调用签名 / 日志脱敏 / 通知文案常量等文本级自检 | `node node-ref/static_check.js`（退出码 0 = 通过） |
 
-**验证边界**：纯逻辑由 JVM 单测与 Node 镜像双重覆盖；闹钟、通知栏渲染、Activity 交互、真实网络调用只能真机验证。
+**验证边界**：纯逻辑由 JVM 单测覆盖（CI 执行）；闹钟、通知栏渲染、Activity 交互、真实网络调用只能真机验证；本机只跑静态自检。
 
 ---
 
 ## 7. 依赖包列表
 
 - **Android**：第三方依赖仅 `androidx.core:core-ktx:1.12.0`、`androidx.appcompat:appcompat:1.6.1`、`com.google.android.material:material:1.11.0`、`androidx.constraintlayout:constraintlayout:2.1.4`；单测 `junit:junit:4.13.2`、`org.json:json:20240303`。
-- **Node 参考实现**：**零第三方依赖**，仅用 Node 内置模块（`fs`、`crypto` 仅备用、纯 JS 实现 FNV；`assert` 用于自测）。`node-ref/package.json` 无 `dependencies`。
+- **本机静态自检**：`node-ref/static_check.js` 零第三方依赖，仅用 Node 内置 `fs` / `path`。
 
 ---
 
@@ -277,7 +255,7 @@ sequenceDiagram
 6. **降级标识约定**：`RouteTraffic.degraded == true` 表示"非真实路况"，成因有两种——未配 Key 走 mock、真实调用失败回退 mock。展示层的提示文案是 `R.string.degraded_hint`（`⚠️ 当前为模拟数据，非真实路况`），对两种成因都成立，**不写死单一成因**；通知标题额外加 `⚠️` 前缀，展开态末行追加该文案。
 7. **方向常量**：`DIR_WORK=0`、`DIR_HOME=1`。
 8. **拥堵里程**：`congestedMeters` = `segments` 中 `status ∈ {拥堵,严重拥堵}` 的 `distance` 之和（米），100% 来自高德 tmcs（`tmc_distance`）。高德 v5 的 `cost` 只有 `duration / tolls / toll_distance / toll_road / traffic_lights`，没有"理论畅通耗时"字段，故不设该类指标。
-9. **确定性 mock 算法（Kotlin 与 Node 必须一致，详见 `node-ref/contract.md`）**：
+9. **确定性 mock 算法**：
    - 种子：`FNV-1a32(UTF8("${route.id}|${date}|${hour}"))`，`date="YYYY-MM-DD"`（本地），`hour=当前小时(0-23)`。
    - `r1 = (seed mod 10000)/10000`，`r2 = ((seed>>>13) mod 10000)/10000`。
    - `distanceMeters = 14000 + floor(r1 * 14000)`（14.0–28.0 km）。
@@ -286,11 +264,11 @@ sequenceDiagram
    - `durationMin = clamp(round(baseSec*congestion/60), 20, 60)`，`durationSec = durationMin*60`。
    - 状态阈值：`congestion<1.15`→畅通，`1.15≤congestion<1.45`→缓行，`≥1.45`→拥堵。
    - 分段：段数 `nSeg = 2 + (seed mod 3)`（2–4）；至少一段取整体状态（保证 `worstStatus` 一致），另选一段降一级显真实；`拥堵/严重拥堵` 段计入 `congestedRoads`（路名取自固定池按 `(seed+index)` 取模，同名路段的米数累加）。
-10. **通知四槽位文案**（`TrafficUtils.buildNotificationContent(direction, results, timeLabel): NotificationContent`，纯函数，与 `node-ref/index.js: buildNotificationContent` 逐字对应；完整规则见 `docs/notification-copy-spec.md`（**逐字唯一真相源**）与 `node-ref/contract.md` §7 / §13；设计理由见 `docs/notification-redesign.md`）：
+10. **通知四槽位文案**（`TrafficUtils.buildNotificationContent(direction, results, timeLabel): NotificationContent`，纯函数；完整规则见 `docs/notification-copy-spec.md`（**逐字唯一真相源**）；设计理由见 `docs/notification-redesign.md`）：
     - `title`：`{方向} {全名(最快那条)} {durationMin}分`，例：`上班 海翔大道 27分` —— **方向只写在 title**：`contentText` 在展开态不渲染，方向放别处只能折叠/展开看到一处。
       **不放状态 emoji**：折叠态第二行已有「状态词 + 色带」两个颜色信号。
       **方向钉在第 1 个字段**：通知栏从右往左省略，名字尾部和耗时可能被吃掉，方向一个字都没动。
-      路线名用**全名、不主动截断、不做宽度自检**（`shortName` 不参与通知）；能显示多少由系统决定。降级时由展示层前缀 `⚠️`。
+      路线名用**全名、不主动截断、不做宽度自检**；能显示多少由系统决定。降级时由展示层前缀 `⚠️`。
     - `subText`：**恒空串，槽位停用** —— `NotificationHelper` 不再调 `setSubText`。
       Android 12+ 会把 subText 与 title 挤在同一行，停用后整行归 title；
       代价是通知头部不再显示「上班路况 · 08:05」（有意取舍）。
@@ -335,4 +313,4 @@ sequenceDiagram
 
 - 无阻塞项。主理人已替客户拍板 Q1–Q8 的默认/确定值（见任务背景），本设计已落实：固定随机可演示、每方向不强制上限、IMPORTANCE_HIGH 不动、仅到点算一次、途经点支持但选填。
 - 若后续 P1-1 做"强制模拟开关"，只需在 `AmapClient.resolveKey` 之后加一个 `Prefs` 强制位，不影响现有结构。
-- 通知不区分降级成因（未配 Key / 调用失败）是有意取舍：`degraded` 若携带成因需同步 `Models`、契约、Node 镜像与单测；而主页红字提示已明确告知"未配置高德 Key"，通知里"当前为模拟数据"已把结论说清。
+- 通知不区分降级成因（未配 Key / 调用失败）是有意取舍：`degraded` 若携带成因需同步 `Models` 与单测；而主页红字提示已明确告知"未配置高德 Key"，通知里"当前为模拟数据"已把结论说清。

@@ -31,7 +31,7 @@
 
 ## 运行模式（数据源开关）
 
-Key 的取值优先级是硬性的（见 `node-ref/contract.md` §9）：
+Key 的取值优先级是硬性的：
 
 ```
 App 内「设置 → 高德 Key」填写的 Key（SharedPreferences 持久化）
@@ -49,17 +49,9 @@ BuildConfig.AMAP_WEB_KEY（编译期兜底：local.properties / CI Secret 注入
 
 展示、推送、推荐逻辑在两种模式下完全一致，区别只在数据来源。
 
-### 本环境验证核心算法（node-ref）
+### 本机静态自检
 
-核心纯逻辑（确定性 mock、高德 v5 解析、推荐、通知文案、Key 掩码）另有一份 **Node 参考实现** 放在仓库根的 `node-ref/` 目录，与安卓侧算法、常量、输出契约完全一致（单一真相源见 `node-ref/contract.md`）。本机有 Node 18 / 22 即可验证，无需 Android SDK：
-
-```bash
-cd node-ref
-node index.js sample/amap_v5_real.json          # 解析真实响应（196 个 tmc 分段）并输出摘要 + 通知文案
-node index.js sample/amap_v5_sample.json        # 解析构造样例
-node index.js --mock --id r1 --name 走环线 --dir 0 --date 2026-05-12 --hour 8   # 输出 mock 摘要 + 文案
-node test.js                                    # 断言：三态可区分 / 20–60 分 / 稳定复现 / tmcs 单一层级 / 真实响应交叉验证
-```
+本机无 Android SDK、不跑 Gradle，只运行 `node node-ref/static_check.js`（退出码 0 = 通过）做文本级静态自检；JVM 单测与编译由 GitHub Actions CI 执行 `gradle testDebugUnitTest` + `assembleDebug`。
 
 ---
 
@@ -126,24 +118,19 @@ app/src/main/
 ├── AndroidManifest.xml
 ├── java/com/example/commutetraffic/
 │   ├── MainActivity.kt          # 路线列表 + 时间设置 + 看一眼
-│   ├── RouteEditActivity.kt     # 地点搜索录入（POI 下拉选择 + 坐标锁定 + 静态地图确认）
+│   ├── RouteEditActivity.kt     # 地点搜索录入（POI 下拉选择 + 坐标锁定）
 │   ├── RouteDetailActivity.kt   # 各路线实时拥堵明细（接 degraded 降级提示）
 │   ├── AlarmReceiver.kt         # 到点拉取并推送
 │   ├── BootReceiver.kt          # 开机/更新后重排
 │   ├── data/RouteStore.kt       # 路线本地存储
-│   ├── net/AmapClient.kt        # 高德 POI 搜索/逆地理/静态地图 + 驾车路径规划（含 parseAmapV5、parsePoiSearch 纯函数）
+│   ├── net/AmapClient.kt        # 高德 POI 搜索/逆地理 + 驾车路径规划（含 parseAmapV5、parsePoiSearch 纯函数）
 │   ├── net/MockClient.kt        # 确定性 mock 路况生成（纯 Kotlin）
 │   ├── model/Models.kt          # 数据模型（RouteTraffic 增加 degraded 字段）
 │   └── util/                    # 调度 / 通知 / 路况工具（含 buildNotificationContent 四槽位纯函数）
 └── res/                         # 布局与资源
 
-node-ref/                        # 核心纯逻辑 Node 参考实现（本环境验证用，不进安卓构建）
-├── index.js                     # 4 个纯函数 + CLI
-├── test.js                      # QA 自测断言
-├── contract.md                  # Kotlin 与 Node 共守的单一真相源
-├── package.json                 # 零依赖声明
-├── README.md
-└── sample/amap_v5_sample.json   # 高德 v5 响应样例
+node-ref/                        # 本机静态自检（不进安卓构建）
+└── static_check.js              # 唯一的本机静态守卫：R.* / binding.* / 调用签名 / 日志脱敏
 ```
 
 ---
