@@ -1842,7 +1842,7 @@ function rhsExpression(src, at) {
     // ---- 4. 折叠态格数常量必须等于 4 ----
     // 4 是产品定的「锁屏看几段」的粒度，与设备无关；换机型不重新标定，也不做宽度判定。
     if (!/const\s+val\s+NOTIF_BAND_CELLS_COLLAPSED\s*=\s*4(?![0-9])/.test(src)) {
-      problems.push('TrafficUtils.kt: NOTIF_BAND_CELLS_COLLAPSED 必须等于 4（产品定的锁屏分段粒度，不是设备宽度的推算结果；改粒度要 Kotlin 与 node-ref 同步）');
+      problems.push('TrafficUtils.kt: NOTIF_BAND_CELLS_COLLAPSED 必须等于 4（产品定的锁屏分段粒度，不是设备宽度的推算结果）');
     }
     // 展开态 14 格是另一回事，别被顺手改成 4（那会让色带看不出「哪一段红」）
     if (!/const\s+val\s+NOTIF_BAND_CELLS\s*=\s*14(?![0-9])/.test(src)) {
