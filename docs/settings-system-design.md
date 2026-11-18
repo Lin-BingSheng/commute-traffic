@@ -145,7 +145,7 @@
 - **不受影响**：MainActivity 仍保留 `lookWork.visibility`/`lookHome.visibility`（第 1066–1071）；`btnSettings` 仍被引用；viewBinding 映射不变。
 - 其它守卫（`ScheduleUtils.scheduleSlot` 形参位置注释、RouteEdit / RoutePlan 结构守卫）保持现状。
 
-**CI**：本机无 SDK，编译与单测由 GitHub Actions 跑 Gradle 任务；`node node-ref/static_check.js`（退出码 0）是本地守卫，不进 CI。
+**CI**：本机无 SDK，编译与单测由 GitHub Actions 跑 Gradle 任务；`node node-ref/qa/run_all.js`（退出码 0）是本地 QA 入口（静态自检 + 守卫负测），不进 CI。
 
 ---
 

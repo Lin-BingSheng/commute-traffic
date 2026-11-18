@@ -49,9 +49,9 @@ BuildConfig.AMAP_WEB_KEY（编译期兜底：local.properties / CI Secret 注入
 
 展示、推送、推荐逻辑在两种模式下完全一致，区别只在数据来源。
 
-### 本机静态自检
+### 本机 QA
 
-本机无 Android SDK、不跑 Gradle，只运行 `node node-ref/static_check.js`（退出码 0 = 通过）做文本级静态自检；JVM 单测与编译由 GitHub Actions CI 执行 `gradle testDebugUnitTest` + `assembleDebug`。
+本机无 Android SDK、不跑 Gradle，统一运行 `node node-ref/qa/run_all.js`（退出码 0 = 通过）：先做当前实现的静态自检，再跑 28 个负向注入用例验证守卫确实能拦住回归写法，报告写入仓库内 `qa-artifacts/reports/`。JVM 单测与编译由 GitHub Actions CI 执行 `gradle testDebugUnitTest` + `assembleDebug`。详见 `node-ref/qa/README.md`。
 
 ---
 
@@ -129,8 +129,9 @@ app/src/main/
 │   └── util/                    # 调度 / 通知 / 路况工具（含 buildNotificationContent 四槽位纯函数）
 └── res/                         # 布局与资源
 
-node-ref/                        # 本机静态自检（不进安卓构建）
-└── static_check.js              # 唯一的本机静态守卫：R.* / binding.* / 调用签名 / 日志脱敏
+node-ref/                        # 本机 QA（不进安卓构建）
+├── static_check.js              # 本机静态守卫：R.* / binding.* / 调用签名 / 日志脱敏
+└── qa/                          # QA 统一入口与守卫负测，产物写 qa-artifacts/
 ```
 
 ---

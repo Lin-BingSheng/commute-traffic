@@ -12,8 +12,8 @@
 | 数据源 | App 内「设置 → 高德 Key」填写的 Key 优先；未填写时用 `BuildConfig.AMAP_WEB_KEY`（编译期注入）兜底；两者都为空走 mock 并置 `degraded`。不提供「强制模拟」开关（P1-1） |
 | mock 插入位置 | 在 `AmapClient` 数据源层插分支；`evaluate(ctx, routes)` / `AlarmReceiver` / `RouteDetailActivity` / `NotificationHelper` **全部复用**，不感知数据来源 |
 | 数据模型 | 复用既有 `Route` / `TrafficSegment` / `RouteTraffic`；非真实路况用 `RouteTraffic.degraded` 标识 |
-| 本环境限制 | 无 Android SDK/模拟器，仅有 Node 18/22；本机不跑 Gradle，编译与单测由 GitHub Actions CI 完成，本机只跑 `node-ref/static_check.js` 静态自检 |
-| 验证边界 | **可在本环境验证**：`node-ref/static_check.js` 静态自检；**仅能在 CI / Android Studio + 真机验证**：JVM 单测、AlarmManager 闹钟、通知展示、UI Activity、网络调用 |
+| 本环境限制 | 无 Android SDK/模拟器，仅有 Node 18/22；本机不跑 Gradle，编译与单测由 GitHub Actions CI 完成，本机只跑 `node node-ref/qa/run_all.js`（静态自检 + 守卫负测） |
+| 验证边界 | **可在本环境验证**：`node node-ref/qa/run_all.js` 静态自检与守卫负测；**仅能在 CI / Android Studio + 真机验证**：JVM 单测、AlarmManager 闹钟、通知展示、UI Activity、网络调用 |
 
 ---
 
@@ -90,10 +90,14 @@
 
 > `ScheduleUtils.kt` / `BootReceiver.kt` / `RouteStore.kt` 只做真机验证（见 §6）。`MainActivity` 的「设置」入口跳转 `SettingsActivity` 四分组（提醒设置 / 高德 Key / 通知与权限 / 关于），主页无 Key 状态行；`Prefs` 持久化时间与 Key；`AlarmReceiver` / `RouteDetailActivity` 调用 `evaluate(context, routes)`；`RoutePlanActivity` 经 POI / 地图选点录入并保存到本地存储（P0-6）。
 
-### 本机静态自检（`node-ref/static_check.js`）
+### 本机 QA（`node-ref/qa/`）
 | 路径 | 职责 |
 |---|---|
-| `node-ref/static_check.js` | 本机唯一仍在用的静态守卫：`R.*` / `binding.*` / 调用签名 / 日志脱敏 / 通知文案常量与 retired 符号 / 高德 SDK 原生相机路径 / 闹钟双槽位与 `intendedAt` 续排守卫等文本级自检；零第三方依赖，仅用 Node 内置 `fs` / `path`；编译与单测由 GitHub Actions CI 完成 |
+| `node-ref/static_check.js` | 静态守卫：`R.*` / `binding.*` / 调用签名 / 日志脱敏 / 通知文案常量与 retired 符号 / 高德 SDK 原生相机路径 / 闹钟双槽位与 `intendedAt` 续排守卫等文本级自检；零第三方依赖，仅用 Node 内置 `fs` / `path`；编译与单测由 GitHub Actions CI 完成 |
+| `node-ref/qa/run_all.js` | 统一入口：依次跑静态自检与守卫负测，汇总结果并把报告写入 `qa-artifacts/reports/` |
+| `node-ref/qa/static_check_negative_test.js` | 守卫负测：在临时副本上逐个注入回归写法并断言守卫报错；自建副本、自还原、自清理，不碰业务源码 |
+
+所有 QA 产物只落仓库内 `qa-artifacts/`，该目录被 `.gitignore` 排除；目录约定见 `node-ref/qa/README.md`。
 
 ### 文档
 | 路径 | 职责 |
@@ -248,8 +252,8 @@ sequenceDiagram
 
 ## 5. 可在本环境验证 vs 仅 Android Studio 验证
 
-### 5.1 可在本环境验证（静态自检）
-- **静态自检**：`node node-ref/static_check.js`，退出码 0 即通过。检查 `R.*` / `binding.*` / `AmapClient` 调用签名 / 原生相机路径 / 日志脱敏 / 通知文案常量与 retired 符号等文本级约定；不依赖 Android SDK、不跑 Gradle。
+### 5.1 可在本环境验证（静态自检 + 守卫负测）
+- **本机 QA**：`node node-ref/qa/run_all.js`，退出码 0 即通过。先检查 `R.*` / `binding.*` / `AmapClient` 调用签名 / 原生相机路径 / 日志脱敏 / 通知文案常量与 retired 符号等文本级约定，再用 28 个注入用例验证守卫确实会报错；不依赖 Android SDK、不跑 Gradle，产物写入 `qa-artifacts/reports/`。
 - **JVM 单测与编译**：由 GitHub Actions CI 执行 `gradle testDebugUnitTest` + `assembleDebug`，本机不跑。
 
 ### 5.2 仅能在用户 Android Studio + 真机验证（不在本环境验证）
@@ -272,7 +276,7 @@ sequenceDiagram
 | 本地存储 | `data/RouteStore.kt`、`util/Prefs.kt` | 路线列表 JSON 存取；上班/下班时间、精准闹钟状态、高德 Key | 真机（JVM 单测不具备 `Context`） |
 | 调度 | `util/ScheduleUtils.kt`、`AlarmReceiver.kt`、`BootReceiver.kt`、`ExactAlarmPermissionReceiver.kt` | 精准闹钟排程、到点拉取、开机与更新重排 | 真机 |
 | 展示与推送 | `MainActivity.kt`、`RouteEditActivity.kt`、`RoutePlanActivity.kt`、`MapPickerActivity.kt`、`RouteDetailActivity.kt`、`SettingsActivity.kt`、`ReminderDayActivity.kt`、`AboutActivity.kt`、`util/NotificationHelper.kt`、`res/` | 主页路线列表（复制 / 删除撤销）、四分组设置页、POI / 地图选点录入、详情对比、通知四槽位与降级提示 | 真机 |
-| 本机静态自检 | `node-ref/static_check.js` | `R.*` / `binding.*` / 调用签名 / 日志脱敏 / 通知文案常量等文本级自检 | `node node-ref/static_check.js`（退出码 0 = 通过） |
+| 本机 QA | `node-ref/static_check.js`、`node-ref/qa/` | 文本级静态自检 + 守卫负测（28 个注入用例） | `node node-ref/qa/run_all.js`（退出码 0 = 通过） |
 
 **验证边界**：纯逻辑由 JVM 单测覆盖（CI 执行）；闹钟、通知栏渲染、Activity 交互、真实网络调用只能真机验证；本机只跑静态自检。
 
@@ -281,7 +285,7 @@ sequenceDiagram
 ## 7. 依赖包列表
 
 - **Android**：第三方依赖 `androidx.core:core-ktx:1.12.0`、`androidx.appcompat:appcompat:1.6.1`、`com.google.android.material:material:1.11.0`、`androidx.constraintlayout:constraintlayout:2.1.4`、`com.amap.api:3dmap:10.0.600`；单测 `junit:junit:4.13.2`、`org.json:json:20240303`。
-- **本机静态自检**：`node-ref/static_check.js` 零第三方依赖，仅用 Node 内置 `fs` / `path`。
+- **本机 QA**：`node-ref/static_check.js` 与 `node-ref/qa/` 下脚本均零第三方依赖，仅用 Node 内置模块。
 
 ---
 

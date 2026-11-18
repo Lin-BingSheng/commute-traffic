@@ -20,6 +20,10 @@ app/src/main/res/values/secrets.xml
 # 从 CI 产物里拷出来暂存的 APK（同一个用途，别只堵一半的门）
 /ci-apk/
 
+# QA 产物：各迭代测试报告快照、设备验证数据、运行报告，体积大且是一次性留档，不入库
+# 可运行的 QA 脚本放在 node-ref/qa/（会被提交），产物一律落在 qa-artifacts/
+/qa-artifacts/
+
 # 固定签名材料（绝不入库；CI 从 GitHub Secrets 还原）
 .signing/
 *.keystore
