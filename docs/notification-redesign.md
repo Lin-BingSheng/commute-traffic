@@ -209,7 +209,7 @@
 
 ## 8. 与实现对齐的提示
 
-- 文案由 `TrafficUtils.buildNotificationContent(direction, results, timeLabel): NotificationContent` 生成（返回四槽位 data class：`title` / `subText` / `contentText` / `bigText`）。它有 **node-ref 镜像**，改文案要同步 `node-ref/index.js` 里同一串函数：入口 `buildNotificationContent`；拼装链 `statusLine` / `statusShort` / `notifSingleLine` / `notifRowLine` / `bandLine`；以及它们依赖的 `sortByDuration` / `pickRecommended` / `bandCells` / `bandEmoji` / `formatMeters` / `worstCongestedRoad`。常量 `NOTIF_BAND_CELLS` / `NOTIF_BAND_CELLS_COLLAPSED` / `MAX_NOTIFICATION_ROUTES` 两侧同值。`bandColorRes` / `colorRes` 服务于详情页与地图染色，不在通知链上。还要同步 `node-ref/contract.md` 第 7 / 13 节，以及 `node-ref/test.js` / `qa_ext_check.js` / `verify_iter2.js`，否则一致性测试会挂。
+- 文案由 `TrafficUtils.buildNotificationContent(direction, results, timeLabel): NotificationContent` 生成（返回四槽位 data class：`title` / `subText` / `contentText` / `bigText`）。拼装链为入口 `buildNotificationContent` → `statusLine` / `statusShort` / `notifSingleLine` / `notifRowLine` / `bandLine`，以及它们依赖的 `sortByDuration` / `pickRecommended` / `bandCells` / `bandEmoji` / `formatMeters` / `worstCongestedRoad`。常量 `NOTIF_BAND_CELLS` / `NOTIF_BAND_CELLS_COLLAPSED` / `MAX_NOTIFICATION_ROUTES` 集中在 `TrafficUtils.kt` 定义，不再有第二份。`bandColorRes` / `colorRes` 服务于详情页与地图染色，不在通知链上。逐字规格见 `docs/notification-copy-spec.md`（文案链的唯一真相源）；改文案要同步更新 Kotlin 单测里的逐字断言，否则 CI 会挂。
 - **`subText` 恒为空串**：`NotificationHelper` 不调 `setSubText`（字段保留只为四槽位结构不变）。
 - 折叠态正文是锁屏那一行，只写状态、堵多少和色带，放不下由系统省略尾部；`BigTextStyle` 展开态**每条路线 2 行、最多 3 条 = 6 行**，
   加标题 7 行。行数账见 copy spec §2.1。

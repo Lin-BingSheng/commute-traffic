@@ -65,9 +65,9 @@ object NotificationHelper {
             return
         }
 
-        // 查询时间在展示层生成后传入纯函数（保证纯函数可测、可镜像）
+        // 查询时间在展示层生成后传入纯函数（保证纯函数可测）
         val timeLabel = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-        // 四槽位文案由纯函数生成（与详情页/Node 一致）
+        // 四槽位文案由纯函数生成（与详情页口径一致）
         val content = TrafficUtils.buildNotificationContent(direction, results, timeLabel)
 
         // 降级（真实失败回退 mock）：标题前缀 ⚠️ + 展开态末行追加提示，不挡结论

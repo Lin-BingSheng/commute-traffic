@@ -13,7 +13,7 @@ import org.junit.Test
  * 依赖 build.gradle.kts 里的 testImplementation("org.json:json:...") 覆盖 android.jar 的 org.json stub。
  *
  * 关键：fixture 使用 **高德 v5 字段名**（road_name / step_distance / tmc_distance / tmc_status），
- * 且 `tmcs` 只挂在 `step.tmcs`（与 cost 同级）—— 已用真实响应确证（node-ref/sample/amap_v5_real.json：
+ * 且 `tmcs` 只挂在 `step.tmcs`（与 cost 同级）—— 已用真实响应确证：
  * 18 个 step 的 `tmcs` 全部在 step 下，`step.cost` 内只有 duration/tolls/toll_distance/toll_road/traffic_lights）。
  * 若有人把解析器字段名改回 v3（road / distance），或把 tmcs 改读 step.cost.tmcs，这些断言会立刻失败。
  */
@@ -127,7 +127,7 @@ class AmapClientParseTest {
     @Test
     fun parseAmapV5_realStepShape_parsed() {
         // 真实响应的 step 形状：instruction / orientation / step_distance / cost / tmcs
-        // （取自 node-ref/sample/amap_v5_real.json 的第 1 个 step，含「未知」状态）
+        // （取自真实响应样例的第 1 个 step，含「未知」状态）
         val route = Route("r1", "望京→天安门", 0, "望京", "天安门")
         val json = """
             {"status":"1","info":"OK","infocode":"10000","count":"1","route":{"paths":[{

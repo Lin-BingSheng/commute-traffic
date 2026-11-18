@@ -192,8 +192,7 @@ class RouteDetailActivity : AppCompatActivity() {
         }
         // 注意 `${minutes}` 必须带大括号：Kotlin 里中文字符是合法标识符字符，
         // 美元符后面直接跟 minutes 再接「分」，会被词法当成一个叫 minutes分 的整体标识符 →
-        // 未定义、编译不过。node-ref/test.js 的 B-14 守卫专拦这个（它连注释一起扫，
-        // 所以这段说明本身也不能照抄那种写法，否则守卫先被自己的注释点着）。
+        // 未定义、编译不过。这里也刻意不写裸插值，避免说明本身踩同一个坑。
         return "${minutes}分$arrow"
     }
 

@@ -9,7 +9,7 @@ import java.util.Locale
 
 /**
  * 确定性 mock 路况生成器（纯 Kotlin，无 android.* 依赖）。
- * 与 node-ref/index.js 的 mockDriving 逐字对应：算法、常量、输出契约一致。
+ * 算法、常量与输出契约都固定在本文件内，便于独立核对。
  * 种子由 (route.id | date | hour) 经 FNV-1a32 派生，保证同输入稳定可复现。
  */
 object MockClient {
@@ -101,7 +101,7 @@ object MockClient {
         val downIndex = if (nSeg > 1) 1 + ((seed shr 5) % (nSeg - 1).toUInt()).toInt() else 1
 
         val segments = mutableListOf<TrafficSegment>()
-        // 同路名累加米数；LinkedHashMap 保持首次出现顺序（与 node-ref 的数组 + 线性查找等价）
+        // 同路名累加米数；LinkedHashMap 保持首次出现顺序
         val congested = LinkedHashMap<String, Int>()
         val base = distanceMeters / nSeg
         var remainder = distanceMeters - base * nSeg
@@ -133,7 +133,6 @@ object MockClient {
      * 只用于地图页在「未配 Key」时也有线可画 —— 否则地图上只有标记、没有路线，
      * 看起来像功能坏了。坐标是虚构的，但**以起点坐标为基准**（起点没有坐标时才用北京附近），
      * 避免出现「标记在厦门、折线在北京」这种一眼假的画面。`degraded=true` 已在 UI 上提示。
-     * 与 node-ref/index.js: mockPolylineSegments 逐字对应。
      */
     private fun buildPolylineSegments(
         segments: List<TrafficSegment>,

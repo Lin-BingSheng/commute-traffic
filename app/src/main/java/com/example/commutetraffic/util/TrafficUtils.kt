@@ -14,7 +14,7 @@ object TrafficUtils {
      * **格数是产品定的「看几段」的粒度，不是设备宽度的推算结果**：14 段能看出红黄分布，
      * 又不至于细到读不出「哪一段红」。它不随屏幕、字体、ROM 通知模板变化，换机型不重新标定。
      * 一行放不下时由系统从右往左省略，先丢色带尾段；代码不做任何宽度判定。
-     * 要改粒度就改这一个常量，Kotlin 与 node-ref/index.js 同步改。
+     * 要改粒度就改这一个常量。
      */
     const val NOTIF_BAND_CELLS = 14
 
@@ -27,8 +27,6 @@ object TrafficUtils {
      *
      * 折叠态正文固定按「结论 → 两个半角空格 → 色带」输出，色带在行尾。窄屏或大字号下
      * 由系统从右往左省略，先丢的是色带尾段，保住「拥堵」这个结论；代码不做任何宽度判定。
-     *
-     * 与 node-ref/index.js: NOTIF_BAND_CELLS_COLLAPSED 逐字对应。
      */
     const val NOTIF_BAND_CELLS_COLLAPSED = 4
 
@@ -111,7 +109,7 @@ object TrafficUtils {
      * - 空串 / 全空白 -> `""`（调用方据此判断"未配置"）
      * - 长度 <= 8 -> `"****"`（前后 4 位会拼成完整 Key，一律全掩码）
      *
-     * 纯函数，无 android.* 依赖，与 node-ref/index.js: maskKey 逐字对应。
+     * 纯函数，无 android.* 依赖。
      */
     fun maskKey(key: String): String {
         val k = key.trim()
@@ -130,7 +128,7 @@ object TrafficUtils {
     /**
      * 按耗时升序排序。error 非空的路线排在最后（它们没有有效耗时）。
      * 耗时相同时，更顺畅的排前面（用 statusRank）。
-     * 稳定排序：完全并列时保持输入顺序。与 node-ref/index.js: sortByDuration 逐字对应。
+     * 稳定排序：完全并列时保持输入顺序。
      */
     fun sortByDuration(list: List<RouteTraffic>): List<RouteTraffic> =
         list.sortedWith(
@@ -148,7 +146,7 @@ object TrafficUtils {
      * App 详情页**不再用它**：详情页是像素画布，直接按分段距离比例 drawRect
      * （见 `widget/BandView`），段数不受格数限制。
      *
-     * 算法（与 node-ref/index.js: bandCells 逐字对应）：
+     * 算法：
      *   1. total = Σ segment.distance；total <= 0 或 cells <= 0 -> 空列表
      *   2. cellWidth = total / cells（浮点）
      *   3. 分段按顺序占 [cursor, cursor+distance)，与每个格求重叠长度，按状态累加票数（Double）
@@ -238,7 +236,7 @@ object TrafficUtils {
         val title: String,
         /**
          * **已停用槽位**：`NotificationHelper` 不再调 `setSubText`，本字段恒为 `""`。
-         * 保留字段只是为了让「四槽位」结构与 node-ref 镜像不变；要删需同步契约 §7。
+         * 保留字段是为了维持「四槽位」结构不变；要删需同步调用方与相关文档。
          * 停用原因见 [buildNotificationContent]（给 title 腾宽度）。
          */
         val subText: String,
@@ -250,7 +248,7 @@ object TrafficUtils {
      * 里程格式化（统一规则）：
      *   >= 1000m -> "3.2公里"（四舍五入到 0.1 公里；整数公里不带小数，如 "22公里"）
      *   <  1000m -> "800米"
-     * 纯函数，无 android.* 依赖，与 node-ref/index.js: formatMeters 逐字对应。
+     * 纯函数，无 android.* 依赖。
      */
     fun formatMeters(meters: Int): String {
         if (meters < 1000) return "${meters}米"
@@ -262,9 +260,9 @@ object TrafficUtils {
 
     /**
      * 最堵的那一段路：按 [CongestedRoad.meters] 取最大；列表为空返回 null（即「无拥堵」）。
-     * 米数并列时保留**首次出现**的那条（maxByOrNull 只在严格更大时替换，与 node 侧 `>` 判断一致）。
+     * 米数并列时保留**首次出现**的那条（maxByOrNull 只在严格更大时替换）。
      *
-     * 纯函数、无 android.* 依赖，与 node-ref/index.js: worstCongestedRoad 逐字对应。
+     * 纯函数、无 android.* 依赖。
      * 调用方只在 congestedMeters > 0 时取用它（无拥堵时路名没有意义）。
      */
     fun worstCongestedRoad(roads: List<CongestedRoad>): CongestedRoad? =
@@ -286,7 +284,7 @@ object TrafficUtils {
      * 它拼完这一行就是详情页折叠态的全部文字，所以这一行必须自己把里程说清，不能指望别的行。
      * **本函数一个字都不改**（详情页依赖它）。
      *
-     * 纯函数、无 android.* 依赖（中文硬编码以保持与 node 镜像），与 node-ref/index.js: statusLine 逐字对应。
+     * 纯函数、无 android.* 依赖，中文文案直接硬编码。
      */
     fun statusLine(rt: RouteTraffic): String = buildString {
         append(label(rt.worstStatus))
@@ -361,8 +359,7 @@ object TrafficUtils {
 
     /**
      * 纯函数：生成通知的四个槽位文案。逐字规格见 `docs/notification-copy-spec.md`（该文案链的唯一真相源）。
-     * 无 android.* 依赖（中文直接硬编码，与 node-ref 保持 1:1 镜像），
-     * 与 node-ref/index.js: buildNotificationContent 逐字对应。
+     * 无 android.* 依赖，中文文案直接硬编码。
      *
      * 三个原则 + 一条基准（所有取舍都从这里来）：
      * 1. **一个槽位只说一件事，且说这件事的那一半** —— title 说「谁 + 多久」，
@@ -407,7 +404,7 @@ object TrafficUtils {
      * @param direction  DIR_WORK(0) / DIR_HOME(1)
      * @param results    该方向全部候选路线的评估结果（顺序为用户录入顺序，内部会按耗时重排）
      * @param timeLabel  查询时间（形如 "08:05"）。**本版不参与任何槽位**（「预计几点到」是 P1，
-     *                   见规格 §10），保留参数只为让四槽位镜像签名与调用方保持不变。
+     *                   见规格 §10），保留参数只为让四槽位签名与调用方保持不变。
      */
     @Suppress("UNUSED_PARAMETER")
     fun buildNotificationContent(
@@ -478,7 +475,6 @@ object TrafficUtils {
      * 输出 `缓行 · 800米`，消除误报（真机实测「缓行 + 全绿色带」却显示「全程没有堵点」的矛盾根源）。
      *
      * 只有 1 条路线时这一行**允许折行**（路名不截断）：没有别的路线要跟它上下对比，折行不会打散版面。
-     * 与 node-ref/index.js: notifSingleLine 逐字对应。
      */
     internal fun notifSingleLine(rt: RouteTraffic): String =
         if (rt.worstStatus == "畅通") "全程没有堵点" else statusShort(rt)
@@ -492,8 +488,6 @@ object TrafficUtils {
      *
      * 多条路线时每一行必须自报姓名和耗时，否则读者没法把行和路线对上 —— 横向对比就是展开态存在的理由。
      * 分隔符用单空格而不是 ` · `：表格行字段多，每处 ` · ` 多花 1 个字。
-     *
-     * 与 node-ref/index.js: notifRowLine 逐字对应。
      */
     internal fun notifRowLine(rt: RouteTraffic): String = buildString {
         append(rt.route.name).append(' ').append(rt.durationMin).append("分 ")
@@ -510,7 +504,7 @@ object TrafficUtils {
      * 缓行段的路名不记录（见 [buildNotificationContent] 的窄口径说明 / 规格 §11），
      * 所以缓行里程拼进文案时**不带路名**。
      *
-     * 纯函数、无 android.* 依赖，与 node-ref/index.js: slowMeters 逐字对应。
+     * 纯函数、无 android.* 依赖。
      */
     internal fun slowMeters(segments: List<TrafficSegment>): Int =
         segments.filter { it.status == "缓行" }.sumOf { it.distance }
@@ -527,7 +521,7 @@ object TrafficUtils {
      *   - 其余（顺畅 / 未知）-> 0，不拼里程。
      * 路名缺位（`congestedRoads` 为空，或取到的路名为空串）时退化为 `{状态词} · {里程}`，句式不变。
      *
-     * 纯函数、无 android.* 依赖，与 node-ref/index.js: statusShort 逐字对应。
+     * 纯函数、无 android.* 依赖。
      */
     internal fun statusShort(rt: RouteTraffic): String = buildString {
         append(label(rt.worstStatus))
@@ -542,16 +536,13 @@ object TrafficUtils {
     }
 
     /**
-     * 估算**纯文字行**的显示宽度（汉字/全角 = 1，ASCII = 0.5；按 UTF-16 码元逐个计数，
-     * 与 JS 的 charCodeAt 循环一致）。
+     * 估算**纯文字行**的显示宽度（汉字/全角 = 1，ASCII = 0.5；按 UTF-16 码元逐个计数）。
      *
      * 只用于**详情页路段清单**（[ROADS_LINE_MAX_WIDTH]）的截断判定。**不参与任何输出**，
      * **通知链上不再有任何调用者**：通知文案不做宽度判定，格数是产品粒度、不是量出来的。
      *
      * **绝对不要拿它量色带**：一个 🟩 是代理对，这里按 2 个 UTF-16 码元算 2.0，
      * 与视觉宽度完全不是一回事。色带格数（折叠 4 / 展开 14）与设备无关，不进这个函数。
-     *
-     * 与 node-ref/index.js: displayWidth 逐字对应。
      *
      * `internal` 而不是 `private`：详情页路段清单的截断单测要直接量它，
      * 那条不变量如果不能在测试里直接量，就只能靠肉眼核对字符串，等于没锁。

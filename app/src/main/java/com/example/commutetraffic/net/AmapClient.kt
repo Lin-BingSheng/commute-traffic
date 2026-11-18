@@ -161,7 +161,7 @@ object AmapClient {
 
     /**
      * 纯函数：高德 `v3/place/text` JSON -> `List<PoiItem>`。
-     * 仅依赖 org.json 与 model，不含 `android.*`，与 `node-ref/index.js: parsePoiSearch` 逐字对应。
+     * 仅依赖 org.json 与 model，不含 `android.*`，可在 JVM 单测中直接调用。
      *
      * 过滤判据：**拿不到坐标的条目一律丢弃**（否则用户选中了却没坐标，等于回到旧 bug）。
      * - `status != "1"` -> 空列表（失败，含 QPS 超限 `infocode=10021`）；
@@ -195,7 +195,7 @@ object AmapClient {
      * 纯函数：下拉列表第二行文案 —— `城市+区 · 类型首段`（例：`北京市朝阳区 · 商务住宅`）。
      *
      * 降级规则：城市/区都为空则用 `address`；`type` 为空则只显示地区；两者都空返回空串
-     * （UI 侧据此隐藏第二行）。与 `node-ref/index.js: poiSubtitle` 逐字对应。
+     * （UI 侧据此隐藏第二行）。
      */
     fun poiSubtitle(poi: PoiItem): String {
         val typeFirst = poi.type.split(";").firstOrNull()?.trim().orEmpty()
@@ -314,7 +314,7 @@ object AmapClient {
 
     /**
      * 纯函数：高德 v5 驾车路径规划 JSON -> RouteTraffic。
-     * 仅依赖 org.json 与 model，不含 android.*，与 node-ref/index.js: parseAmapV5 逐字对应。
+     * 仅依赖 org.json 与 model，不含 android.*，可在 JVM 单测中直接调用。
      *
      * ### 折线按 step 染色（而不是按 tmc 分层）
      * v5 的 `tmcs[]` 只有 `tmc_distance`，**没有**「该 tmc 对应 polyline 的哪几个点」。
@@ -440,7 +440,7 @@ object AmapClient {
     /**
      * 取某个 step 的 tmc 数组：**只读 `step.tmcs` 单一层级**。
      *
-     * 已用真实响应确证（`node-ref/sample/amap_v5_real.json`，望京→天安门，19595 米 / 4833 秒 /
+     * 已用真实响应确证（望京→天安门，19595 米 / 4833 秒 /
      * 18 个 step / 196 个 tmc 分段 / 5 种路况状态）：v5 的 `tmcs` 挂在 step 下、与 `cost` 同级，
      * 而 `step.cost` 内部只有 `duration / tolls / toll_distance / toll_road / traffic_lights`，
      * **没有 `tmcs`**。

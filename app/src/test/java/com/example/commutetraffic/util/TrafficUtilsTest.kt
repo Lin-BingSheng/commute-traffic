@@ -61,7 +61,7 @@ class TrafficUtilsTest {
         require(built.worstStatus == status) {
             // 注意模板一律用大括号形式（如 ${name}）：裸插值紧跟全角逗号时，Kotlin 词法会把
             // 「变量名 + 中文标点」当成一个整体标识符（中文字符是合法标识符字符）→ 编译失败。
-            // test.js 的 B-14 守卫专拦这一类，注释里也别写裸插值。
+            // 这类裸插值曾导致编译失败，注释里也别写裸插值。
             "rt(${name})：传入 status=${status}，但 segments 派生出 ${built.worstStatus}。" +
                 "status 应当写「最堵那一段」的状态，不是整条路的平均；" +
                 "想造拥堵就把它放进 cong 参数（拥堵段），不要同时传 status=\"畅通\"。"

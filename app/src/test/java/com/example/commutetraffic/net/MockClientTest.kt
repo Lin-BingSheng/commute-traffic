@@ -10,7 +10,7 @@ import org.junit.Test
 
 /**
  * MockClient 纯逻辑单元测试（JVM，无需真机/模拟器）。
- * 与 node-ref/test.js 的断言同源，覆盖 PRD「Mock 数据验收标准」：
+ * 覆盖 PRD「Mock 数据验收标准」：
  * 三态可区分 / 耗时 20–60 / 稳定可复现 / 字段完整 / degraded=false。
  */
 class MockClientTest {

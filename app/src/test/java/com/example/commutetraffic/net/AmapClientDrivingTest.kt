@@ -11,7 +11,7 @@ import org.junit.Test
  * 约定（本次修复的缺陷）：未配 Key 走 mock 时 **degraded 必须为 true** —— 数据是假的，
  * 必须让 UI/通知能带上「当前为模拟数据」提示，不能再像旧实现那样静默返回 degraded=false。
  *
- * 真实网络分支不在 JVM 单测范围内（无 mock server），由 node-ref 侧的真实响应样例交叉验证。
+ * 真实网络分支不在 JVM 单测范围内（无 mock server）。
  */
 class AmapClientDrivingTest {
 
