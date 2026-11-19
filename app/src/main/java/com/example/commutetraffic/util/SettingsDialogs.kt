@@ -107,7 +107,7 @@ object SettingsDialogs {
             Toast.makeText(activity, R.string.key_guide_sha1_copied, Toast.LENGTH_SHORT).show()
         }
 
-        view.findViewById<View>(R.id.btnOpenSite).setOnClickListener {
+        view.findViewById<View>(R.id.tvOpenSite).setOnClickListener {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://lbs.amap.com"))
             // 没装浏览器时 resolveActivity 为空，直接 startActivity 会崩
             if (intent.resolveActivity(activity.packageManager) != null) {

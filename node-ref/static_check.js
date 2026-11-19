@@ -2197,9 +2197,37 @@ function rhsExpression(src, at) {
   const dlgFile = ktFiles.find((p) => path.basename(p) === 'SettingsDialogs.kt');
   const dlgSrc = dlgFile ? fs.readFileSync(dlgFile, 'utf8') : '';
   const guideLay = fs.readFileSync(path.join(RES, 'layout/dialog_key_guide.xml'), 'utf8');
-  for (const id of ['btnCopyPackage', 'btnCopySha1', 'btnOpenSite']) {
+  // 官网入口与两个复制图标都必须接线；官网入口是文字链接，不是按钮
+  for (const id of ['btnCopyPackage', 'btnCopySha1', 'tvOpenSite']) {
     if (!guideLay.includes(`@+id/${id}`)) problems.push(`dialog_key_guide.xml: 缺少 @+id/${id}`);
     if (!dlgSrc.includes(`R.id.${id}`)) problems.push(`SettingsDialogs: R.id.${id} 未接线（死按钮）`);
+  }
+  const siteTag = elementTag(guideLay, 'tvOpenSite');
+  if (!siteTag) {
+    problems.push('dialog_key_guide.xml: 找不到官网入口 tvOpenSite');
+  } else {
+    if (!/^<TextView[\s>]/.test(siteTag)) {
+      problems.push('dialog_key_guide.xml: 官网入口必须是普通 TextView 文字链接，不能做成按钮');
+    }
+    for (const attr of [
+      'android:text="@string/key_guide_site"',
+      'android:textColor="?attr/colorPrimary"',
+      'android:clickable="true"',
+      '?android:attr/selectableItemBackground'
+    ]) {
+      if (!siteTag.includes(attr)) problems.push(`dialog_key_guide.xml: 官网文字链接缺少 ${attr}`);
+    }
+  }
+  if (/TonalButton/.test(guideLay)) {
+    problems.push('dialog_key_guide.xml: 教程弹窗里出现按钮形态的官网入口（TonalButton）');
+  }
+  for (const name of ['key_guide_link', 'key_guide_site']) {
+    const m = stringsXml.match(new RegExp(`<string\\s+name="${name}"\\s*>([\\s\\S]*?)</string>`));
+    if (!m) {
+      problems.push(`strings.xml: 缺少 ${name}`);
+    } else if (!m[1].includes('<u>') || !m[1].includes('</u>')) {
+      problems.push(`strings.xml: ${name} 必须是带下划线的文字链接（用 <u> 包裹）`);
+    }
   }
   if (!/Intent\(Intent\.ACTION_VIEW/.test(dlgSrc) ||
       !/Uri\.parse\(\s*["']https:\/\/lbs\.amap\.com/.test(dlgSrc)) {

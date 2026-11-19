@@ -22,16 +22,19 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnOpenSite"
-            style="@style/Widget.Material3.Button.TonalButton"
+        <!-- 官网入口是网页式文字链接，不做成按钮 -->
+        <TextView
+            android:id="@+id/tvOpenSite"
             android:text="@string/key_guide_site"
+            android:textColor="?attr/colorPrimary"
+            android:textSize="14sp"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:minHeight="0dp"
-            android:insetTop="0dp"
-            android:insetBottom="0dp" />
+            android:background="?android:attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingVertical="4dp" />
 
         <TextView
             android:text="@string/key_guide_step2"

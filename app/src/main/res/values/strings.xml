@@ -181,7 +181,7 @@
     <string name="amap_key_title">Web服务 Key</string>
     <string name="map_key_title">Android平台 Key</string>
     <string name="key_input_hint">Key</string>
-    <string name="key_guide_link">如何申请 Key</string>
+    <string name="key_guide_link"><u>如何申请 Key</u></string>
     <string name="key_status_none">尚未配置</string>
     <string name="map_key_current">当前已配置：%1$s</string>
     <string name="map_key_current_none">尚未配置，地图选点不可用</string>
@@ -191,7 +191,7 @@
     <!-- ============ 申请 Key 教程（只从两个填 Key 弹窗的文字入口进入） ============ -->
     <string name="key_guide_title">如何申请高德 Key</string>
     <string name="key_guide_step1">第 1 步　注册并实名\n在高德开放平台注册账号，完成实名认证。</string>
-    <string name="key_guide_site">前往高德开放平台</string>
+    <string name="key_guide_site"><u>前往高德开放平台</u></string>
     <string name="key_guide_step2">第 2 步　创建应用\n在控制台创建一个应用，名称随意。</string>
     <string name="key_guide_step3">第 3 步　添加两个 Key\n在应用下添加两个 Key：一个选「Web服务」，一个选「Android平台」。</string>
     <string name="key_guide_step4">第 4 步　绑定包名与签名\nAndroid平台 Key 要填下面两项，点右侧图标复制：</string>
