@@ -1,54 +1,144 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 申请 Key 引导弹窗：可滚动步骤 + 显示并一键复制包名/签名 SHA1。全部文案走 strings.xml。 -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:orientation="vertical"
+<!-- 申请高德 Key 教程：5 步操作，第 4 步用两个独立栏位显示包名与签名 SHA1。
+     官网只在这里出现一次；弹窗只有「知道了」一个按钮（由 AlertDialog 提供）。 -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:paddingTop="8dp">
-
-    <ScrollView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:maxHeight="340dp"
-        android:fillViewport="false">
-
-        <TextView
-            android:id="@+id/tvKeyGuideSteps"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:paddingHorizontal="24dp"
-            android:textSize="14sp"
-            android:lineSpacingExtra="4dp" />
-    </ScrollView>
-
-    <TextView
-        android:id="@+id/tvSignInfo"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:paddingHorizontal="24dp"
-        android:textColor="?android:attr/textColorSecondary"
-        android:textSize="12sp" />
+    android:maxHeight="400dp"
+    android:fillViewport="false">
 
     <LinearLayout
+        android:orientation="vertical"
+        android:paddingHorizontal="24dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="8dp"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:orientation="horizontal"
-        android:paddingHorizontal="16dp">
+        android:layout_height="wrap_content">
 
-        <Button
-            android:id="@+id/btnCopyPackage"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/key_guide_copy_pkg" />
+        <TextView
+            android:text="@string/key_guide_step1"
+            android:textSize="14sp"
+            android:lineSpacingExtra="4dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
 
-        <Button
-            android:id="@+id/btnCopySha1"
-            android:layout_width="0dp"
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnOpenSite"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:text="@string/key_guide_site"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/key_guide_copy_sha1" />
+            android:layout_marginTop="8dp"
+            android:minHeight="0dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp" />
+
+        <TextView
+            android:text="@string/key_guide_step2"
+            android:textSize="14sp"
+            android:lineSpacingExtra="4dp"
+            android:layout_marginTop="16dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:text="@string/key_guide_step3"
+            android:textSize="14sp"
+            android:lineSpacingExtra="4dp"
+            android:layout_marginTop="16dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:text="@string/key_guide_step4"
+            android:textSize="14sp"
+            android:lineSpacingExtra="4dp"
+            android:layout_marginTop="16dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <!-- 第 4 步的两个独立栏位：值可选中，右侧图标一键复制 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="#F2F4F7"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="6dp"
+            android:paddingVertical="6dp">
+
+            <TextView
+                android:text="@string/key_guide_package"
+                android:textSize="13sp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+
+            <TextView
+                android:id="@+id/tvPackage"
+                android:textSize="13sp"
+                android:textIsSelectable="true"
+                android:layout_weight="1"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="2dp" />
+
+            <ImageButton
+                android:id="@+id/btnCopyPackage"
+                android:src="@drawable/ic_copy"
+                android:tint="?attr/colorOnSurfaceVariant"
+                android:contentDescription="@string/key_guide_copy_pkg"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:padding="8dp"
+                android:layout_width="40dp"
+                android:layout_height="40dp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="#F2F4F7"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="6dp"
+            android:paddingVertical="6dp">
+
+            <TextView
+                android:text="@string/key_guide_sha1"
+                android:textSize="13sp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+
+            <TextView
+                android:id="@+id/tvSha1"
+                android:textSize="13sp"
+                android:textIsSelectable="true"
+                android:layout_weight="1"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="2dp" />
+
+            <ImageButton
+                android:id="@+id/btnCopySha1"
+                android:src="@drawable/ic_copy"
+                android:tint="?attr/colorOnSurfaceVariant"
+                android:contentDescription="@string/key_guide_copy_sha1"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:padding="8dp"
+                android:layout_width="40dp"
+                android:layout_height="40dp" />
+        </LinearLayout>
+
+        <TextView
+            android:text="@string/key_guide_step5"
+            android:textSize="14sp"
+            android:lineSpacingExtra="4dp"
+            android:layout_marginTop="16dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
     </LinearLayout>
-</LinearLayout>
+</ScrollView>

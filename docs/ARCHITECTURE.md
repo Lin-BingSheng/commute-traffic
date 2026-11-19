@@ -3,6 +3,7 @@
 > 覆盖：数据源（真实 / 模拟）切换与降级标识、核心纯逻辑的实现与验证边界、
 > 模块与文件职责、跨文件共享约定。
 > 面向落地，供工程师（寇豆码）实现，架构师（高见远）输出。
+> 用户可见界面的通用约束见 `docs/UI-DESIGN-PRINCIPLES.md`（简洁 / 意图清晰 / 高效 / 心智负担低 / 渐进披露 / 减少耦合）。
 
 ## 0. 设计总览与硬约束
 
@@ -86,7 +87,7 @@
 | `app/src/main/java/com/example/commutetraffic/model/HolidayTable.kt` | 提醒日模式枚举与节假日表 |
 | `app/src/main/java/com/example/commutetraffic/util/HolidayStore.kt` | 节假日表本地存取 |
 | `app/src/main/java/com/example/commutetraffic/net/HolidayClient.kt` | 节假日表联网刷新与新鲜度检查 |
-| `app/src/main/res/values/strings.xml` | `degraded_hint`（`⚠️ 当前为模拟数据，非真实路况`）及设置页 / Key 弹窗文案 |
+| `app/src/main/res/values/strings.xml` | `degraded_hint`（`当前路况不准确，请检查 Key 配置`）及设置页 / Key 弹窗文案 |
 
 > `ScheduleUtils.kt` / `BootReceiver.kt` / `RouteStore.kt` 只做真机验证（见 §6）。`MainActivity` 的「设置」入口跳转 `SettingsActivity` 四分组（提醒设置 / 高德 Key / 通知与权限 / 关于），主页无 Key 状态行；`Prefs` 持久化时间与 Key；`AlarmReceiver` / `RouteDetailActivity` 调用 `evaluate(context, routes)`；`RoutePlanActivity` 经 POI / 地图选点录入并保存到本地存储（P0-6）。
 
@@ -296,7 +297,7 @@ sequenceDiagram
 3. **label 映射**：严重拥堵→严重拥堵，拥堵→拥堵，缓行→缓行，畅通→**顺畅**，未知→未知。
 4. **色值**（`res/values/colors.xml`）：填充色 `status_smooth=#1BC34B`、`status_slow=#FF9F00`、`status_jam=#FF3B30`、`status_heavy=#B71C1C`、`status_unknown=#9E9E9E`；另有 `status_*_text` 深色供文字使用（`status_smooth_text=#2E7D32`、`status_slow_text=#B26A00`、`status_jam_text=#C62828`、`status_heavy_text=#8E0000`、`status_unknown_text=#757575`）。
 5. **Key 来源约定**：`Prefs.getAmapKey(ctx)`（App 内「设置 → 高德 Key」填写，SharedPreferences 持久化）优先 → `BuildConfig.AMAP_WEB_KEY`（编译期注入）兜底 → 都为空走 mock。不提供「强制模拟」开关（P1-1）。掩码统一用 `TrafficUtils.maskKey`：前 4 位 + 固定 4 个 `*` + 后 4 位，长度 ≤ 8 时全掩码 `****`，空串返回空串；掩码前先 `trim`，不泄露真实长度。
-6. **降级标识约定**：`RouteTraffic.degraded == true` 表示"非真实路况"，成因有两种——未配 Key 走 mock、真实调用失败回退 mock。展示层的提示文案是 `R.string.degraded_hint`（`⚠️ 当前为模拟数据，非真实路况`），对两种成因都成立，**不写死单一成因**；通知标题额外加 `⚠️` 前缀，展开态末行追加该文案。
+6. **降级标识约定**：`RouteTraffic.degraded == true` 表示"非真实路况"，成因有两种——未配 Key 走 mock、真实调用失败回退 mock。展示层的提示文案是 `R.string.degraded_hint`（`当前路况不准确，请检查 Key 配置`），对两种成因都成立，**不写死单一成因**；通知标题额外加 `⚠️` 前缀，展开态末行追加该文案。
 7. **方向常量**：`DIR_WORK=0`、`DIR_HOME=1`。
 8. **拥堵里程**：`congestedMeters` = `segments` 中 `status ∈ {拥堵,严重拥堵}` 的 `distance` 之和（米），100% 来自高德 tmcs（`tmc_distance`）。高德 v5 的 `cost` 只有 `duration / tolls / toll_distance / toll_road / traffic_lights`，没有"理论畅通耗时"字段，故不设该类指标。
 9. **确定性 mock 算法**：
@@ -357,4 +358,4 @@ sequenceDiagram
 
 - 当前取值：固定随机可演示、每方向不强制上限、IMPORTANCE_HIGH 不动、仅到点算一次、途经点支持但选填。
 - 不提供「强制模拟」开关（P1-1）；`AmapClient.resolveKey` 之后没有强制位。
-- 通知不区分降级成因（未配 Key / 调用失败）是有意取舍：`degraded` 若携带成因需同步 `Models` 与单测；Key 配置状态在设置页显示，通知里"当前为模拟数据"已把结论说清。
+- 通知不区分降级成因（未配 Key / 调用失败）是有意取舍：`degraded` 若携带成因需同步 `Models` 与单测；Key 配置状态在设置页显示，通知里"当前路况不准确，请检查 Key 配置"已把结论说清。

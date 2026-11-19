@@ -1,42 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  地图 Key（Android 平台）输入弹窗，持久化到 commute_prefs/amap_android_key。
-  与 dialog_amap_key.xml（Web 服务 Key）刻意分开：两个弹窗的说明文字完全不同，
-  共用一个布局就必须在代码里改文案，反而更容易把「服务平台」说错。
-
-  - tvMapKeyCurrent：当前已配置的 Key（掩码，前 4 后 4），未配置时显示「地图选点不可用」
-  - etMapKey：输入新 Key；留空保存 = 不改动；清空需按弹窗的「清空」按钮
--->
+<!-- Android平台 Key 填写弹窗：与 Web服务 Key 弹窗同一套结构。
+     包名、签名 SHA1、官网地址只在教程弹窗出现，不在这里重复。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="vertical"
     android:padding="24dp"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
 
-    <TextView
-        android:id="@+id/tvMapKeyCurrent"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/map_key_current_none"
-        android:textSize="14sp" />
-
     <EditText
         android:id="@+id/etMapKey"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:hint="@string/map_key_hint"
+        android:hint="@string/key_input_hint"
         android:importantForAutofill="no"
         android:inputType="text"
         android:maxLines="1"
-        android:textSize="14sp" />
+        android:textSize="16sp" />
 
-    <!-- 文案由代码填入（带 packageName 参数，见 MainActivity#openMapKeyDialog） -->
+    <!-- 文字入口，不是按钮：点它打开同一个教程弹窗 -->
     <TextView
-        android:id="@+id/tvMapKeyHelp"
-        android:layout_width="match_parent"
+        android:id="@+id/tvMapKeyGuide"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:textSize="12sp" />
+        android:layout_marginTop="20dp"
+        android:background="?android:attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingVertical="4dp"
+        android:text="@string/key_guide_link"
+        android:textColor="?attr/colorPrimary"
+        android:textSize="14sp" />
 
 </LinearLayout>

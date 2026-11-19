@@ -43,6 +43,7 @@ class RouteDetailActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityRouteDetailBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        findViewById<View>(R.id.btnBack).setOnClickListener { finish() }
 
         direction = intent.getIntExtra("direction", DIR_WORK)
         // 标题走 strings.xml，不在代码里写字面量：写死在代码里的中文，换语言时会被整套漏掉

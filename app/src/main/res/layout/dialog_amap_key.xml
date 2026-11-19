@@ -1,38 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  高德 Key 输入弹窗（App 内运行时填写，持久化到 commute_prefs/amap_web_key）。
-  - tvCurrentKey：显示当前已配置的 Key（掩码，前 4 后 4），未配置时显示「正在使用模拟数据」
-  - etKey：输入新 Key；留空保存 = 不改动；清空需按弹窗的「清空」按钮
--->
+<!-- Web服务 Key 填写弹窗：只有输入框与「如何申请 Key」文字入口。
+     包名、签名 SHA1、官网地址只在教程弹窗出现，不在这里重复。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="vertical"
     android:padding="24dp"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
 
-    <TextView
-        android:id="@+id/tvCurrentKey"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/amap_key_current_none"
-        android:textSize="14sp" />
-
     <EditText
         android:id="@+id/etKey"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:hint="@string/amap_key_hint"
+        android:hint="@string/key_input_hint"
         android:importantForAutofill="no"
         android:inputType="text"
         android:maxLines="1"
-        android:textSize="14sp" />
+        android:textSize="16sp" />
 
+    <!-- 文字入口，不是按钮：点它打开同一个教程弹窗 -->
     <TextView
-        android:layout_width="match_parent"
+        android:id="@+id/tvAmapKeyGuide"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:text="@string/amap_key_help"
-        android:textSize="12sp" />
+        android:layout_marginTop="20dp"
+        android:background="?android:attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingVertical="4dp"
+        android:text="@string/key_guide_link"
+        android:textColor="?attr/colorPrimary"
+        android:textSize="14sp" />
 
 </LinearLayout>

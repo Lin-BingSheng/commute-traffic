@@ -3,7 +3,9 @@ package com.example.commutetraffic.util
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.view.View
 import android.widget.EditText
 import android.widget.TextView
@@ -12,113 +14,66 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.example.commutetraffic.R
-import com.example.commutetraffic.net.AmapClient
 import java.security.MessageDigest
 
 /**
- * 设置相关的弹窗与选择器，从 MainActivity 迁出，供主页 Key 状态条与设置页共用。
- * 保留原逻辑与布局引用（dialog_amap_key.xml / dialog_map_key.xml）。
+ * 设置相关弹窗。两种 Key 各自一个填写弹窗，共用一个教程弹窗。
+ * 填写弹窗只管填 Key：当前值由设置页摘要统一显示，包名 / 签名 / 官网只在教程里出现。
  */
 object SettingsDialogs {
 
-    /**
-     * 高德 Web 服务 Key 填写弹窗。
-     * - 显示生效值（[AmapClient.resolveKey]：App 内优先，否则编译期注入）；
-     * - 输入框留空保存 = 不改动；「清空」只清 App 内那份（可能回退到编译期注入或模拟数据）。
-     * [onSaved] 在保存/清空后回调，用于刷新调用方（主页状态条 / 设置页摘要）。
-     */
+    /** Web服务 Key（搜索地点、规划路线）。只有输入框、如何申请入口、取消 / 保存。 */
     fun showAmapKeyDialog(activity: AppCompatActivity, onSaved: (() -> Unit)? = null) {
         val view = activity.layoutInflater.inflate(R.layout.dialog_amap_key, null)
-        val tvCurrent = view.findViewById<TextView>(R.id.tvCurrentKey)
         val etKey = view.findViewById<EditText>(R.id.etKey)
-
-        val appKey = Prefs.getAmapKey(activity)
-        val effectiveKey = AmapClient.resolveKey(activity)
-        tvCurrent.text = when {
-            appKey.isNotBlank() ->
-                activity.getString(R.string.amap_key_current, TrafficUtils.maskKey(appKey))
-            effectiveKey.isNotBlank() ->
-                activity.getString(
-                    R.string.amap_key_current_injected,
-                    TrafficUtils.maskKey(effectiveKey)
-                )
-            else -> activity.getString(R.string.amap_key_current_none)
+        view.findViewById<View>(R.id.tvAmapKeyGuide).setOnClickListener {
+            showKeyGuideDialog(activity)
         }
 
         AlertDialog.Builder(activity)
             .setTitle(R.string.amap_key_title)
             .setView(view)
-            .setPositiveButton(R.string.amap_key_save) { _, _ ->
+            .setPositiveButton(R.string.btn_save) { _, _ ->
                 val typed = etKey.text.toString().trim()
                 if (typed.isEmpty()) {
-                    Toast.makeText(activity, R.string.amap_key_unchanged, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(activity, R.string.key_unchanged, Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
                 Prefs.setAmapKey(activity, typed)
                 Toast.makeText(
                     activity,
-                    activity.getString(R.string.amap_key_saved, TrafficUtils.maskKey(typed)),
+                    activity.getString(R.string.key_saved, TrafficUtils.maskKey(typed)),
                     Toast.LENGTH_LONG
                 ).show()
-                onSaved?.invoke()
-            }
-            .setNeutralButton(R.string.amap_key_clear) { _, _ ->
-                Prefs.setAmapKey(activity, "")
-                // 清空后仍然生效的 Key 可能来自编译期注入，此时不能说「已改为模拟数据」
-                val remaining = AmapClient.resolveKey(activity)
-                val msg = if (remaining.isNotBlank())
-                    activity.getString(
-                        R.string.amap_key_cleared_fallback,
-                        TrafficUtils.maskKey(remaining)
-                    )
-                else
-                    activity.getString(R.string.amap_key_cleared)
-                Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
                 onSaved?.invoke()
             }
             .setNegativeButton(R.string.btn_cancel, null)
             .show()
     }
 
-    /**
-     * 地图 Key（Android 平台）填写弹窗。与 Web 服务 Key 分开（服务平台不同），
-     * 没有编译期注入兜底，掩码只显示 App 内这份。
-     */
+    /** Android平台 Key（地图显示、定位、地图选点）。结构与上面一致，服务平台不同所以分开。 */
     fun showMapKeyDialog(activity: AppCompatActivity, onSaved: (() -> Unit)? = null) {
         val view = activity.layoutInflater.inflate(R.layout.dialog_map_key, null)
-        val tvCurrent = view.findViewById<TextView>(R.id.tvMapKeyCurrent)
-        val tvHelp = view.findViewById<TextView>(R.id.tvMapKeyHelp)
         val etKey = view.findViewById<EditText>(R.id.etMapKey)
-
-        // 把真实包名填进说明：绑定 Key 时必须原样抄到高德控制台
-        tvHelp.text = activity.getString(R.string.map_key_help, activity.packageName)
-
-        val current = Prefs.getAmapAndroidKey(activity)
-        tvCurrent.text = if (current.isNotBlank())
-            activity.getString(R.string.map_key_current, TrafficUtils.maskKey(current))
-        else
-            activity.getString(R.string.map_key_current_none)
+        view.findViewById<View>(R.id.tvMapKeyGuide).setOnClickListener {
+            showKeyGuideDialog(activity)
+        }
 
         AlertDialog.Builder(activity)
             .setTitle(R.string.map_key_title)
             .setView(view)
-            .setPositiveButton(R.string.map_key_save) { _, _ ->
+            .setPositiveButton(R.string.btn_save) { _, _ ->
                 val typed = etKey.text.toString().trim()
                 if (typed.isEmpty()) {
-                    Toast.makeText(activity, R.string.map_key_unchanged, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(activity, R.string.key_unchanged, Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
                 Prefs.setAmapAndroidKey(activity, typed)
                 Toast.makeText(
                     activity,
-                    activity.getString(R.string.map_key_saved, TrafficUtils.maskKey(typed)),
+                    activity.getString(R.string.key_saved, TrafficUtils.maskKey(typed)),
                     Toast.LENGTH_LONG
                 ).show()
-                onSaved?.invoke()
-            }
-            .setNeutralButton(R.string.map_key_clear) { _, _ ->
-                Prefs.setAmapAndroidKey(activity, "")
-                Toast.makeText(activity, R.string.map_key_cleared, Toast.LENGTH_LONG).show()
                 onSaved?.invoke()
             }
             .setNegativeButton(R.string.btn_cancel, null)
@@ -126,40 +81,52 @@ object SettingsDialogs {
     }
 
     /**
-     * 「如何申请 Key」引导弹窗：三步拿 Key、一键复制包名和当前 APK 的签名 SHA1。
-     * 只讲步骤，不代申请——高德 Key 必须在用户自己的账号下实名申请并填写。
+     * 申请 Key 教程：5 步，第 4 步用两个栏位显示并复制当前 APK 的包名与签名 SHA1。
+     * 只讲步骤，不代申请——高德 Key 必须在用户自己的账号下实名申请。
      */
     fun showKeyGuideDialog(activity: AppCompatActivity) {
         val view = activity.layoutInflater.inflate(R.layout.dialog_key_guide, null)
-        val tvSteps = view.findViewById<TextView>(R.id.tvKeyGuideSteps)
-        tvSteps.text = activity.getString(R.string.key_guide_steps, activity.packageName)
-
         val sha1 = signatureSha1(activity)
-        view.findViewById<TextView>(R.id.tvSignInfo).text =
-            activity.getString(R.string.key_guide_sign_info, activity.packageName, sha1)
+        val packageName = activity.packageName
 
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle(R.string.key_guide_title)
-            .setView(view)
-            .setPositiveButton(R.string.key_guide_done, null)
-            .create()
+        view.findViewById<TextView>(R.id.tvPackage).text = packageName
+        view.findViewById<TextView>(R.id.tvSha1).text = sha1
 
         val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         view.findViewById<View>(R.id.btnCopyPackage).setOnClickListener {
-            cm.setPrimaryClip(ClipData.newPlainText("package", activity.packageName))
+            cm.setPrimaryClip(ClipData.newPlainText("package", packageName))
             Toast.makeText(activity, R.string.key_guide_copied, Toast.LENGTH_SHORT).show()
         }
         view.findViewById<View>(R.id.btnCopySha1).setOnClickListener {
+            // 读不到签名时，不能把「读取签名失败」这句话当成 SHA1 复制出去
+            if (sha1 == activity.getString(R.string.key_guide_sha1_unavailable)) {
+                Toast.makeText(activity, R.string.key_guide_sha1_unavailable, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             cm.setPrimaryClip(ClipData.newPlainText("sha1", sha1))
             Toast.makeText(activity, R.string.key_guide_sha1_copied, Toast.LENGTH_SHORT).show()
         }
 
-        dialog.show()
+        view.findViewById<View>(R.id.btnOpenSite).setOnClickListener {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://lbs.amap.com"))
+            // 没装浏览器时 resolveActivity 为空，直接 startActivity 会崩
+            if (intent.resolveActivity(activity.packageManager) != null) {
+                activity.startActivity(intent)
+            } else {
+                Toast.makeText(activity, R.string.key_guide_no_browser, Toast.LENGTH_LONG).show()
+            }
+        }
+
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.key_guide_title)
+            .setView(view)
+            .setPositiveButton(R.string.key_guide_done, null)
+            .show()
     }
 
     /**
-     * 读取当前 APK 签名证书的 SHA1，格式与 keytool 输出一致（冒号分隔大写十六进制）。
-     * 读的是这个 APK 自己的签名，调试版/发布版各自显示各自的值，不用手抄。
+     * 读取当前 APK 签名证书的 SHA1，格式与 keytool 一致（冒号分隔大写十六进制）。
+     * 读的是这个 APK 自己的签名，调试版 / 发布版各自显示各自的值。
      */
     @Suppress("DEPRECATION")
     private fun signatureSha1(activity: AppCompatActivity): String = try {
@@ -173,7 +140,7 @@ object SettingsDialogs {
         activity.getString(R.string.key_guide_sha1_unavailable)
     }
 
-    /** 时间选择器；[cb] 在用户确认后回调选中的小时/分钟。 */
+    /** 时间选择器；[cb] 在用户确认后回调选中的小时 / 分钟。 */
     fun pickTime(activity: AppCompatActivity, h: Int, m: Int, cb: (Int, Int) -> Unit) {
         val dialog = android.app.TimePickerDialog(
             activity,

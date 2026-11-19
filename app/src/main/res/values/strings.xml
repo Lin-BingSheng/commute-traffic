@@ -17,7 +17,7 @@
     <string name="poi_status_searching">搜索中…</string>
     <string name="poi_status_no_result">没搜到匹配地点，换个关键词或稍后重试</string>
     <string name="poi_status_pick_hint">共 %1$d 个候选，点一行选定</string>
-    <string name="poi_no_key">未配置高德 Key，无法搜索地点（设置 → 高德 Key）</string>
+    <string name="poi_no_key">未配置 Web服务 Key，无法搜索地点（设置 → Web服务 Key）</string>
 
     <!-- 保存前的坐标校验（根本修复点：不允许「存进去但没坐标」） -->
     <string name="err_required">名称、起点、终点都要填</string>
@@ -33,12 +33,12 @@
     <string name="map_picker_center_marker">中心标记（指向地图中心）</string>
     <string name="map_picker_querying">正在查询这个位置的地址…</string>
     <string name="map_picker_no_address">这个位置查不到地址，仍可直接确认坐标</string>
-    <string name="map_picker_no_web_key">未配置高德 Key（Web 服务），地图可以拖动和确认，但不显示地址与附近地点</string>
+    <string name="map_picker_no_web_key">未配置 Web服务 Key，地图可以拖动和确认，但不显示地址与附近地点</string>
     <!-- 中心点附近没有足够近的 POI 时，用它当名称；不写「位置」是因为它会被回填进起点/终点输入框 -->
     <string name="map_picker_unnamed">地图选点</string>
     <string name="map_picker_locate_fail">定位失败，可手动拖动地图选点</string>
     <string name="map_picker_locate_denied">未授权定位，可手动拖动地图选点</string>
-    <string name="map_picker_map_fail">地图初始化失败，请检查地图 Key（Android 平台）与网络</string>
+    <string name="map_picker_map_fail">地图初始化失败，请检查 Android平台 Key 与网络</string>
     <string name="map_picker_map_fail_title">地图加载失败</string>
     <string name="map_picker_not_ready">地图还没准备好，稍等一下再确认</string>
     <!-- 隐私闸门：用户拒绝过（或首次进入时在设置里没同意），进入选点页看到的就是这一屏 -->
@@ -46,8 +46,8 @@
     <string name="map_picker_need_privacy_msg">地图选点要显示地图、获取当前位置，需要先同意高德的隐私政策。不同意也不影响其他功能（地点搜索、路线规划、到点提醒都照常可用）。</string>
     <string name="map_picker_privacy_agree">同意并继续</string>
     <string name="map_picker_gate_back">返回</string>
-    <string name="map_picker_need_key_title">地图 Key 未配置</string>
-    <string name="map_picker_need_key_msg">还没有填写地图 Key（Android 平台），请到 设置 → 地图 Key 填写</string>
+    <string name="map_picker_need_key_title">Android平台 Key 未配置</string>
+    <string name="map_picker_need_key_msg">还没有填写 Android平台 Key，请到 设置 → Android平台 Key 填写</string>
 
     <string name="btn_save">保存</string>
     <string name="btn_cancel">取消</string>
@@ -64,14 +64,13 @@
     <string name="btn_save_edit">保存修改</string>
     <string name="saved_added">已添加「%1$s」</string>
     <string name="saved_updated">已更新「%1$s」</string>
-    <string name="saved_no_key_hint">未配 Key：用模拟数据，坐标留空；配好 Key 后请重新进来选地点</string>
+    <string name="saved_no_key_hint">未配置 Key，这次没保存地点位置；配好 Key 后请重新进来选地点</string>
     <!-- 没有地图 Key / 未同意隐私时，地图区域只显示这段说明；下方仍可编辑与保存 -->
-    <string name="route_edit_map_unavailable">未配置地图 Key 或未同意隐私政策，无法显示地图。仍可编辑并保存路线（地点可用行程单里的搜索选择）。</string>
+    <string name="route_edit_map_unavailable">未配置 Android平台 Key 或未同意隐私政策，无法显示地图。仍可编辑并保存路线（地点可用行程单里的搜索选择）。</string>
     <string name="route_edit_summary_idle">选好起点和终点后自动规划路线</string>
     <string name="route_edit_summary">%1$d分钟 · %2$s</string>
-    <string name="route_edit_degraded_suffix"> · 模拟数据</string>
     <string name="route_edit_planning">正在规划路线…</string>
-    <string name="route_edit_no_key">未配置 Key，无法显示路线</string>
+    <string name="route_edit_no_key">未配置 Web服务 Key，无法显示路线</string>
     <string name="route_edit_need_coords">起点和终点都要选到具体地点，才能显示路线</string>
     <string name="route_edit_plan_failed">路线规划失败：%1$s</string>
     <string name="route_edit_no_route">没找到可用路线</string>
@@ -102,7 +101,7 @@
     <string name="route_plan_locate_denied">未授权定位，无法添加当前位置</string>
     <string name="route_plan_locate_fail">定位失败，请稍后重试</string>
     <string name="route_plan_need_privacy">请先在「地图选点」页同意隐私政策，才能使用定位</string>
-    <string name="route_plan_need_map_key">未配置地图 Key（Android 平台），无法定位</string>
+    <string name="route_plan_need_map_key">未配置 Android平台 Key，无法定位</string>
     <string name="route_plan_suggest_title">附近地点</string>
     <string name="route_plan_err_min">至少要有一个起点和一个终点</string>
     <string name="route_plan_err_name">第 %1$d 个地点还没填名称</string>
@@ -150,13 +149,12 @@
     <string name="notify_fix_action">去开启</string>
 
     <!-- 已配置 Key 时的 Key 摘要（掩码后的 Key 由代码填入）；设置页「高德 Key」分组仍在用 -->
-    <string name="key_status_configured">已配置高德 Key：%1$s</string>
+    <string name="key_status_configured">当前已配置：%1$s</string>
 
     <!-- 设置入口 -->
     <string name="settings_title">设置</string>
-    <string name="settings_amap_key">高德 Key</string>
-    <!-- 与上面那个「高德 Key」是两把不同的 Key（服务平台不同），文案里必须说清，否则用户一定填错 -->
-    <string name="settings_map_key">地图 Key（Android 平台）</string>
+    <string name="settings_amap_key">Web服务 Key</string>
+    <string name="settings_map_key">Android平台 Key</string>
 
     <!-- ============ 设置菜单（系统化 redesign） ============ -->
     <!-- 四张分组卡片标题 -->
@@ -179,45 +177,34 @@
     <string name="settings_about_privacy">隐私说明</string>
     <string name="settings_about_version">版本号</string>
 
-    <!-- 高德 Key 输入弹窗 -->
-    <string name="amap_key_title">高德 Key</string>
-    <string name="amap_key_current">当前已配置：%1$s</string>
-    <string name="amap_key_current_injected">当前已配置：%1$s（来自编译期注入，清空后仍会使用它）</string>
-    <string name="amap_key_current_none">当前未配置，正在使用模拟数据</string>
-    <string name="amap_key_hint">粘贴 Web 服务 Key（留空则不改动）</string>
-    <string name="amap_key_help">在 lbs.amap.com → 控制台 → 应用管理 创建 Key，服务平台必须选「Web服务」。个人认证 5000 次/日免费。</string>
-    <string name="amap_key_save">保存</string>
-    <string name="amap_key_clear">清空</string>
-    <string name="amap_key_saved">已保存：%1$s</string>
-    <string name="amap_key_cleared">已清空 Key，改为使用模拟数据</string>
-    <string name="amap_key_cleared_fallback">已清空 App 内 Key，继续使用编译期注入的 Key：%1$s</string>
-    <string name="amap_key_unchanged">未填写新 Key，配置未改动</string>
-
-    <!-- 地图 Key（Android 平台）输入弹窗：与上面 Web 服务 Key 刻意分成两个弹窗，避免填串 -->
-    <string name="map_key_title">地图 Key（Android 平台）</string>
+    <!-- 两个填 Key 弹窗：只有 Key 输入框、如何申请入口、取消/保存；包名与 SHA1 只在教程弹窗出现 -->
+    <string name="amap_key_title">Web服务 Key</string>
+    <string name="map_key_title">Android平台 Key</string>
+    <string name="key_input_hint">Key</string>
+    <string name="key_guide_link">如何申请 Key</string>
+    <string name="key_status_none">尚未配置</string>
     <string name="map_key_current">当前已配置：%1$s</string>
-    <string name="map_key_current_none">当前未配置，地图选点不可用</string>
-    <string name="map_key_hint">粘贴 Android 平台 Key（留空则不改动）</string>
-    <string name="map_key_help">这个 Key 和上面的「高德 Key」不是同一个：那个是 Web 服务 Key（搜索 / 路线 / 逆地理），这个是 Android 平台 Key（地图显示）。创建时必须选「Android 平台」，并绑定本应用的 Package name（%1$s）与签名 SHA1，否则地图会黑屏。</string>
-    <string name="map_key_save">保存</string>
-    <string name="map_key_clear">清空</string>
-    <string name="map_key_saved">已保存地图 Key：%1$s</string>
-    <string name="map_key_cleared">已清空地图 Key，地图选点将不可用</string>
-    <string name="map_key_unchanged">未填写新 Key，配置未改动</string>
+    <string name="map_key_current_none">尚未配置，地图选点不可用</string>
+    <string name="key_saved">已保存：%1$s</string>
+    <string name="key_unchanged">未填写新 Key，配置未改动</string>
 
-    <!-- ============ 申请 Key 引导（设置页入口 + 弹窗） ============ -->
-    <string name="settings_key_guide">如何申请 Key（新手引导）</string>
-    <string name="key_guide_title">三步拿到 Key</string>
-    <!-- %1$s 是本应用的包名，运行时填入；两把 Key 服务平台不同，必须说清 -->
-    <string name="key_guide_steps">第 1 步：注册并实名\n在 lbs.amap.com 注册开发者账号，完成个人实名认证。\n\n第 2 步：创建应用\n进入「控制台 → 应用管理 → 我的应用 → 创建新应用」，应用名随意填。\n\n第 3 步：添加两把 Key\n在刚建的应用下点「添加 Key」，做两次：\n① 服务平台选「Web服务」——用于搜索地点、算路线（本 App 的路径规划）。\n② 服务平台选「Android平台」——用于显示地图；Package name 填本 App 的包名（%1$s），SHA1 填你签名证书的 SHA1。\n\n两把 Key 分别复制回本 App「设置 → 高德 Key / 地图 Key」粘贴保存即可，不用改代码、不用重装。\n\n个人认证免费额度足够日常通勤。不知道 SHA1 怎么取，在 Android Studio 终端运行：\nkeytool -v -list -keystore 你的keystore文件路径</string>
+    <!-- ============ 申请 Key 教程（只从两个填 Key 弹窗的文字入口进入） ============ -->
+    <string name="key_guide_title">如何申请高德 Key</string>
+    <string name="key_guide_step1">第 1 步　注册并实名\n在高德开放平台注册账号，完成实名认证。</string>
+    <string name="key_guide_site">前往高德开放平台</string>
+    <string name="key_guide_step2">第 2 步　创建应用\n在控制台创建一个应用，名称随意。</string>
+    <string name="key_guide_step3">第 3 步　添加两个 Key\n在应用下添加两个 Key：一个选「Web服务」，一个选「Android平台」。</string>
+    <string name="key_guide_step4">第 4 步　绑定包名与签名\nAndroid平台 Key 要填下面两项，点右侧图标复制：</string>
+    <string name="key_guide_package">包名：</string>
+    <string name="key_guide_sha1">签名 SHA1：</string>
+    <string name="key_guide_step5">第 5 步　填回 App\n把两个 Key 分别粘贴到设置页的「Web服务 Key」「Android平台 Key」并保存。</string>
     <string name="key_guide_copy_pkg">复制包名</string>
     <string name="key_guide_copied">包名已复制</string>
     <string name="key_guide_copy_sha1">复制签名 SHA1</string>
     <string name="key_guide_sha1_copied">签名 SHA1 已复制</string>
     <string name="key_guide_sha1_unavailable">读取签名失败</string>
-    <!-- %1$s 包名，%2$s 当前 APK 签名证书的 SHA1；发给别人申请高德「Android平台」Key 时用 -->
-    <string name="key_guide_sign_info">发给别人时，把这两项一起给他：\n包名：%1$s\n签名 SHA1：%2$s</string>
     <string name="key_guide_done">知道了</string>
+    <string name="key_guide_no_browser">没有可用浏览器，请用浏览器打开高德开放平台</string>
 
     <!-- 首次启动的地图隐私同意（拒绝不影响其他功能） -->
     <string name="privacy_title">地图与定位的隐私说明</string>
@@ -235,8 +222,8 @@
     <!-- 连续色带的无障碍描述（读屏用户看不到颜色分布，至少要知道左右端含义） -->
     <string name="detail_band_desc">路况色带：左端为出发地，右端为目的地</string>
 
-    <!-- 非真实路况提示：同时覆盖两种原因（未配 Key 走 mock / 真实调用失败回退 mock），故不写具体原因 -->
-    <string name="degraded_hint">⚠️ 当前为模拟数据，非真实路况</string>
+    <!-- 路况取不到真实数据时给用户的一句行动指引，不暴露 mock / 降级等内部概念 -->
+    <string name="degraded_hint">当前路况不准确，请检查 Key 配置</string>
 
     <string name="exact_alarm_dialog_title">开启「闹钟和提醒」</string>
     <string name="exact_alarm_dialog_message">为了准点推送通勤路况，需要打开「闹钟和提醒」权限。否则到点提醒可能延迟最多 1 小时，错过出门时间。\n\n请在接下来的系统设置里允许本应用使用「闹钟和提醒」。</string>

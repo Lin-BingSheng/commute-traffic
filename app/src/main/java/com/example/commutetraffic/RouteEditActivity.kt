@@ -481,8 +481,7 @@ class RouteEditActivity : AppCompatActivity() {
                 result.durationMin,
                 TrafficUtils.formatMeters(result.distanceMeters)
             )
-            binding.tvRouteSummary.text = base +
-                (if (result.degraded) getString(R.string.route_edit_degraded_suffix) else "")
+            binding.tvRouteSummary.text = base
         }
         redrawMap(result)
     }

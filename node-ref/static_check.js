@@ -190,16 +190,29 @@ for (const [layName, wantIds] of Object.entries(layoutIdGuards)) {
     if (!plan.includes(`@+id/${id}`)) problems.push(`activity_route_plan.xml 缺少 @+id/${id}（行程单结构被退回？）`);
   }
 }
-// dialog_amap_key.xml 的 findViewById(R.id.*) 已由 allIds 覆盖；再确认 key 两个控件存在。
-// 注意：Key 弹窗已从 MainActivity 迁出到 SettingsDialogs.kt（设置菜单系统化 redesign），
-// 故这里的「使用 R.id.tvCurrentKey / R.id.etKey」校验目标改为 SettingsDialogs.kt；
-// dialog_amap_key.xml 的 id 存在性校验保持不变。
+// 两个填 Key 弹窗：输入框 + 「如何申请 Key」文字入口必须存在且接线。
+// 状态行（当前 Key）只允许在设置页摘要出现一次，弹窗内不得重复。
 {
-  const main = fs.readFileSync(path.join(SRC, 'com/example/commutetraffic/util/SettingsDialogs.kt'), 'utf8');
-  const dlg = fs.readFileSync(path.join(RES, 'layout/dialog_amap_key.xml'), 'utf8');
-  for (const id of ['tvCurrentKey', 'etKey']) {
-    if (!dlg.includes(`@+id/${id}`)) problems.push(`dialog_amap_key.xml 缺少 @+id/${id}`);
-    if (!main.includes(`R.id.${id}`)) problems.push(`SettingsDialogs 未使用 R.id.${id}`);
+  const dlgFile = ktFiles.find((p) => path.basename(p) === 'SettingsDialogs.kt');
+  const main = dlgFile ? fs.readFileSync(dlgFile, 'utf8') : '';
+  const pairs = [
+    ['dialog_amap_key.xml', 'etKey'],
+    ['dialog_map_key.xml', 'etMapKey'],
+    ['dialog_amap_key.xml', 'tvAmapKeyGuide'],
+    ['dialog_map_key.xml', 'tvMapKeyGuide'],
+  ];
+  for (const [lay, id] of pairs) {
+    const src = fs.readFileSync(path.join(RES, 'layout', lay), 'utf8');
+    if (!src.includes(`@+id/${id}`)) problems.push(`${lay} 缺少 @+id/${id}`);
+    if (!main.includes(`R.id.${id}`)) problems.push(`SettingsDialogs 未接线 R.id.${id}（点了没反应）`);
+  }
+  for (const [lay, src] of [
+    ['dialog_amap_key.xml', fs.readFileSync(path.join(RES, 'layout/dialog_amap_key.xml'), 'utf8')],
+    ['dialog_map_key.xml', fs.readFileSync(path.join(RES, 'layout/dialog_map_key.xml'), 'utf8')],
+  ]) {
+    if (/@\+id\/(tvCurrentKey|tvMapKeyCurrent)/.test(src)) {
+      problems.push(`${lay}: 状态行只允许在设置页摘要出现一次，弹窗内不得重复`);
+    }
   }
 }
 
@@ -2156,6 +2169,68 @@ function rhsExpression(src, at) {
     } else if (num[1] !== maxValue) {
       problems.push(`strings.xml: hint_name 写的上限 ${num[1]} 与 integers.xml route_name_max=${maxValue} 不一致`);
     }
+  }
+}
+
+// ===========================================================================
+// 用户可见文案 / 按钮接线守卫（Key 引导重构后新增）
+// ===========================================================================
+// 这些回归都「编译能过、现有断言全绿」，只是用户看到的是死按钮、假链接或内部黑话：
+//   1. 用户可见 <string> 不得出现 mock / 注入等内部概念；
+//   2. 教程弹窗三个按钮必须接线，官网必须真的能打开浏览器；
+//   3. 填 Key 弹窗只允许取消 / 保存两个按钮；
+//   4. 设置页分组标题不得与自己的条目标题重复；
+//   5. 详情页必须有能点的返回控件。
+{
+  const banned = ['模拟数据', '编译期注入', '清空后仍会使用', 'App 内 Key', '非真实路况'];
+  for (const f of xmls) {
+    const src = fs.readFileSync(f, 'utf8');
+    for (const m of src.matchAll(/<string[^>]*>([\s\S]*?)<\/string>/g)) {
+      for (const word of banned) {
+        if (m[1].includes(word)) {
+          problems.push(`${path.relative(ROOT, f).replace(/\\/g, '/')}: 用户可见文案含内部概念「${word}」`);
+        }
+      }
+    }
+  }
+
+  const dlgFile = ktFiles.find((p) => path.basename(p) === 'SettingsDialogs.kt');
+  const dlgSrc = dlgFile ? fs.readFileSync(dlgFile, 'utf8') : '';
+  const guideLay = fs.readFileSync(path.join(RES, 'layout/dialog_key_guide.xml'), 'utf8');
+  for (const id of ['btnCopyPackage', 'btnCopySha1', 'btnOpenSite']) {
+    if (!guideLay.includes(`@+id/${id}`)) problems.push(`dialog_key_guide.xml: 缺少 @+id/${id}`);
+    if (!dlgSrc.includes(`R.id.${id}`)) problems.push(`SettingsDialogs: R.id.${id} 未接线（死按钮）`);
+  }
+  if (!/Intent\(Intent\.ACTION_VIEW/.test(dlgSrc) ||
+      !/Uri\.parse\(\s*["']https:\/\/lbs\.amap\.com/.test(dlgSrc)) {
+    problems.push('SettingsDialogs: 官网不是真链接（需要 ACTION_VIEW + https://lbs.amap.com）');
+  }
+  if (!/resolveActivity\(/.test(dlgSrc)) {
+    problems.push('SettingsDialogs: 打开官网前没有 resolveActivity 守卫（无浏览器时会崩）');
+  }
+
+  for (const f of [dlgFile, ktFiles.find((p) => path.basename(p) === 'SettingsActivity.kt')]) {
+    if (!f) continue;
+    const s = fs.readFileSync(f, 'utf8');
+    if (/setNeutralButton|R\.string\.(amap_key_clear|map_key_clear)/.test(s)) {
+      problems.push(`${path.basename(f)}: 填 Key 弹窗出现第三个按钮（只允许取消 / 保存）`);
+    }
+  }
+
+  const catKeys = (stringsXml.match(/<string name="settings_cat_keys">([^<]*)<\/string>/) || [])[1];
+  const itemTitles = ['settings_amap_key', 'settings_map_key'].map(
+    (n) => (stringsXml.match(new RegExp(`<string name="${n}">([^<]*)</string>`)) || [])[1]
+  );
+  if (catKeys && itemTitles.includes(catKeys)) {
+    problems.push('strings.xml: 设置页「高德 Key」分组标题与自己的条目标题重复');
+  }
+
+  const detailLay = fs.readFileSync(path.join(RES, 'layout/activity_route_detail.xml'), 'utf8');
+  const detailKtFile = ktFiles.find((p) => path.basename(p) === 'RouteDetailActivity.kt');
+  const detailKt = detailKtFile ? fs.readFileSync(detailKtFile, 'utf8') : '';
+  if (!detailLay.includes('@+id/btnBack')) problems.push('activity_route_detail.xml: 缺少返回控件 btnBack');
+  if (!/R\.id\.btnBack[\s\S]{0,120}finish\(\)/.test(detailKt)) {
+    problems.push('RouteDetailActivity.kt: btnBack 未接线 finish()（详情页没有返回）');
   }
 }
 

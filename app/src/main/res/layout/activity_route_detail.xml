@@ -1,47 +1,77 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="?attr/colorSurface">
 
+    <!-- 顶部栏：返回 + 标题。与设置页同一套，进详情页后随时能退回去 -->
     <LinearLayout
-        android:orientation="vertical"
-        android:padding="16dp"
-        android:background="#F2F4F7"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="?attr/colorSurface"
+        android:paddingHorizontal="4dp"
+        android:elevation="2dp"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        android:layout_height="56dp">
+
+        <ImageButton
+            android:id="@+id/btnBack"
+            android:src="@drawable/ic_arrow_back"
+            android:tint="?attr/colorOnSurfaceVariant"
+            android:contentDescription="@string/map_picker_back"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:padding="12dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp" />
 
         <TextView
             android:id="@+id/tvTitle"
             android:textSize="18sp"
             android:textStyle="bold"
-            android:layout_width="match_parent"
+            android:layout_weight="1"
+            android:layout_width="0dp"
             android:layout_height="wrap_content" />
+    </LinearLayout>
 
-        <!-- 提示位：只用于降级说明 / 加载中 / 空态。
-             「推荐走：xxx」结论条已取消 —— 按耗时排序后第一条就是最快的，排序本身就是推荐。 -->
-        <TextView
-            android:id="@+id/tvHint"
-            android:textSize="14sp"
-            android:textColor="#B26A00"
-            android:visibility="gone"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:layout_marginBottom="4dp" />
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
 
         <LinearLayout
-            android:id="@+id/detailContainer"
             android:orientation="vertical"
+            android:padding="16dp"
+            android:background="#F2F4F7"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            android:layout_height="wrap_content">
 
-        <!-- 重新查询一次（进页面时已自动查过一次）。文案是「刷新」而不是「看一眼」：
-             用户此刻就在看路况，只有「再查一次」这个动作说得通。 -->
-        <Button
-            android:id="@+id/btnRefresh"
-            android:text="@string/btn_detail_refresh"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp" />
-    </LinearLayout>
-</ScrollView>
+            <!-- 提示位：只用于路况取不到时的行动指引 / 加载中 / 空态。
+                 「推荐走：xxx」结论条已取消 —— 按耗时排序后第一条就是最快的，排序本身就是推荐。 -->
+            <TextView
+                android:id="@+id/tvHint"
+                android:textSize="14sp"
+                android:textColor="#B26A00"
+                android:visibility="gone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="4dp" />
+
+            <LinearLayout
+                android:id="@+id/detailContainer"
+                android:orientation="vertical"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <!-- 重新查询一次（进页面时已自动查过一次）。文案是「刷新」而不是「看一眼」：
+                 用户此刻就在看路况，只有「再查一次」这个动作说得通。 -->
+            <Button
+                android:id="@+id/btnRefresh"
+                android:text="@string/btn_detail_refresh"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>
