@@ -109,6 +109,7 @@ jobs:
             app/build/reports/
             app/build/test-results/
             app/build/outputs/apk/debug/
+          retention-days: 7
 
       # QA 脚本自己的报告，和 Gradle 报告分开存，方便只下载其中一类。
       - name: 上传 QA 报告
@@ -118,3 +119,4 @@ jobs:
           name: qa-reports
           path: qa-artifacts/reports/
           if-no-files-found: warn
+          retention-days: 7
