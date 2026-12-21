@@ -14,7 +14,7 @@
 
 ## 下载安装
 
-从 [Releases](https://github.com/Lin-BingSheng/commute-traffic/releases) 下载 `app-debug.apk`，传到手机安装（需 Android 8.0+）。
+从 [Releases](https://github.com/Lin-BingSheng/commute-traffic/releases) 下载最新版本的 APK，传到手机安装（需 Android 8.0+）。
 
 首次打开会请求通知权限和精准闹钟权限，都允许；否则到点收不到提醒。
 
