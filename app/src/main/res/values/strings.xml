@@ -206,6 +206,9 @@
     <string name="key_guide_done">知道了</string>
     <string name="key_guide_no_browser">没有可用浏览器，请用浏览器打开高德开放平台</string>
 
+    <!-- 关于页：随缘打赏（赠与性质，非收费） -->
+    <string name="sponsor_hint">觉得有用，可以请杯咖啡 ☕</string>
+
     <!-- 首次启动的地图隐私同意（拒绝不影响其他功能） -->
     <string name="privacy_title">地图与定位的隐私说明</string>
     <string name="privacy_message">地图选点功能使用高德地图 / 定位服务，需要你同意高德的隐私政策后，才能显示地图、获取当前位置。\n\n不同意也不影响其他功能：地点搜索、路线规划、到点提醒都照常可用，只是不能使用地图选点（仍可从搜索结果里选地点）。</string>

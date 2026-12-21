@@ -84,6 +84,12 @@ App 内两个填 Key 弹窗都有「如何申请 Key」文字入口，点开是�
 - **发给别人**：把 APK 给对方，让对方自己在他/她的高德账号下申请并填入两个 Key。对方打开填 Key 弹窗里的「如何申请 Key」，教程里会显示并支持一键复制**本应用包名**和**当前 APK 的实际签名 SHA1**——把这两项贴给对方，填到高德「Android平台」Key 的 Package name / SHA1 即可。SHA1 是 App 从自身签名读出来的，调试版和发布版各自对应各自的值，不用手动跑 keytool。
 - **编译期注入**（可选，给不想在 App 里填 Key 的场景）：在 `local.properties` 写 `AMAP_WEB_KEY=...`，仅在 App 内未填写时兜底。注意这只能注入 Web 服务 Key；地图 Key 无论如何都从 App 内读取。
 
+## 支持一下
+
+觉得有用，可以请杯咖啡 ☕
+
+![微信赞赏码](app/src/main/res/drawable/sponsor_qr.png)
+
 ---
 
 ## 配置与运行
