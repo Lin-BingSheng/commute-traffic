@@ -9,6 +9,8 @@ jobs:
   unit-test:
     name: 单元测试 + 编译 Debug APK（无需真机）
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # 打 tag 时需要创建 Release 并上传 APK
     steps:
       - uses: actions/checkout@v4
 
@@ -120,3 +122,16 @@ jobs:
           path: qa-artifacts/reports/
           if-no-files-found: warn
           retention-days: 7
+
+      # 打 tag 时自动把编译好的 APK 发布成 Release：以后 git tag v1.2 && git push --tags 即可发版。
+      # 只在 tag 推送时触发，普通 push / PR 不发布。
+      - name: 发布 Release（仅 tag 触发）
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          gh release create "${GITHUB_REF_NAME}" \
+            "${APK}#commute-traffic-${GITHUB_REF_NAME}.apk" \
+            --title "通勤路况 ${GITHUB_REF_NAME}" \
+            --generate-notes
